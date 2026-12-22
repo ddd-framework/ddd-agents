@@ -21,6 +21,14 @@ class AgentConversationRecallResult extends ValueObject
     /** @var bool Whether others read the current conversation (a shared space) */
     public bool $currentConversationIsShared = false;
 
+    /**
+     * @var string|null Where the time of the search went, `stage;dur=<ms>[;n=<count>]` joined by `, `
+     *     ({@see ConversationSearchTimings}): `scope`, `search` with the stages of the search across conversations as
+     *     `search-…` details, `candidates`, `rows` (with `rows-conversationReads`), and from the `searchConversations`
+     *     tool `output` and `total`. Kept with the call; logged with the setting `AI.conversationRecall.logSearchTimings`
+     */
+    public ?string $searchTimings = null;
+
     public function __construct()
     {
         parent::__construct();

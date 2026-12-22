@@ -218,6 +218,7 @@ class AISearchInspectCommand extends AgentConsoleCommand
         try {
             $hitsWithoutEnvelope = $semanticSearchService->searchAcrossConversations($account, $query, self::HIT_LIMIT, self::EXCERPT_CHARS);
             $symfonyStyle->writeln('NO envelope: <info>' . count($hitsWithoutEnvelope) . '</info> hits');
+            $symfonyStyle->writeln('  timings: ' . ($semanticSearchService->getTimingsOfLastSearchAcrossConversations()?->searchTimings ?? '-'));
         } catch (Throwable $searchError) {
             $symfonyStyle->error('NO envelope THREW: ' . $searchError->getMessage());
         }
@@ -229,6 +230,7 @@ class AISearchInspectCommand extends AgentConsoleCommand
                 $this->closeUsageEnvelope($usageEnvelopeContext);
             }
             $symfonyStyle->writeln('WITH envelope, GROUPED (= what the frontend gets): <info>' . count($hitGroups) . '</info> groups');
+            $symfonyStyle->writeln('  timings: ' . ($semanticSearchService->getTimingsOfLastSearchAcrossConversations()?->searchTimings ?? '-'));
             foreach ($hitGroups as $hitGroup) {
                 $symfonyStyle->writeln('  conv#' . ($hitGroup->conversationId ?? '?') . ' "' . ($hitGroup->title ?? '-') . '"'
                     . ' created=' . ($hitGroup->created ?? '-') . ' updated=' . ($hitGroup->updated ?? '-')

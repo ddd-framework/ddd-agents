@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\Conversations\Recall\AgentConversationRecallMessage;
 use DDD\Domain\AI\Entities\Conversations\Recall\AgentConversationRecallResult;
 use DDD\Domain\AI\Entities\Conversations\Recall\AgentConversationRecallRow;
 use DDD\Domain\AI\Entities\Conversations\Recall\AgentConversationRecallTranscript;
+use DDD\Domain\AI\Entities\Conversations\Recall\ConversationSearchTimings;
 use DDD\Domain\AI\Entities\Conversations\Recall\SemanticSearchHit;
 use DDD\Domain\AI\Entities\Conversations\Recall\SemanticSearchHits;
 use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
@@ -150,14 +151,21 @@ class AgentConversationRecallService extends Service
         $query = trim($query);
         $limit = max(1, min($limit, $query === '' ? static::MAX_LIST_LIMIT : static::MAX_SEARCH_LIMIT));
 
+        // where the time goes ({@see AgentConversationRecallResult::$searchTimings})
+        $searchTimings = new ConversationSearchTimings();
+        $stageStartedAt = hrtime(true);
         $searchableAgentSpaceIds = $this->findSearchableAgentSpaceIdsOfActingAccount($account);
+        $stageStartedAt = $searchTimings->addStage('scope', $stageStartedAt, count($searchableAgentSpaceIds));
 
         /** @var array<int, SemanticSearchHit[]> $hitsByConversationId best conversation first */
         $hitsByConversationId = [];
         if ($query !== '') {
             /** @var SemanticSearchService $semanticSearchService */
             $semanticSearchService = DDDService::instance()->getService(SemanticSearchService::class);
+            $semanticSearchService->forgetTimingsOfLastSearchAcrossConversations();
             $hits = $semanticSearchService->searchAcrossConversations($account, $query, $limit * 4, static::EXCERPT_CHARS, $searchableAgentSpaceIds);
+            $stageStartedAt = $searchTimings->addStage('search', $stageStartedAt, count($hits));
+            $searchTimings->addStagesWithPrefix('search-', $semanticSearchService->getTimingsOfLastSearchAcrossConversations()?->searchTimings);
             foreach ($hits as $hit) {
                 if ($hit->conversationId === null || $this->isOwnConversation($currentConversation, $hit->conversationId)) {
                     continue;
@@ -178,6 +186,7 @@ class AgentConversationRecallService extends Service
             $limit * 2,
             $searchableAgentSpaceIds
         );
+        $stageStartedAt = $searchTimings->addStage('candidates', $stageStartedAt, $candidateConversations?->count() ?? 0);
         /** @var array<int, AIConversation> $conversationsById */
         $conversationsById = [];
         foreach ($candidateConversations?->getElements() ?? [] as $conversation) {
@@ -194,11 +203,20 @@ class AgentConversationRecallService extends Service
         $result = new AgentConversationRecallResult();
         $result->query = $query;
         $result->currentConversationIsShared = $currentConversation !== null && $this->isConversationSharedWithOthers($currentConversation);
+        $conversationReadsNanoseconds = 0;
+        $conversationReadCount = 0;
         foreach ($orderedConversationIds as $conversationId) {
             if ($this->isOwnConversation($currentConversation, $conversationId) || $result->rows->count() >= $limit) {
                 continue;
             }
-            $conversation = $conversationsById[$conversationId] ?? $this->findConversationOfSearch($conversationId, $account, $searchableAgentSpaceIds);
+            $conversation = $conversationsById[$conversationId] ?? null;
+            if ($conversation === null) {
+                // a conversation of a hit that is no candidate: read alone
+                $conversationReadStartedAt = hrtime(true);
+                $conversation = $this->findConversationOfSearch($conversationId, $account, $searchableAgentSpaceIds);
+                $conversationReadsNanoseconds += hrtime(true) - $conversationReadStartedAt;
+                $conversationReadCount++;
+            }
             if (!$conversation instanceof AIConversation) {
                 continue; // not readable under the rights or hidden: as if it did not exist
             }
@@ -213,6 +231,9 @@ class AgentConversationRecallService extends Service
             $this->applyOwnerOfConversation($row, $conversation, $account);
             $result->rows->add($row);
         }
+        $searchTimings->addStage('rows', $stageStartedAt, $result->rows->count());
+        $searchTimings->addStageMilliseconds('rows-conversationReads', (int)round($conversationReadsNanoseconds / 1_000_000), $conversationReadCount);
+        $result->searchTimings = $searchTimings->searchTimings;
         return $result;
     }
 

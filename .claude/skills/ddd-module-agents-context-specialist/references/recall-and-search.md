@@ -236,6 +236,23 @@ What keeps the reads small:
 - When measuring a search, a repeated identical query may be answered by the database's query cache: measure the
   first run of a query, or vary it.
 
+**Where the time of a search goes.** Every search across conversations records its parts in a
+`ConversationSearchTimings` (stage;dur=<ms>[;n=<count>] entries joined by commas, the format of the `findFiles` timings;
+`ConversationSearchTimings::getStageNames()`, `getStageMilliseconds()`), read right after the search with
+`SemanticSearchService::getTimingsOfLastSearchAcrossConversations()` (a caller clears the previous one with
+`SemanticSearchService::forgetTimingsOfLastSearchAcrossConversations()` first; null when a host's override skipped the package's search). The
+parts: `embedQuery`, `readerRule`, `messageVectorLeg`, `nodeLeg` (with the details `nodeLeg-vectorQuery`, n = the
+matched nodes, and `nodeLeg-messageQueries`, n = the message queries, one per node), `keywordLeg`, `fusion`,
+`postFilter` (the eval-run, customer-hidden and reader checks), `rerank` (n = the candidates sent; a cached verdict
+makes it fast), `hits`, `total`; the grouped search adds `groups` (one conversation read per group). A
+`searchConversations` call keeps its own parts on the stored result, `AgentConversationRecallResult::$searchTimings`:
+`scope`, `search` with the parts above as `search-…`, `candidates`, `rows` (with `rows-conversationReads`, the
+conversations of hits that are no candidate, read one by one), `output`, `total`. With the setting
+`AI.conversationRecall.logSearchTimings` (`SemanticSearchService::LOG_SEARCH_TIMINGS_SETTING`, default false) both
+surfaces log one info line with them (`SemanticSearchService::logTimingsOfSearchAcrossConversations()`), and
+`app:agent:conversation-search-inspect` prints them for its two full searches. A recorded run leaves the key
+`searchTimings` out of its comparison.
+
 ## 7. Symptoms
 
 | Symptom | Cause |

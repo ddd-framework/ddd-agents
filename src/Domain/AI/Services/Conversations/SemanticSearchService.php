@@ -13,6 +13,7 @@ use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNode
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Recall\AIConversationSearchGroup;
+use DDD\Domain\AI\Entities\Conversations\Recall\ConversationSearchTimings;
 use DDD\Domain\AI\Entities\Conversations\Recall\SemanticSearchHit;
 use DDD\Domain\AI\Entities\Texts\Embeddings\TextEmbedding;
 use DDD\Domain\AI\Exceptions\Texts\Embeddings\TextEmbeddingNotGeneratedException;
@@ -109,6 +110,49 @@ class SemanticSearchService extends Service
     /** The setting whether a searchable space authorizes reading the conversations of other accounts in it
      *  ({@see isAgentSpaceAuthorizingConversationReads()}; `config/app/AI/conversationRecall.php`, default true). */
     public const string AGENT_SPACE_AUTHORIZES_READING_SETTING = 'AI.conversationRecall.agentSpaceAuthorizesReading';
+
+    /** The setting that logs where the time of every search across conversations went
+     *  ({@see logTimingsOfSearchAcrossConversations()}; `config/app/AI/conversationRecall.php`, default false). */
+    public const string LOG_SEARCH_TIMINGS_SETTING = 'AI.conversationRecall.logSearchTimings';
+
+    /** Where the time of the last search across conversations of this process went; null before one, after
+     *  {@see forgetTimingsOfLastSearchAcrossConversations()} and when a host's override skipped the package's search. */
+    protected ?ConversationSearchTimings $timingsOfLastSearchAcrossConversations = null;
+
+    /**
+     * Where the time of the last search across conversations went ({@see ConversationSearchTimings}): `embedQuery`,
+     * `readerRule`, `messageVectorLeg`, `nodeLeg` (with its details `nodeLeg-vectorQuery` and `nodeLeg-messageQueries`,
+     * one vector query per matched node), `keywordLeg`, `fusion`, `postFilter`, `rerank`, `hits`, `total`; after
+     * {@see searchAcrossConversationsGroupedWithHistoryFilter()} also `groups` (the conversations of the groups read).
+     * Null when no search ran since {@see forgetTimingsOfLastSearchAcrossConversations()}.
+     */
+    public function getTimingsOfLastSearchAcrossConversations(): ?ConversationSearchTimings
+    {
+        return $this->timingsOfLastSearchAcrossConversations;
+    }
+
+    /** Forgets the timings of the last search: a caller that reads them after its search calls this before it */
+    public function forgetTimingsOfLastSearchAcrossConversations(): void
+    {
+        $this->timingsOfLastSearchAcrossConversations = null;
+    }
+
+    /**
+     * Logs `$conversationSearchTimings` at level info with `$context` when the setting {@see LOG_SEARCH_TIMINGS_SETTING}
+     * is on (default off). `$surfaceName` names the caller (`searchConversations`, `searchGrouped`). Never throws.
+     *
+     * @param array<string, scalar|null> $context
+     */
+    public function logTimingsOfSearchAcrossConversations(string $surfaceName, ?ConversationSearchTimings $conversationSearchTimings, array $context = []): void
+    {
+        try {
+            if ($conversationSearchTimings === null || !(bool)(Config::getSetting(static::LOG_SEARCH_TIMINGS_SETTING) ?? false)) {
+                return;
+            }
+            DDDService::instance()->getLogger()->info('[AgentSearch] ' . $surfaceName . ' timings', ['timings' => $conversationSearchTimings->searchTimings] + $context);
+        } catch (Throwable) {
+        }
+    }
 
     /**
      * Search ONE conversation. Returns {@see SemanticSearchHit}[] best-first. Empty when the conversation is
@@ -379,6 +423,7 @@ class SemanticSearchService extends Service
         int $excerptChars = 0,
         array $searchableAgentSpaceIds = []
     ): array {
+        $this->forgetTimingsOfLastSearchAcrossConversations();
         if (trim($query) === '' || !isset($account->id)) {
             return [];
         }
@@ -410,6 +455,7 @@ class SemanticSearchService extends Service
         if ($agentSpaceConversationsFilter === null) {
             return $this->searchAcrossConversations($account, $query, $limit, $excerptChars, $searchableAgentSpaceIds);
         }
+        $this->forgetTimingsOfLastSearchAcrossConversations();
         if (trim($query) === '' || !isset($account->id)) {
             return [];
         }
@@ -479,13 +525,18 @@ class SemanticSearchService extends Service
         array $searchableAgentSpaceIds,
         ?AgentSpaceConversationsFilter $agentSpaceConversationsFilter
     ): array {
+        $searchTimings = new ConversationSearchTimings();
+        $this->timingsOfLastSearchAcrossConversations = $searchTimings;
+        $searchStartedAt = hrtime(true);
         // no query embedding → the vector legs find nothing, the keyword leg still answers
         $queryEmbedding = $this->embedQueryOrEmptyEmbedding($query);
+        $stageStartedAt = $searchTimings->addStage('embedQuery', $searchStartedAt);
         $overFetch = max($limit * self::OVERFETCH_FACTOR, $limit);
 
         // the reader's rule inside the three legs' queries where a space does not authorize the read: a conversation of
         // another account the reader cannot read never takes a candidate slot of the reader's own hits
         $readerRuleOpened = $this->openReaderRuleOfSearchScope($account, $searchableAgentSpaceIds);
+        $stageStartedAt = $searchTimings->addStage('readerRule', $stageStartedAt);
         try {
             // (a) direct leaf hits across the account's conversations. Like (b), a failing vector query (a bad row, the
             // index) must never take the whole search of the account down: it degrades to the node and keyword legs.
@@ -495,6 +546,7 @@ class SemanticSearchService extends Service
                 $this->logVectorSearchFailure($vectorSearchError, 'search across the conversations of account ' . $account->id . ' runs without the message vector leg');
                 $directMessages = [];
             }
+            $stageStartedAt = $searchTimings->addStage('messageVectorLeg', $stageStartedAt, count($directMessages));
 
             // (b) RAPTOR node-region expansion ACROSS conversations: each matched compaction-node summary → its best
             // in-range messages (in that node's OWN conversation, the summary itself dropped). Recalls a topic that was
@@ -508,9 +560,11 @@ class SemanticSearchService extends Service
                 $this->logVectorSearchFailure($nodeSearchError, 'search across the conversations of account ' . $account->id . ' runs without the compaction-node leg');
                 $nodeExpandedMessages = [];
             }
+            $stageStartedAt = $searchTimings->addStage('nodeLeg', $stageStartedAt, count($nodeExpandedMessages));
 
             // (c) BM25/keyword leg across the account's conversations — lexical complement.
             $keywordMessages = $this->findMessagesByKeywordAcrossConversationsWithHistoryFilter($account, $query, $overFetch, $searchableAgentSpaceIds, $agentSpaceConversationsFilter);
+            $stageStartedAt = $searchTimings->addStage('keywordLeg', $stageStartedAt, count($keywordMessages));
         } finally {
             $this->closeReaderRuleOfSearchScope($readerRuleOpened);
         }
@@ -527,6 +581,7 @@ class SemanticSearchService extends Service
                 $fusedMessages[] = $messagesById[$messageId];
             }
         }
+        $stageStartedAt = $searchTimings->addStage('fusion', $stageStartedAt, count($fusedMessages));
         // an eval run is no owner history — its conversations never answer "what did we talk about" (unless the history
         // filter asks for them)
         if (!($agentSpaceConversationsFilter?->includeEvalRunConversations ?? false)) {
@@ -538,7 +593,9 @@ class SemanticSearchService extends Service
         if ($searchableAgentSpaceIds !== []) {
             $fusedMessages = $this->withoutMessagesOfConversationsTheReaderMayNotRead($fusedMessages, $account);
         }
+        $stageStartedAt = $searchTimings->addStage('postFilter', $stageStartedAt, count($fusedMessages));
         if ($fusedMessages === []) {
+            $searchTimings->addStage('total', $searchStartedAt);
             return [];
         }
         // the rerank sees the first MAX_RERANK_CANDIDATES: spread them over the conversations first
@@ -546,6 +603,7 @@ class SemanticSearchService extends Service
         $rankedMessages = $this->rerank($query, $fusedMessages, $account);
         // a message holding every word of the query is a hit: the rerank orders it, never drops it
         $rankedMessages = $this->withMessagesHoldingEveryQueryWordAppended($rankedMessages, $fusedMessages, $query);
+        $stageStartedAt = $searchTimings->addStage('rerank', $stageStartedAt, min(count($fusedMessages), self::MAX_RERANK_CANDIDATES));
 
         $hits = [];
         $perConversationCount = [];
@@ -576,6 +634,8 @@ class SemanticSearchService extends Service
                 break;
             }
         }
+        $searchTimings->addStage('hits', $stageStartedAt, count($hits));
+        $searchTimings->addStage('total', $searchStartedAt);
         return $hits;
     }
 
@@ -980,6 +1040,7 @@ class SemanticSearchService extends Service
     ): array {
         // Over-fetch hits (cap per conversation already applied inside) so the grouping has several conversations to
         // show; the flat hits arrive best-first, so the first time a conversation appears is its best hit.
+        $this->forgetTimingsOfLastSearchAcrossConversations();
         $hits = $agentSpaceConversationsFilter === null
             ? $this->searchAcrossConversations($account, $query, $limit * self::MAX_HITS_PER_CONVERSATION, $excerptChars)
             : $this->searchAcrossConversationsWithHistoryFilter(
@@ -990,6 +1051,7 @@ class SemanticSearchService extends Service
                 $this->findSearchableAgentSpaceIdsOfHistoryFilter($account, $agentSpaceConversationsFilter),
                 $agentSpaceConversationsFilter
             );
+        $groupsStartedAt = hrtime(true);
 
         /** @var AIConversationSearchGroup[] $groupsByConversationId */
         $groupsByConversationId = [];
@@ -1021,6 +1083,12 @@ class SemanticSearchService extends Service
             $group = $groupsByConversationId[$conversationId];
             $group->hits[] = $hit;
         }
+        // one conversation read per group
+        $this->timingsOfLastSearchAcrossConversations?->addStage('groups', $groupsStartedAt, count($groupsByConversationId));
+        $this->logTimingsOfSearchAcrossConversations('searchGrouped', $this->timingsOfLastSearchAcrossConversations, [
+            'accountId' => isset($account->id) ? (int)$account->id : null,
+            'groups' => count($groupsByConversationId),
+        ]);
 
         return array_values($groupsByConversationId);
     }
@@ -1204,8 +1272,12 @@ class SemanticSearchService extends Service
         array $searchableAgentSpaceIds,
         ?AgentSpaceConversationsFilter $agentSpaceConversationsFilter
     ): array {
+        $nodeQueryStartedAt = hrtime(true);
         $nodes = $this->getCompactionNodesRepoClassInstance()
             ->findSimilarAcrossConversationsByEmbeddingWithHistoryFilter($account, $queryEmbedding, $overFetch, $searchableAgentSpaceIds, $agentSpaceConversationsFilter)?->getElements() ?? [];
+        // details inside the node leg of the search's timings: the nodes' vector query, then one message query per node
+        $messageQueriesStartedAt = $this->timingsOfLastSearchAcrossConversations?->addStage('nodeLeg-vectorQuery', $nodeQueryStartedAt, count($nodes)) ?? hrtime(true);
+        $messageQueryCount = 0;
         $messageRepo = $this->getMessagesRepoClassInstance();
         $conversationIdsOfAccount = $searchableAgentSpaceIds === [] ? [] : $this->findIdsOfConversationsOfAccountAmongNodes($nodes, $account);
         $expanded = [];
@@ -1220,6 +1292,7 @@ class SemanticSearchService extends Service
                 && !in_array((int)$node->aiConversationId, $conversationIdsOfAccount, true);
             // of another account's conversation only the dialogue counts: read more of the range, so its tool and
             // platform rows do not take the places of the dialogue
+            $messageQueryCount++;
             $inRange = $messageRepo->findSimilarByEmbedding(
                 $queryEmbedding,
                 (int)$node->aiConversationId,
@@ -1239,6 +1312,7 @@ class SemanticSearchService extends Service
                 $expandedOfNodeCount++;
             }
         }
+        $this->timingsOfLastSearchAcrossConversations?->addStage('nodeLeg-messageQueries', $messageQueriesStartedAt, $messageQueryCount);
         return $expanded;
     }
 

@@ -84,7 +84,7 @@ class AgentRecordedRunIdNormalization
         'previousToolCallPersistAfterMs', 'answerRequestMs', 'briefingMs', 'currentStepPreCallMs', 'currentStepSchemasMs',
         'preCallMs', 'schemasMs', 'decisionModelMs', 'averageWriteMs', 'slowestWriteMs', 'avgDurationMs',
         'totalDurationMs', 'waitMs', 'atUnixMs', 'occurredAtUnixMs', 'receivedAtUnixMs', 'turnStartMs',
-        'delegationRoundTripsMs', 'openRequestMs', 'medianTurnGapMs', 'dispatchedAtWallUs',
+        'delegationRoundTripsMs', 'openRequestMs', 'medianTurnGapMs', 'dispatchedAtWallUs', 'searchTimings',
     ];
 
     /**

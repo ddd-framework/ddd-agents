@@ -15,7 +15,12 @@ declare(strict_types=1);
  *   ACTING account (the owner of the conversation the call runs in, else the signed-in account) may read it under its
  *   conversation read rights (`AgentAccountRightsService::applyConversationReadRightsOfReader()` with that account as the
  *   reader; the host's account hierarchy applies). A host that decides per space overrides the hook instead.
+ * - `logSearchTimings`: true = every search across conversations (the `searchConversations` tool, the grouped search
+ *   of the chat) logs where its time went at level info, one line with its stages
+ *   ({@see \DDD\Domain\AI\Services\Conversations\SemanticSearchService::logTimingsOfSearchAcrossConversations()}).
+ *   Default false; the stages of a `searchConversations` call are kept with the call either way.
  */
 return [
     'agentSpaceAuthorizesReading' => true,
+    'logSearchTimings' => false,
 ];

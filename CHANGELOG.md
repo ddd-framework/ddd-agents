@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Added
+
+- **Where the time of a conversation search goes.** A search across conversations records its parts
+  (`ConversationSearchTimings`, `stage;dur=<ms>[;n=<count>]`): `embedQuery`, `readerRule`, `messageVectorLeg`,
+  `nodeLeg` (details `nodeLeg-vectorQuery`, `nodeLeg-messageQueries`), `keywordLeg`, `fusion`, `postFilter`, `rerank`,
+  `hits`, `total`, and `groups` for the grouped search; read with
+  `SemanticSearchService::getTimingsOfLastSearchAcrossConversations()`. A `searchConversations` call keeps them with
+  its own parts (`scope`, `search-…`, `candidates`, `rows`, `rows-conversationReads`, `output`, `total`) on the stored
+  result (`AgentConversationRecallResult::$searchTimings`, not in the model's text). New setting
+  `AI.conversationRecall.logSearchTimings` (default false) logs them at level info;
+  `app:agent:conversation-search-inspect` prints them. Recorded runs leave `searchTimings` out of the comparison.
+
 ### Changed
 
 - **Translator hints name no audience.** The hints in `i18n-keys.json` say "the AI assistant" instead of "the admin's

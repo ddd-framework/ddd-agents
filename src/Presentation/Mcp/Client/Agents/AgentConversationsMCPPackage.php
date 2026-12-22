@@ -6,6 +6,7 @@ namespace DDD\Presentation\Mcp\Client\Agents;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\Recall\ConversationSearchTimings;
 use DDD\Domain\AI\Entities\MCPPackages\MCPPackage;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
@@ -14,6 +15,7 @@ use DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary;
 use DDD\Domain\AI\Exceptions\Conversations\AgentToolExecutionTimeoutException;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 use DDD\Domain\AI\Services\Conversations\AgentConversationRecallService;
+use DDD\Domain\AI\Services\Conversations\SemanticSearchService;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\BadRequestException;
@@ -106,6 +108,7 @@ class AgentConversationsMCPPackage extends MCPPackage
         AgentConversationRecallService $agentConversationRecallService,
         AgentToolCallProvenance $callProvenance
     ): AgentConversationsSearchMcpResponseDto {
+        $callStartedAt = hrtime(true);
         $fromDate = $this->parseDay($requestDto->fromDate, 'fromDate', false);
         $toDate = $this->parseDay($requestDto->toDate, 'toDate', true);
         $result = $agentConversationRecallService->searchConversations(
@@ -117,7 +120,20 @@ class AgentConversationsMCPPackage extends MCPPackage
             $toDate,
             $requestDto->limit !== null && $requestDto->limit > 0 ? $requestDto->limit : AgentConversationRecallService::DEFAULT_SEARCH_LIMIT
         );
-        return AgentConversationsSearchMcpResponseDto::forResult($result, $callProvenance->toolCallId);
+        $outputStartedAt = hrtime(true);
+        $responseDto = AgentConversationsSearchMcpResponseDto::forResult($result, $callProvenance->toolCallId);
+        // where the time of the call went: the service's stages, then the output and the whole call
+        $searchTimings = ConversationSearchTimings::fromSearchTimings($result->searchTimings);
+        $searchTimings->addStage('output', $outputStartedAt);
+        $searchTimings->addStage('total', $callStartedAt);
+        $result->searchTimings = $searchTimings->searchTimings;
+        /** @var SemanticSearchService $semanticSearchService */
+        $semanticSearchService = DDDService::instance()->getService(SemanticSearchService::class);
+        $semanticSearchService->logTimingsOfSearchAcrossConversations('searchConversations', $searchTimings, [
+            'rows' => $result->rows->count(),
+            'toolCallId' => $callProvenance->toolCallId,
+        ]);
+        return $responseDto;
     }
 
     /**
