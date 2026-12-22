@@ -41,7 +41,7 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
 
 - **One gate.** Every provider call goes through `runRead()` / `runOutwardStep()`: usable connection, audience rule
   (a connection private to its owner never in a conversation others read), level, stage guard (outside production
-  only allow-listed recipients and internal channels; an evaluation harness call only through FAKE), limits, then the
+  only allow-listed recipients and internal channels, unless the stage sets `nonProductionAllowsEveryRecipient`; an evaluation harness call only through FAKE), limits, then the
   owner's consent (attended) or an approval request (unattended). Provider calls are invokable objects
   (`AgentConnectionProviderCall`), never closures; reads may be served from the connection-keyed read cache.
 - **Eval runs write real accounts only when allowed.** In an eval run a write through a real provider (a draft
@@ -71,7 +71,8 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   and `EvalOutboundRecipientsService::findAllowedTestPhoneNumbers()`):
   `AgentConnectionOperationsService::RECIPIENTS_ANY_ADDRESS` ("any address") for a FAKE connection and for
   production outside eval context; outside production a real connection "only" the stage allow-list (addresses; numbers
-  under `text messages: …`) and `posts: only <internal channels>`; in eval context only the test inboxes ("any address
+  under `text messages: …`) and `posts: only <internal channels>`, "any address" when the stage sets
+  `nonProductionAllowsEveryRecipient`; in eval context only the test inboxes ("any address
   at <domain>" per test domain) and test numbers, `shares: none`, `posts: none` (both lists together: what both let
   through); `AgentConnectionOperationsService::RECIPIENTS_NONE_IN_EVAL_HARNESS` for a harness call through a real
   connection. Null on the admin screens. The refusals name the connection
@@ -215,7 +216,8 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
     to skip the request, and to point to a button only when the refusal says one is shown (0.26.2).
   - A host that hid such tools with a tool overlay requiring a right nobody holds drops that overlay: it put every
     tool into the restricted block of every conversation, as if an administrator could grant it.
-- **Scopes (Google).** The connect asks for the read scopes of the chosen capabilities plus identity. A level whose
+- **Scopes (Google).** The connect asks for the read scopes of the chosen capabilities plus identity, and with levels
+  chosen at the connect also their scopes ("Levels at the connect" below). A level whose
   scopes are missing is refused with `AgentConnectionConsentRequiredException` (409 `consent_required`) until a
   reconsent (`POST …/oauth/start` with `connectionId` and `requestedLevels`,
   `AgentConnectionConnectsService::startOAuthReconsent()`) granted them; the gate refuses a tool the same way and shows
@@ -762,11 +764,13 @@ int $targetAgentSpaceId, int $sharedByAccountId): AgentConnectionCapabilityCeili
   capped further at "… with approval", see "The personal cap").
 - A capability the hook leaves out or answers OFF is not shared; one it adds beyond the named ones is ignored; nothing
   left is refused (`AgentConnectionRefusedException`, 400; at connect time "Connected as …, but not shared: …").
-- **At connect time** a new connection's levels are READ (the consent asks for read scopes only), so a lifted share
-  chosen there is READ; it reaches the lifted level when the owner raises the connection's levels and shares again.
+- **At connect time** a new connection's levels are READ when the connect names no levels (the consent asks for read
+  scopes only), so a lifted share chosen there is READ; it reaches the lifted level when the owner raises the
+  connection's levels and shares again. A connect with levels ("Levels at the connect") sets them before the share,
+  so the share chosen there is clamped to the levels granted at that consent.
   Exception: a connect of an external account the owner has already connected continues that existing row with its
-  levels (`completeOAuthConnect()`, `ensurePermissions()` keeps existing levels), so a share chosen there gets the
-  lifted level at once, clamped to those levels.
+  levels (`completeOAuthConnect()`, `ensurePermissions()` keeps existing levels; levels chosen at that connect replace
+  the named ones, capped at the grant), so a share chosen there gets the lifted level at once, clamped to those levels.
 - **Override:** a same-path subclass of the service (`App\Domain\AI\Services\Connections\AgentConnectionsService`,
   reached through the container; skill `ddd-module-agents-specialist` › "Overrides by same-path subclass"). It
   extends `DDD\Domain\AI\Services\Connections\AgentConnectionsService` and imports `AgentConnection`,

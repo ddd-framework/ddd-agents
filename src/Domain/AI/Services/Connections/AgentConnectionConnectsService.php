@@ -159,7 +159,7 @@ class AgentConnectionConnectsService
             'shareTargetAgentSpaceId' => $shareTargetAgentSpaceId,
             // the space of a share at the connect gets what was picked here and the grant covers, each at the ceiling
             // AgentConnectionsService::buildShareCeilingsOfCapabilities() decides (default READ), never above the
-            // connection's own level (a new connection starts at READ)
+            // connection's own level (READ for a connect without levels, else the levels the grant covers)
             'sharedCapabilities' => $capabilities,
             // the levels chosen at the connect (none = the levels the grant covers start at READ); signed, never read from the callback
             'requestedLevels' => $levelRequests->toLevelsByCapability(),
