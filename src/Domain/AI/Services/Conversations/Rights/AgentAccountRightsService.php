@@ -62,33 +62,49 @@ class AgentAccountRightsService extends Service
             return $this->applyAccountReadRights($queryBuilder, $baseModelAlias, $conversationRelation);
         }
         $isRuleApplied = $this->applyConversationReadRightsOfReader($queryBuilder, $baseModelAlias, $authAccount, $conversationRelation);
+        // once more after the reader's rule: a host's override of that rule never widens past it (no-op when applied)
         $this->applyPersonalAgentSpacesOfOtherAccountsExclusion($queryBuilder, $baseModelAlias, $authAccount, $conversationRelation);
         return $isRuleApplied;
     }
 
     /**
-     * With the personal space beside the application's own spaces (`personal.besideApplicationSpaces`): a conversation
-     * of ANOTHER account's personal space is never read, whatever the application's read rule adds (an account
-     * hierarchy, the members of a space) — only its owner and a reader of every row
-     * ({@see isAccountReaderOfAllAgentRows()}) read it. Added on top of the read rule of the authenticated account
-     * ({@see applyConversationReadRights()}); nothing while the personal kind is off or its table is missing. A
-     * conversation without a space keeps its rule.
+     * A conversation of ANOTHER account's personal space is never read, whatever the application's read rule adds (an
+     * account hierarchy, the members of a space) — only its owner and a reader of every row
+     * ({@see isAccountReaderOfAllAgentRows()}) read it. Part of {@see applyConversationReadRightsOfReader()}, applied
+     * again by every caller of the module after the reader's rule (the entity read rights
+     * {@see applyConversationReadRights()}, the reader's rule of the search across conversations
+     * {@see \DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations::buildConditionOfConversationsReadableByReader()}
+     * and {@see \DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations::findIdsOfConversationsReadableByAccountAmong()}),
+     * so a host's override of the rule cannot widen it; a second call on the same query and alias adds nothing.
+     *
+     * A space is personal by its PERSONAL anchor, in every configuration (with or without
+     * `personal.besideApplicationSpaces`, also with the personal kind switched off: its rows stay personal). Nothing
+     * while the anchor table is missing (no personal space exists then). A conversation without a space keeps its rule.
+     *
+     * @param DoctrineQueryBuilder $queryBuilder
+     * @param string $baseModelAlias
+     * @param Account $readerAccount the account whose rights apply
+     * @param string|null $conversationRelation null = the row is the conversation, else the relation to it
+     * @return bool whether the condition is on the query (added now or before)
      */
-    protected function applyPersonalAgentSpacesOfOtherAccountsExclusion(
+    public function applyPersonalAgentSpacesOfOtherAccountsExclusion(
         DoctrineQueryBuilder &$queryBuilder,
         string $baseModelAlias,
         Account $readerAccount,
-        ?string $conversationRelation
-    ): void {
+        ?string $conversationRelation = null
+    ): bool {
         if (!isset($readerAccount->id) || $this->isAccountReaderOfAllAgentRows($readerAccount)) {
-            return;
+            return false;
+        }
+        $anchorAlias = "{$baseModelAlias}_personal_anchor_rights";
+        $whereCondition = $queryBuilder->getDQLPart('where');
+        if ($whereCondition !== null && str_contains((string)$whereCondition, " $anchorAlias WHERE ")) {
+            return true;
         }
         /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
         $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
-        if (!$agentSpaceAnchorsService->getConfiguration()->isPersonalBesideApplicationSpaces()
-            || !$agentSpaceAnchorsService->isKindUsable(AgentSpaceAnchor::KIND_PERSONAL)
-        ) {
-            return;
+        if (!$agentSpaceAnchorsService->isAnchorTableAvailable()) {
+            return false;
         }
         $agentSpaceIdExpression = "$baseModelAlias.agentSpaceId";
         if ($conversationRelation !== null) {
@@ -97,13 +113,13 @@ class AgentAccountRightsService extends Service
             $agentSpaceIdExpression = "$conversationPersonalRightsAlias.agentSpaceId";
         }
         $anchorModelClass = AgentSpaceAnchor::getRepoClassInstance()::BASE_ORM_MODEL;
-        $anchorAlias = "{$baseModelAlias}_personal_anchor_rights";
         $queryBuilder->andWhere(
             "($agentSpaceIdExpression IS NULL OR $agentSpaceIdExpression NOT IN (SELECT $anchorAlias.agentSpaceId FROM $anchorModelClass $anchorAlias"
             . " WHERE $anchorAlias.kind = :rights_personal_anchor_kind AND $anchorAlias.personalAccountId <> :rights_personal_anchor_reader_id))"
         )
             ->setParameter('rights_personal_anchor_kind', AgentSpaceAnchor::KIND_PERSONAL)
             ->setParameter('rights_personal_anchor_reader_id', (int)$readerAccount->id);
+        return true;
     }
 
     /**
@@ -112,7 +128,9 @@ class AgentAccountRightsService extends Service
      * need not be the reader), e.g. the search across the spaces of other accounts where the space does not authorize
      * the read ({@see \DDD\Domain\AI\Services\Conversations\SemanticSearchService::findIdsOfConversationsReadableInSearchScope()}).
      * {@see applyConversationReadRights()} delegates here with the authenticated account, so a host that customises the
-     * conversation read rule overrides THIS method and its rule holds on both paths.
+     * conversation read rule overrides THIS method and its rule holds on both paths. The rule is
+     * {@see applyConversationReadRuleOfReader()} AND {@see applyPersonalAgentSpacesOfOtherAccountsExclusion()}; the
+     * module applies the exclusion again after a host's override.
      *
      * @param DoctrineQueryBuilder $queryBuilder
      * @param string $baseModelAlias
@@ -121,6 +139,28 @@ class AgentAccountRightsService extends Service
      * @return bool always true (a condition, or "all rows" for a reader of every row)
      */
     public function applyConversationReadRightsOfReader(
+        DoctrineQueryBuilder &$queryBuilder,
+        string $baseModelAlias,
+        Account $readerAccount,
+        ?string $conversationRelation = null
+    ): bool {
+        $isRuleApplied = $this->applyConversationReadRuleOfReader($queryBuilder, $baseModelAlias, $readerAccount, $conversationRelation);
+        $this->applyPersonalAgentSpacesOfOtherAccountsExclusion($queryBuilder, $baseModelAlias, $readerAccount, $conversationRelation);
+        return $isRuleApplied;
+    }
+
+    /**
+     * The read rule of {@see applyConversationReadRightsOfReader()} without the exclusion of the personal spaces of
+     * other accounts: the owner rule ({@see applyOwnerRuleOfConversationReadRights()}), OR a shared space of an
+     * audience the reader belongs to.
+     *
+     * @param DoctrineQueryBuilder $queryBuilder
+     * @param string $baseModelAlias
+     * @param Account $readerAccount the account whose rights apply
+     * @param string|null $conversationRelation null = the row is the conversation, else the relation to it
+     * @return bool always true (a condition, or "all rows" for a reader of every row)
+     */
+    protected function applyConversationReadRuleOfReader(
         DoctrineQueryBuilder &$queryBuilder,
         string $baseModelAlias,
         Account $readerAccount,

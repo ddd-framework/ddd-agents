@@ -402,6 +402,45 @@ class AgentSpaceAnchorsService extends EntitiesService
         return $agentSpaceAnchor instanceof AgentSpaceAnchor ? $agentSpaceAnchor : null;
     }
 
+    /**
+     * Of `$agentSpaceIds`, the personal spaces of an account other than `$accountId` (a PERSONAL anchor whose
+     * `personalAccountId` is not `$accountId`); ascending. Read past the rights whenever the table exists, whatever
+     * kinds are switched on and with or without `personal.besideApplicationSpaces`: a personal space is personal in
+     * every configuration. None when the table is missing (no personal space exists then). The search across
+     * conversations and the conversation read rights leave these spaces out for every reader but a reader of every row.
+     *
+     * @param int[] $agentSpaceIds
+     * @return int[]
+     */
+    public function findPersonalAgentSpaceIdsOfOtherAccountsAmong(array $agentSpaceIds, int $accountId): array
+    {
+        $normalizedAgentSpaceIds = [];
+        foreach ($agentSpaceIds as $agentSpaceId) {
+            if ((int)$agentSpaceId > 0) {
+                $normalizedAgentSpaceIds[(int)$agentSpaceId] = (int)$agentSpaceId;
+            }
+        }
+        if ($normalizedAgentSpaceIds === [] || !$this->isAnchorTableAvailable()) {
+            return [];
+        }
+        $repoClass = $this->getEntitySetRepoClassInstance();
+        $alias = $repoClass::getBaseModelAlias();
+        $queryBuilder = $repoClass::createQueryBuilder(true);
+        $queryBuilder->select("{$alias}.agentSpaceId")
+            ->andWhere("{$alias}.kind = :personalOfOthersKind")
+            ->andWhere("{$alias}.agentSpaceId IN (:personalOfOthersAgentSpaceIds)")
+            ->andWhere("({$alias}.personalAccountId IS NULL OR {$alias}.personalAccountId <> :personalOfOthersAccountId)")
+            ->setParameter('personalOfOthersKind', AgentSpaceAnchor::KIND_PERSONAL)
+            ->setParameter('personalOfOthersAgentSpaceIds', array_values($normalizedAgentSpaceIds))
+            ->setParameter('personalOfOthersAccountId', $accountId);
+        $personalAgentSpaceIds = [];
+        foreach ($queryBuilder->getQuery()->getSingleColumnResult() as $agentSpaceId) {
+            $personalAgentSpaceIds[(int)$agentSpaceId] = (int)$agentSpaceId;
+        }
+        sort($personalAgentSpaceIds);
+        return $personalAgentSpaceIds;
+    }
+
     /** The personal space of `$account`; null when it has none yet or personal spaces cannot be used */
     public function findPersonalAgentSpaceOfAccount(Account $account, bool $useEntityRegistryCache = true): ?AgentSpace
     {

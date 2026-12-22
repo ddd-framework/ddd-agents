@@ -654,6 +654,10 @@ class DBAIConversations extends DBEntitySet
      * ({@see buildConditionOfConversationsReadableByReader()}), inside this query. Without an open rule, or when every
      * space of `$agentSpaceIds` authorizes the read, the condition is the one above, unchanged.
      *
+     * A personal space of another account is never a space of the scope, whatever `$agentSpaceIds` names (a host's
+     * {@see \DDD\Domain\AI\Services\Conversations\AgentConversationRecallService::findSearchableAgentSpaceIds()}
+     * included): {@see withoutPersonalAgentSpacesOfOtherAccounts()}.
+     *
      * @param int[] $agentSpaceIds
      */
     public static function restrictToConversationsOfAccountOrAgentSpaces(
@@ -666,7 +670,7 @@ class DBAIConversations extends DBEntitySet
     ): void {
         $accountParameter = $parameterPrefix . 'ScopeAccountId';
         $queryBuilder->setParameter($accountParameter, $accountId);
-        $agentSpaceIds = static::normalizePositiveIds($agentSpaceIds);
+        $agentSpaceIds = static::withoutPersonalAgentSpacesOfOtherAccounts(static::normalizePositiveIds($agentSpaceIds), $accountId);
         if ($agentSpaceIds === []) {
             $queryBuilder->andWhere("$conversationAlias.accountId = :$accountParameter");
             return;
@@ -689,6 +693,55 @@ class DBAIConversations extends DBEntitySet
             $otherAccountsCondition .= " AND ($extraConditionOfOtherAccounts)";
         }
         $queryBuilder->andWhere("($conversationAlias.accountId = :$accountParameter OR ($otherAccountsCondition))");
+    }
+
+    /**
+     * `$agentSpaceIds` without the personal spaces of accounts other than `$accountId`
+     * ({@see AgentSpaceAnchorsService::findPersonalAgentSpaceIdsOfOtherAccountsAmong()}): a personal space never
+     * authorizes another account to find or read its conversations, whatever space ids a host's hook lists, in every
+     * configuration. Kept only for a reader of every row ({@see AgentAccountRightsService::isAccountReaderOfAllAgentRows()},
+     * as the conversation read rights allow): the reader of the open {@see ConversationSearchReaderRule} of
+     * `$accountId`, else the authenticated account when it is `$accountId` (fail closed: no such reader, no exemption).
+     * The own personal space stays. Ascending when `$agentSpaceIds` is.
+     *
+     * @param int[] $agentSpaceIds
+     * @return int[]
+     */
+    public static function withoutPersonalAgentSpacesOfOtherAccounts(array $agentSpaceIds, int $accountId): array
+    {
+        if ($agentSpaceIds === [] || static::isScopeReaderOfAllConversationRows($accountId)) {
+            return $agentSpaceIds;
+        }
+        /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
+        $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
+        $personalAgentSpaceIdsOfOtherAccounts = $agentSpaceAnchorsService->findPersonalAgentSpaceIdsOfOtherAccountsAmong($agentSpaceIds, $accountId);
+        if ($personalAgentSpaceIdsOfOtherAccounts === []) {
+            return $agentSpaceIds;
+        }
+        return array_values(array_diff($agentSpaceIds, $personalAgentSpaceIdsOfOtherAccounts));
+    }
+
+    /**
+     * Whether the reader of a scope of account `$accountId` reads every row: the reader of the open
+     * {@see ConversationSearchReaderRule} of that account, else the authenticated account when it is that account.
+     * False without such a reader.
+     */
+    protected static function isScopeReaderOfAllConversationRows(int $accountId): bool
+    {
+        if ($accountId < 1) {
+            return false;
+        }
+        $readerAccount = ConversationSearchReaderRule::findOpenRuleOfReader($accountId)?->readerAccount;
+        if (!$readerAccount instanceof Account) {
+            $authAccount = AuthService::instance()->getAccount();
+            $readerAccount = $authAccount instanceof Account && (int)($authAccount->id ?? 0) === $accountId ? $authAccount : null;
+        }
+        if (!$readerAccount instanceof Account) {
+            return false;
+        }
+        /** @var AgentAccountRightsService $agentAccountRightsService */
+        $agentAccountRightsService = DDDService::instance()->getService(AgentAccountRightsService::class);
+        return $agentAccountRightsService->isAccountReaderOfAllAgentRows($readerAccount);
     }
 
     /**
@@ -760,6 +813,8 @@ class DBAIConversations extends DBEntitySet
         /** @var AgentAccountRightsService $agentAccountRightsService */
         $agentAccountRightsService = DDDService::instance()->getService(AgentAccountRightsService::class);
         $agentAccountRightsService->applyConversationReadRightsOfReader($readableQueryBuilder, $readerRuleAlias, $readerAccount);
+        // after a host's override of the reader's rule too: never a conversation of another account's personal space
+        $agentAccountRightsService->applyPersonalAgentSpacesOfOtherAccountsExclusion($readableQueryBuilder, $readerRuleAlias, $readerAccount);
         if ($readableQueryBuilder->getDQLPart('where') === null) {
             return null;
         }
@@ -900,6 +955,7 @@ class DBAIConversations extends DBEntitySet
         /** @var AgentAccountRightsService $agentAccountRightsService */
         $agentAccountRightsService = DDDService::instance()->getService(AgentAccountRightsService::class);
         $agentAccountRightsService->applyConversationReadRightsOfReader($queryBuilder, $alias, $readerAccount);
+        $agentAccountRightsService->applyPersonalAgentSpacesOfOtherAccountsExclusion($queryBuilder, $alias, $readerAccount);
         return static::normalizePositiveIds($queryBuilder->getQuery()->getSingleColumnResult());
     }
 

@@ -10,9 +10,11 @@ use DDD\Domain\AI\Entities\AgentSpaces\WorkingContexts\AgentWorkingContext;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\AIConversations;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversation;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
+use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessage;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
@@ -23,16 +25,19 @@ use DDD\Domain\AI\Services\AgentSpaces\AgentWorkingContextsService;
 use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
 use DDD\Domain\AI\Services\Conversations\AgentConversationRecallService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
+use DDD\Domain\AI\Services\Conversations\SemanticSearchService;
 use DDD\Domain\AI\Services\Conversations\Rights\AgentAccountRightsService;
 use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineEntityRegistry;
 use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
 use DDD\Domain\Common\Entities\Accounts\Account;
+use DDD\Domain\Common\Entities\MathEntities\Vector;
 use DDD\Domain\Common\Entities\Roles\Role;
 use DDD\Domain\Common\Entities\Roles\Roles;
 use DDD\Domain\Common\Repo\DB\Accounts\DBAccountModel;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\ConflictException;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
+use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
@@ -40,7 +45,9 @@ use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentMemoryRememberRequestDto;
 use DDD\Tests\Agents\Integration\AgentSpaces\Anchors\MemberListAgentSpaceAnchorsService;
 use DDD\Tests\Agents\Support\DatabaseTestCase;
 use DDD\Tests\Agents\Support\PackageTestDatabaseSchema;
+use DDD\Tests\Agents\Integration\Conversations\Search\SemanticSearchServiceWithFixedEmbeddingAndPruningRerank;
 use DDD\Tests\Agents\Support\PackageTestEnvironment;
+use ReflectionMethod;
 
 /**
  * The personal space beside an application's own spaces (`personal.besideApplicationSpaces`) and the WORKING CONTEXT of
@@ -54,6 +61,9 @@ use DDD\Tests\Agents\Support\PackageTestEnvironment;
  * - a revoked membership leaves no default and tells the model the context is unavailable (fail closed);
  * - memories, recall and connections follow the personal space; another account never reads a personal conversation,
  *   even under a wider application rule; a reader of every row does;
+ * - a host's searchable-spaces hook that lists another account's personal space opens nothing of it: the search, the
+ *   recall candidates and the read by id leave it out (whether the space authorizes reading or not, with or without
+ *   the switch); the own personal space stays searchable, a reader of every row reads it;
  * - a conversation of a project moves into the personal space (the project becomes its working context), never back;
  * - before the column exists every read and write works and no conversation has a working context.
  */
@@ -224,6 +234,113 @@ class PersonalSpaceBesideApplicationSpacesDatabaseTest extends DatabaseTestCase
         self::assertSame([621, 622], $this->findConversationIdsUnderRights(), 'a reader of every row reads it, as today');
     }
 
+    public function testAHostsSearchableSpacesNeverOpenThePersonalSpaceOfAnotherAccount(): void
+    {
+        $owner = $this->authenticateAsAccount(self::OWNER_ACCOUNT_ID);
+        $ownerPersonalAgentSpaceId = (int)$this->agentSpaceAnchorsService->findOrCreatePersonalAgentSpace($owner)->id;
+        $colleague = $this->authenticateAsAccount(self::COLLEAGUE_ACCOUNT_ID);
+        $colleaguePersonalAgentSpaceId = (int)$this->agentSpaceAnchorsService->findOrCreatePersonalAgentSpace($colleague)->id;
+        $this->insertConversationWithMessage(671, self::OWNER_ACCOUNT_ID, $ownerPersonalAgentSpaceId, [], 'a bicycle tour of the owner');
+        $this->insertConversationWithMessage(672, self::COLLEAGUE_ACCOUNT_ID, $colleaguePersonalAgentSpaceId, [], 'a bicycle repair of the colleague');
+        $this->insertConversationWithMessage(673, self::OWNER_ACCOUNT_ID, self::PROJECT_AGENT_SPACE_ID, [], 'a bicycle shop of the project');
+        // the application's rule: one group reads each other's rows; its hook lists every space of the group, the
+        // personal spaces included
+        $this->agentAccountRightsService->groupAccountIds = [self::OWNER_ACCOUNT_ID, self::COLLEAGUE_ACCOUNT_ID];
+        $this->agentAccountRightsService->readerOfAllRowsAccountIds = [self::READER_OF_ALL_ROWS_ACCOUNT_ID];
+        $agentConversationRecallService = new HostSearchableSpacesAgentConversationRecallService();
+        $agentConversationRecallService->searchableAgentSpaceIds = [$ownerPersonalAgentSpaceId, $colleaguePersonalAgentSpaceId, self::PROJECT_AGENT_SPACE_ID];
+
+        foreach ([true, false] as $agentSpaceAuthorizesReading) {
+            $settingLabel = 'agentSpaceAuthorizesReading ' . ($agentSpaceAuthorizesReading ? 'on' : 'off');
+            Config::overrideSettingForTest(SemanticSearchService::AGENT_SPACE_AUTHORIZES_READING_SETTING, $agentSpaceAuthorizesReading);
+
+            $colleague = $this->authenticateAsAccount(self::COLLEAGUE_ACCOUNT_ID);
+            self::assertSame([672, 673], $this->findRecallListedConversationIds($agentConversationRecallService, $colleague), "$settingLabel: the recall candidates leave the owner's personal space out");
+            self::assertSame([672, 673], $this->findConversationIdsOfSearchHits($colleague, $agentConversationRecallService->searchableAgentSpaceIds), "$settingLabel: the search across conversations too");
+            self::assertSame([672, 673], $this->getSemanticSearchService()->findIdsOfConversationsReadableInSearchScope([671, 672, 673], $colleague), "$settingLabel: and the reader's filter");
+            self::assertNull($this->findConversationOfSearch($agentConversationRecallService, 671, $colleague), "$settingLabel: no read by id in the search scope");
+            self::assertInstanceOf(AIConversation::class, $this->findConversationOfSearch($agentConversationRecallService, 673, $colleague), "$settingLabel: the project's conversation stays readable");
+            try {
+                $agentConversationRecallService->readConversation(null, 671, 0, 10);
+                self::fail("$settingLabel: the recall never reads another account's personal conversation");
+            } catch (NotFoundException) {
+            }
+
+            $owner = $this->authenticateAsAccount(self::OWNER_ACCOUNT_ID);
+            self::assertSame([671, 673], $this->findRecallListedConversationIds($agentConversationRecallService, $owner), "$settingLabel: the own personal space stays searchable");
+            self::assertSame([671, 673], $this->findConversationIdsOfSearchHits($owner, $agentConversationRecallService->searchableAgentSpaceIds), $settingLabel);
+
+            $readerOfAllRows = $this->authenticateAsAccount(self::READER_OF_ALL_ROWS_ACCOUNT_ID);
+            self::assertSame([671, 672, 673], $this->findRecallListedConversationIds($agentConversationRecallService, $readerOfAllRows), "$settingLabel: a reader of every row as before");
+            self::assertSame([671, 672, 673], $this->findConversationIdsOfSearchHits($readerOfAllRows, $agentConversationRecallService->searchableAgentSpaceIds), $settingLabel);
+            self::assertInstanceOf(AIConversation::class, $this->findConversationOfSearch($agentConversationRecallService, 671, $readerOfAllRows), $settingLabel);
+        }
+
+        // the scope of the queries itself (the row rights lifted, as the search lifts them): the space never enters it
+        $colleague = $this->authenticateAsAccount(self::COLLEAGUE_ACCOUNT_ID);
+        self::assertSame(
+            [$colleaguePersonalAgentSpaceId, self::PROJECT_AGENT_SPACE_ID],
+            DBAIConversations::withoutPersonalAgentSpacesOfOtherAccounts([$ownerPersonalAgentSpaceId, $colleaguePersonalAgentSpaceId, self::PROJECT_AGENT_SPACE_ID], self::COLLEAGUE_ACCOUNT_ID)
+        );
+        /** @var DBAIConversations $conversationsRepository */
+        $conversationsRepository = AIConversations::getRepoClassInstance();
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            self::assertNull($conversationsRepository->findConversationInSearchScope(671, self::COLLEAGUE_ACCOUNT_ID, $agentConversationRecallService->searchableAgentSpaceIds));
+            self::assertSame(673, (int)$conversationsRepository->findConversationInSearchScope(673, self::COLLEAGUE_ACCOUNT_ID, $agentConversationRecallService->searchableAgentSpaceIds)?->id);
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+
+        // a personal space is personal in every configuration: also without the switch
+        Config::overrideSettingForTest('AI.agentSpaceAnchors.personal.besideApplicationSpaces', false);
+        $colleague = $this->authenticateAsAccount(self::COLLEAGUE_ACCOUNT_ID);
+        self::assertSame([672, 673], $this->findRecallListedConversationIds($agentConversationRecallService, $colleague), 'without besideApplicationSpaces');
+        self::assertSame([672, 673], $this->findConversationIdsUnderRights(), 'the entity read rights without besideApplicationSpaces');
+    }
+
+    /** @return int[] the conversations the recall lists for `$account` (no query: the candidates), ascending */
+    protected function findRecallListedConversationIds(AgentConversationRecallService $agentConversationRecallService, Account $account): array
+    {
+        $conversationIds = [];
+        foreach ($agentConversationRecallService->searchConversations($account, null, '', null, null, null, 20)->rows->getElements() as $agentConversationRecallRow) {
+            $conversationIds[] = $agentConversationRecallRow->conversationId;
+        }
+        sort($conversationIds);
+        return $conversationIds;
+    }
+
+    /**
+     * @param int[] $searchableAgentSpaceIds
+     * @return int[] the conversations of the hits of a search across conversations for "bicycle", distinct, ascending
+     */
+    protected function findConversationIdsOfSearchHits(Account $account, array $searchableAgentSpaceIds): array
+    {
+        $semanticSearchService = new SemanticSearchServiceWithFixedEmbeddingAndPruningRerank();
+        $semanticSearchService->queryVectorValues = array_replace(array_fill(0, Vector::DIMENSION_OPENAI_EMBEDDING_SMALL, 0.0), [1.0]);
+        $semanticSearchService->candidatesKeptByTheRerank = 50;
+        $conversationIds = [];
+        foreach ($semanticSearchService->searchAcrossConversations($account, 'bicycle', 20, 0, $searchableAgentSpaceIds) as $semanticSearchHit) {
+            $conversationIds[(int)$semanticSearchHit->conversationId] = (int)$semanticSearchHit->conversationId;
+        }
+        sort($conversationIds);
+        return $conversationIds;
+    }
+
+    protected function findConversationOfSearch(AgentConversationRecallService $agentConversationRecallService, int $conversationId, Account $account): ?AIConversation
+    {
+        $conversationRead = new ReflectionMethod($agentConversationRecallService, 'findConversationOfSearch');
+        $searchableSpacesOfAccount = new ReflectionMethod($agentConversationRecallService, 'findSearchableAgentSpaceIdsOfActingAccount');
+        return $conversationRead->invoke($agentConversationRecallService, $conversationId, $account, $searchableSpacesOfAccount->invoke($agentConversationRecallService, $account));
+    }
+
+    protected function getSemanticSearchService(): SemanticSearchService
+    {
+        /** @var SemanticSearchService $semanticSearchService */
+        $semanticSearchService = DDDService::instance()->getService(SemanticSearchService::class);
+        return $semanticSearchService;
+    }
+
     public function testAProjectConversationMovesIntoThePersonalSpaceAndNothingMovesBack(): void
     {
         $owner = $this->authenticateAsAccount(self::OWNER_ACCOUNT_ID);
@@ -352,7 +469,7 @@ class PersonalSpaceBesideApplicationSpacesDatabaseTest extends DatabaseTestCase
     }
 
     /** @param array<string, mixed> $extraColumns */
-    protected function insertConversationWithMessage(int $conversationId, int $accountId, ?int $agentSpaceId, array $extraColumns = []): void
+    protected function insertConversationWithMessage(int $conversationId, int $accountId, ?int $agentSpaceId, array $extraColumns = [], string $messageText = 'a question'): void
     {
         $this->insertRow(DBAIConversationModel::getTableName(), ['id' => $conversationId, 'accountId' => $accountId, 'agentSpaceId' => $agentSpaceId] + $extraColumns);
         $this->insertRow(DBAIConversationMessageModel::getTableName(), [
@@ -361,7 +478,8 @@ class PersonalSpaceBesideApplicationSpacesDatabaseTest extends DatabaseTestCase
             'indexInConversation' => 0,
             'messageType' => AIConversationMessage::MESSAGE_TEXT,
             'role' => AIConversationMessage::ROLE_USER,
-            'message' => 'a question',
+            'authorType' => AIConversationMessage::AUTHOR_USER,
+            'message' => $messageText,
             'created' => '2026-12-01 08:00:00',
         ]);
     }

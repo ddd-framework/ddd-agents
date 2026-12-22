@@ -20,6 +20,7 @@ use DDD\Domain\AI\Repo\DB\Conversations\Compaction\DBConversationCompactionNodes
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessages;
 use DDD\Domain\AI\Services\Conversations\Memories\AgentMemoriesService;
+use DDD\Domain\AI\Services\Conversations\Rights\AgentAccountRightsService;
 use DDD\Domain\AI\Services\Texts\Embeddings\AITextEmbeddingsService;
 use DDD\Domain\AI\Services\Texts\Rerank\AIPassageRerankService;
 use DDD\Domain\Common\Entities\Accounts\Account;
@@ -788,6 +789,17 @@ class SemanticSearchService extends Service
             if ($this->isAgentSpaceAuthorizingConversationReads($agentSpaceId, $readerAccount)) {
                 $authorizingAgentSpaceIds[] = $agentSpaceId;
             }
+        }
+        // a personal space of another account never authorizes (a reader of every row excepted)
+        /** @var AgentAccountRightsService $agentAccountRightsService */
+        $agentAccountRightsService = DDDService::instance()->getService(AgentAccountRightsService::class);
+        if (!$agentAccountRightsService->isAccountReaderOfAllAgentRows($readerAccount)) {
+            /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
+            $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
+            $authorizingAgentSpaceIds = array_values(array_diff(
+                $authorizingAgentSpaceIds,
+                $agentSpaceAnchorsService->findPersonalAgentSpaceIdsOfOtherAccountsAmong($authorizingAgentSpaceIds, (int)$readerAccount->id)
+            ));
         }
         $readableConversationIds = array_merge(
             $readableConversationIds,
