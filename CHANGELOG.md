@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.17.0 (2026-12-23)
 
 ### Fixed
 
@@ -27,8 +27,8 @@
 - **The default rhythm of an offered run purpose is told to the model.** The list of run purposes after
   `purposeName` in the tools that set up a task names each purpose's configured `scheduleOffer.defaultCron`
   (`Default rhythm: `0 7 * * *` (every day 07:00).`, words from `ScheduleRunOffer::describeDefaultCron()`) and adds
-  the rule to leave out `cronSchedule` when the owner names no rhythm or no time of day, never asking for a time the
-  owner did not give (`AIConversationSchedulesService::RUN_PURPOSE_OFFER_DEFAULT_RHYTHM_RULE`). Before, the default
+  the rule to leave out `cronSchedule` only when the owner names neither a rhythm nor a time of day (one of them named:
+  set from it, the other part from the default), never asking for a time or rhythm the owner did not give (`AIConversationSchedulesService::RUN_PURPOSE_OFFER_DEFAULT_RHYTHM_RULE`). Before, the default
   was applied but never shown, so the agent asked the owner for an hour. `updateTaskSchedule` lists no rhythm (a new
   purpose of an existing task brings none of its defaults).
 
