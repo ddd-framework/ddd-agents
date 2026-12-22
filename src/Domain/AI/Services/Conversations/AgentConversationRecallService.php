@@ -518,8 +518,8 @@ class AgentConversationRecallService extends Service
         try {
             $conversation = $conversationsRepository->findConversationInSearchScope($conversationId, (int)$account->id, $searchableAgentSpaceIds);
         } finally {
-            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
             $semanticSearchService->closeReaderRuleOfSearchScope($readerRuleOpened);
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
         }
         if (!$conversation instanceof AIConversation) {
             return null;
@@ -584,8 +584,8 @@ class AgentConversationRecallService extends Service
                 $searchableAgentSpaceIds
             );
         } finally {
-            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
             $semanticSearchService->closeReaderRuleOfSearchScope($readerRuleOpened);
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
         }
         if ($candidateConversations === null) {
             return null;
