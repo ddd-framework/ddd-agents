@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- **`Agent.Memory` is no longer chosen for a decision another skill records with its own tool** (a declined topic, a
+  setting): its `decisionCriteria` says so, so the model loads the domain skill instead of `searchMemory` / `remember`.
 - **The search and the recall across spaces no longer lose the reader's hits.** Where a searchable space does not
   authorize the read (`AI.conversationRecall.agentSpaceAuthorizesReading` false, or the hook
   `SemanticSearchService::isAgentSpaceAuthorizingConversationReads()` answering false for that space), the reader's
