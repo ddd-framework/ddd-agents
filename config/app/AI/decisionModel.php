@@ -35,6 +35,13 @@ return [
     // keeps this default): a result whose highest chunk probability is at or above it is flagged, and removed while
     // `toolResultInjection` is on (0.5 keeps the earlier threshold).
     'toolResultInjectionMinimumProbability' => 0.7,
+    // the skill preload beside a memory pick (both read with Config::getSetting(), so a host file without the keys keeps
+    // these defaults): when the roots pass picks Agent.Memory, the best other offered root of the same distribution is
+    // loaded too when its probability is at or above the floor and it is the unique best of the rest — a decision the
+    // owner wants noted about a record another skill manages (a declined topic) is recorded with that skill's tool.
+    // Only adds a skill, never blocks one; false = the memory skill alone.
+    'skillPreloadSecondRootBesideMemory' => true,
+    'skillPreloadSecondRootBesideMemoryMinimumProbability' => 0.01,
     // the outage contract: per-call timeout and the shared circuit breaker's open time
     'timeoutSeconds' => 2.0,
     'breakerSeconds' => 60,

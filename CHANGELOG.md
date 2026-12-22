@@ -34,6 +34,16 @@
   tool is an untrusted READ, so the screening read the platform's own instruction as one aimed at an AI. The guidance
   now rides in the platform note (`FREE_SLOTS_SHOWN`, new `FREE_BUSY_UNREADABLE_GUIDANCE`), also for
   `getCalendarFreeBusy`; `note` keeps the facts (`FREE_BUSY_UNREADABLE` no longer ends with "Tell the owner.").
+- **A memory pick of the skill preload also loads the skill that manages the record.** "We don't do that topic, note
+  it" made the roots pass pick `Agent.Memory` alone; the chat model then stored a memory and never loaded the skill
+  whose tool records a declined topic. When the roots pass picks `Agent.Memory`, the best other offered root of the
+  same distribution is now loaded beside it when its probability reaches
+  `AI.decisionModel.skillPreloadSecondRootBesideMemoryMinimumProbability` (default 0.01) and it is the unique best of
+  the rest (`AgentSkillPreloadDecision::$secondRootSkillName`, `resolveRunnerUpTokenBesidePick()`; override point
+  `AgentSkillPreloadDecisionsService::findSecondRootSkillNameBesideMemoryPick()`). No extra request; it only adds a
+  skill to the preload. `AI.decisionModel.skillPreloadSecondRootBesideMemory` = false restores the single pick. The
+  preload question also tells the decision model that a decision to note about another entry's record falls into that
+  entry's domain.
 
 ## 3.14.0 (2026-12-22)
 

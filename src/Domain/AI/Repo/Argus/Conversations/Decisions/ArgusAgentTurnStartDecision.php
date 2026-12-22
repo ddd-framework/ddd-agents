@@ -446,7 +446,9 @@ class ArgusAgentTurnStartDecision extends ValueObject
                     . self::STATE_OWNER_MESSAGE . '`? A skill carries the working rules of its domain and may bring tools; it is the '
                     . 'one to load when the request falls into its domain — a question about the ' . AgentApplicationWording::current()->agentSpaceContextSubjectName . ' or about how to do something '
                     . 'in that domain, advice, a plan or a change alike, whether or not a tool is called for it. When the request asks '
-                    . 'for work in two domains, answer the entry of the work it asks for first. Each entry is a skill named by its key; '
+                    . 'for work in two domains, answer the entry of the work it asks for first. A request to note or remember a '
+                    . 'decision about a record that another entry manages (a declined topic, an entry of its list, a setting) also '
+                    . 'falls into that entry\'s domain: give that entry probability too, not only the entry that keeps memories. Each entry is a skill named by its key; '
                     . 'its value says when it is the one to load and which sub-skills it unlocks. Skills in `' . self::STATE_LOADED_SKILLS
                     . '` are already loaded and are never the answer. `' . self::STATE_OWNER_MESSAGE . '` may be cut, and a short reply '
                     . 'carries its request only in `' . self::STATE_ASSISTANT_TEXT . '` (the assistant\'s last text), `'

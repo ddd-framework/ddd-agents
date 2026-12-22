@@ -243,6 +243,18 @@ answer or switched off. The constant is on `AgentDecisionModelSettings`.
   admitted through the offer policy inside one claim-fenced write and loaded before the first model call; a root with
   sub-skills starts a follow-up pass, at most `AgentSkillPreloadDecision::MAX_PASSES` per turn. Under `shadow` the
   admission runs as a dry run.
+- **Second root beside a memory pick:** when the roots pass picks `Agent.Memory`, the best other offered root of the
+  same distribution is loaded beside it (`AgentSkillPreloadDecision::$secondRootSkillName`, also in the decision event
+  and record) when its probability reaches `AI.decisionModel.skillPreloadSecondRootBesideMemoryMinimumProbability`
+  (default 0.01) and it is the unique best of the rest (`AgentSkillPreloadDecision::resolveRunnerUpTokenBesidePick()`,
+  override point `AgentSkillPreloadDecisionsService::findSecondRootSkillNameBesideMemoryPick()`). "We don't do that
+  topic, note it" reads as a memory request; without the skill that manages the topic list the chat model stores a
+  memory and never calls that skill's tool. No extra request; it only adds a skill. Off with
+  `AI.decisionModel.skillPreloadSecondRootBesideMemory` = false (default true); the keys are
+  `AgentSkillPreloadDecisionsService::SETTING_SECOND_ROOT_BESIDE_MEMORY` and
+  `AgentSkillPreloadDecisionsService::SETTING_SECOND_ROOT_BESIDE_MEMORY_MINIMUM_PROBABILITY`, a floor that is no number
+  reads as `AgentSkillPreloadDecisionsService::DEFAULT_SECOND_ROOT_BESIDE_MEMORY_MINIMUM_PROBABILITY`. The question's instructions also tell
+  the decision model that a decision to note about a record another entry manages falls into that entry's domain too.
 - **Without an answer:** nothing is loaded; the chat model loads skills itself.
 - **Default:** `on` when not listed. `cohort` splits accounts by `resolveArmForAccountId()` into control, shadow and on.
 - **Service:** `AgentSkillPreloadDecisionsService`.

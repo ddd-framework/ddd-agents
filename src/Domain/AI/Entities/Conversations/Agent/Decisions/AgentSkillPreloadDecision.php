@@ -96,6 +96,12 @@ class AgentSkillPreloadDecision extends AgentDecision
     /** @var string[] The names the admission actually promoted. */
     public array $admittedSkillNames = [];
 
+    /**
+     * @var string|null The second root loaded beside a pick of `Agent.Memory` in the roots pass (the best other offered
+     *      root at or above the floor, {@see resolveRunnerUpTokenBesidePick()}); null when none was added
+     */
+    public ?string $secondRootSkillName = null;
+
     /** True when the loop must act on {@see $wouldPreload}. */
     public function isApplied(): bool
     {
@@ -167,6 +173,34 @@ class AgentSkillPreloadDecision extends AgentDecision
         return AgentDecisionDistributionPick::forOutcome(true, null, $topToken, $margin);
     }
 
+    /**
+     * The runner-up beside the pick: the best entry of the distribution other than `$pickedToken` and `none`, when its
+     * probability reaches `$minimumProbability` and it is the unique best of the rest (strictly above the entry after
+     * it, so a spread of equal small values names no skill). Null otherwise, for an unusable distribution and when the
+     * runner-up is `$pickedToken` itself. Used to load the skill that manages a record beside a memory pick: a decision
+     * the owner wants remembered about such a record (a declined topic) is recorded with that skill's tool.
+     *
+     * @param AgentDecisionAnswerProbabilities|null $distribution the validated distribution incl. `none`
+     * @param string $pickedToken the token the pass picked
+     * @param float $minimumProbability the runner-up's floor
+     * @return string|null the runner-up's token
+     */
+    public static function resolveRunnerUpTokenBesidePick(?AgentDecisionAnswerProbabilities $distribution, string $pickedToken, float $minimumProbability): ?string
+    {
+        if ($distribution === null) {
+            return null;
+        }
+        $rest = $distribution->withoutAnswer(self::ANSWER_NONE)->withoutAnswer($pickedToken);
+        $runnerUpToken = $rest->getTopAnswer();
+        if ($runnerUpToken === null || $runnerUpToken === $pickedToken
+            || $rest->getTopProbability() < $minimumProbability
+            || !$rest->isUniqueTop($runnerUpToken)
+        ) {
+            return null;
+        }
+        return $runnerUpToken;
+    }
+
     /** The best non-`none` entry's probability floor of {@see resolvePreloadFromDistribution()}. */
     public const float MINIMUM_TOP_PROBABILITY = 0.60;
 
@@ -197,6 +231,7 @@ class AgentSkillPreloadDecision extends AgentDecision
             'wouldApply' => $this->wouldApply,
             'skipReason' => $this->skipReason,
             'admittedSkillNames' => $this->admittedSkillNames,
+            'secondRootSkillName' => $this->secondRootSkillName,
             'modelVersion' => $this->modelVersion,
         ];
     }
@@ -236,6 +271,7 @@ class AgentSkillPreloadDecision extends AgentDecision
         $this->wouldApply = (bool)($repoArray['wouldApply'] ?? false);
         $this->skipReason = $readString('skipReason');
         $this->admittedSkillNames = is_array($repoArray['admittedSkillNames'] ?? null) ? array_values(array_map('strval', $repoArray['admittedSkillNames'])) : [];
+        $this->secondRootSkillName = $readString('secondRootSkillName');
         $this->modelVersion = $readString('modelVersion');
     }
 }

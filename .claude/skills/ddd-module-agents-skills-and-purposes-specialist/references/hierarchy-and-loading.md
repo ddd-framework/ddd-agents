@@ -155,6 +155,13 @@ request (a sub-skill pass, a companion pass) are separate override points of `Ag
 `buildSkillPreloadQuestionOverSkillNames()` builds a pass's question over a list of skill names,
 `askAndApplySkillPreloadFollowUpQuestion()` asks a follow-up question and applies its pick.
 
+**Beside a memory pick.** A roots pass that picks `Agent.Memory` also loads the best other offered root of the same
+distribution when it reaches a low floor (`AI.decisionModel.skillPreloadSecondRootBesideMemoryMinimumProbability`,
+`AI.decisionModel.skillPreloadSecondRootBesideMemory`,
+`AgentSkillPreloadDecisionsService::findSecondRootSkillNameBesideMemoryPick()`): a decision the owner wants noted about
+a record another skill manages is recorded with that skill's tool, which the chat model only calls when the skill is
+loaded. Details: skill `ddd-module-agents-decisions-and-guards-specialist`, decision site `skillPreload`.
+
 ## Delegation children
 
 A child conversation carries no purpose of its own. Its offer keeps the inclusion rule on its own (empty) purpose, so

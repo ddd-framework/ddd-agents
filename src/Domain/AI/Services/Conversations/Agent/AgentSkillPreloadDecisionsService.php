@@ -6,6 +6,7 @@ namespace DDD\Domain\AI\Services\Conversations\Agent;
 
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentRun;
+use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionAnswerProbabilities;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionCallOutcome;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentSkillPreloadDecision;
@@ -33,6 +34,7 @@ use DDD\Domain\AI\Services\Decisions\AgentDecisionCallsService;
 use DDD\Domain\AI\Traits\Conversations\AITraceLogTrait;
 use DDD\Domain\AI\Services\Skills\AISkillsService;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
+use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Services\Service;
@@ -68,6 +70,19 @@ class AgentSkillPreloadDecisionsService extends Service
 
     /** The subject prefix of a sub-skill decision about a skill the CHAT MODEL loaded in this step (`modelLoad:<name>`). */
     public const string SKILL_PRELOAD_SUBJECT_MODEL_LOAD = 'modelLoad';
+
+    /**
+     * Setting (bool, default true): when the roots pass picks `Agent.Memory`, the best other offered root at or above
+     * {@see SETTING_SECOND_ROOT_BESIDE_MEMORY_MINIMUM_PROBABILITY} is loaded beside it
+     * ({@see findSecondRootSkillNameBesideMemoryPick()}); false = the memory skill alone, as before.
+     */
+    public const string SETTING_SECOND_ROOT_BESIDE_MEMORY = 'AI.decisionModel.skillPreloadSecondRootBesideMemory';
+
+    /** Setting (float, default 0.01): the floor of the second root's probability beside a memory pick. */
+    public const string SETTING_SECOND_ROOT_BESIDE_MEMORY_MINIMUM_PROBABILITY = 'AI.decisionModel.skillPreloadSecondRootBesideMemoryMinimumProbability';
+
+    /** The floor used when the setting holds no number. */
+    public const float DEFAULT_SECOND_ROOT_BESIDE_MEMORY_MINIMUM_PROBABILITY = 0.01;
 
     /**
      * Site B's request input, or null when the site does not run for this turn: the site mode
@@ -403,6 +418,7 @@ class AgentSkillPreloadDecisionsService extends Service
                 $decision->pickedToken = $distributionPick->topToken;
             }
             $decision->pickedSkillName = $decision->pickedToken !== null ? ($catalogTokens[$decision->pickedToken] ?? null) : null;
+            $decision->secondRootSkillName = $this->findSecondRootSkillNameBesideMemoryPick($skillPreloadQuestion, $decision, $validated);
             $decision->decidedBy = $applies ? AgentSkillPreloadDecision::DECIDED_BY_DECISION_MODEL : AgentSkillPreloadDecision::DECIDED_BY_SHADOW;
         }
 
@@ -430,7 +446,7 @@ class AgentSkillPreloadDecisionsService extends Service
                         } else {
                             // a rolled-back admission leaves the anchor's set as it was — in memory as in the row
                             $this->messagesService()->undoOnRollback(LoadedCapabilitiesSnapshotUndo::ofMessage($anchorMessage));
-                            $admission = $this->promoteSkillsFromSource($conversation, $skillPreloadQuestion->buildSkillNamesLoadedWithPick($decision->pickedSkillName), LoadedCapability::SOURCE_DECISION_MODEL, $anchorMessage, assumeLoadedSkillNames: $assumeLoadedSkillNames, agentRun: $agentRun);
+                            $admission = $this->promoteSkillsFromSource($conversation, $this->buildSkillNamesLoadedWithDecision($skillPreloadQuestion, $decision), LoadedCapability::SOURCE_DECISION_MODEL, $anchorMessage, assumeLoadedSkillNames: $assumeLoadedSkillNames, agentRun: $agentRun);
                             $decision->admittedSkillNames = $admission->admittedSkillNames;
                             $decision->wouldApply = $admission->admittedSkillNames !== [];
                             if (!$decision->wouldApply) {
@@ -447,7 +463,7 @@ class AgentSkillPreloadDecisionsService extends Service
                     }
                     $this->messagesService()->commitClaimFencedWrite($writeScope);
                 } else {
-                    $admission = $this->promoteSkillsFromSource($conversation, $skillPreloadQuestion->buildSkillNamesLoadedWithPick($decision->pickedSkillName), LoadedCapability::SOURCE_DECISION_MODEL, $anchorMessage, dryRun: true, assumeLoadedSkillNames: $assumeLoadedSkillNames, agentRun: $agentRun);
+                    $admission = $this->promoteSkillsFromSource($conversation, $this->buildSkillNamesLoadedWithDecision($skillPreloadQuestion, $decision), LoadedCapability::SOURCE_DECISION_MODEL, $anchorMessage, dryRun: true, assumeLoadedSkillNames: $assumeLoadedSkillNames, agentRun: $agentRun);
                     $decision->wouldApply = $admission->admittedSkillNames !== [];
                     if (!$decision->wouldApply) {
                         $decision->skipReason = $admission->getRejectionReason($decision->pickedSkillName) ?? AgentSkillPreloadDecision::SKIP_NOT_OFFERED;
@@ -489,6 +505,7 @@ class AgentSkillPreloadDecisionsService extends Service
                 'unlockedByRootSkillName' => $decision->unlockedByRootSkillName,
                 'overrideSource' => $skillPreloadQuestion->overrideSource,
                 'pick' => $decision->pickedSkillName,
+                'secondRootSkillName' => $decision->secondRootSkillName,
                 'pickedByRerank' => $decision->pickedByRerank,
                 'rerankFits' => $decision->rerankFits,
                 'pickConfidence' => $decision->pickConfidence,
@@ -507,6 +524,7 @@ class AgentSkillPreloadDecisionsService extends Service
             'mode' => $skillPreloadQuestion->mode,
             'arm' => $decision->arm,
             'pick' => $decision->pickedSkillName,
+            'secondRootSkillName' => $decision->secondRootSkillName,
             'wouldPreload' => $decision->wouldPreload,
             'applied' => $applied,
             'skipReason' => $decision->skipReason,
@@ -519,6 +537,54 @@ class AgentSkillPreloadDecisionsService extends Service
             // no deeper pass was decided: the chain of this turn's preload ends here, its picks are known
             $this->decideCompanionSkillPreload($conversation, $skillPreloadQuestion, $decision, $decisionModelSettings, $runToken, $agentRun);
         }
+    }
+
+    /**
+     * The skills one applied pass loads: the pick (with its root when it is a sub-skill) and, beside a memory pick, the
+     * second root ({@see findSecondRootSkillNameBesideMemoryPick()}).
+     *
+     * @return string[]
+     */
+    protected function buildSkillNamesLoadedWithDecision(AgentSkillPreloadDecisionQuestion $skillPreloadQuestion, AgentSkillPreloadDecision $decision): array
+    {
+        $skillNames = $skillPreloadQuestion->buildSkillNamesLoadedWithPick((string)$decision->pickedSkillName);
+        if ($decision->secondRootSkillName !== null && !in_array($decision->secondRootSkillName, $skillNames, true)) {
+            $skillNames[] = $decision->secondRootSkillName;
+        }
+        return $skillNames;
+    }
+
+    /**
+     * The second root loaded beside a pick of `Agent.Memory` in the roots pass, or null. An owner who asks to note a
+     * decision about a record another skill manages ("we don't do that topic, note it") reads to the decision model as
+     * a memory request; the chat model then stores a memory and never sees the skill whose tool records that decision.
+     * So beside a memory pick the best other offered root of the same distribution is loaded too, when its probability
+     * reaches {@see SETTING_SECOND_ROOT_BESIDE_MEMORY_MINIMUM_PROBABILITY} and it is the unique best of the rest
+     * ({@see AgentSkillPreloadDecision::resolveRunnerUpTokenBesidePick()}). No extra request: the distribution of the
+     * pass decides. It only adds a skill to the preload, never removes or blocks one; off with
+     * {@see SETTING_SECOND_ROOT_BESIDE_MEMORY} = false. Never in a sub-skill or companion pass, never a skill the pass
+     * assumes loaded.
+     *
+     * @param AgentDecisionAnswerProbabilities|null $distribution the validated distribution of the pass
+     */
+    protected function findSecondRootSkillNameBesideMemoryPick(AgentSkillPreloadDecisionQuestion $skillPreloadQuestion, AgentSkillPreloadDecision $decision, ?AgentDecisionAnswerProbabilities $distribution): ?string
+    {
+        if (!$decision->wouldPreload || $decision->pickedSkillName !== AISkill::AGENT_MEMORY || $decision->pickedToken === null
+            || $skillPreloadQuestion->unlockedByRootSkillName !== null
+            || Config::getSetting(self::SETTING_SECOND_ROOT_BESIDE_MEMORY) === false
+        ) {
+            return null;
+        }
+        $configuredMinimumProbability = Config::getSetting(self::SETTING_SECOND_ROOT_BESIDE_MEMORY_MINIMUM_PROBABILITY);
+        $minimumProbability = is_numeric($configuredMinimumProbability) ? (float)$configuredMinimumProbability : self::DEFAULT_SECOND_ROOT_BESIDE_MEMORY_MINIMUM_PROBABILITY;
+        $runnerUpToken = AgentSkillPreloadDecision::resolveRunnerUpTokenBesidePick($distribution, $decision->pickedToken, $minimumProbability);
+        $runnerUpSkillName = $runnerUpToken !== null ? ($skillPreloadQuestion->catalogTokens[$runnerUpToken] ?? null) : null;
+        if ($runnerUpSkillName === null || $runnerUpSkillName === AISkill::AGENT_MEMORY
+            || in_array($runnerUpSkillName, $skillPreloadQuestion->assumeLoadedSkillNames, true)
+        ) {
+            return null;
+        }
+        return $runnerUpSkillName;
     }
 
     /**
@@ -741,6 +807,9 @@ class AgentSkillPreloadDecisionsService extends Service
                 array_push($pickedSkillNames, ...$decision->admittedSkillNames);
             } elseif ($decision->wouldPreload && $decision->pickedSkillName !== null) {
                 $pickedSkillNames[] = $decision->pickedSkillName;
+                if ($decision->secondRootSkillName !== null) {
+                    $pickedSkillNames[] = $decision->secondRootSkillName;
+                }
             }
             $pickedSkillNames = array_values(array_unique($pickedSkillNames));
             /** @var AISkillsService $aiSkillsService */
