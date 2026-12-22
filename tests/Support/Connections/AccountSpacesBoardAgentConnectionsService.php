@@ -6,6 +6,8 @@ namespace DDD\Tests\Agents\Support\Connections;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionReleases;
+use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
 use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
 use LogicException;
 use RuntimeException;
@@ -40,6 +42,48 @@ class AccountSpacesBoardAgentConnectionsService extends BoardAgentConnectionsSer
     /** @var int[]|null what {@see findAccountIdsWhoseSpacesMayIncludeAgentSpace()} answers */
     public ?array $accountIdsWhoseSpacesMayIncludeAgentSpace = null;
 
+    /** @var int[]|null what {@see findAllMemberAgentSpaceIdsOfAccount()} answers */
+    public ?array $allMemberAgentSpaceIdsOfAccount = null;
+
+    /** Whether {@see findAllMemberAgentSpaceIdsOfAccount()} throws */
+    public bool $allMemberAgentSpaceIdsThrow = false;
+
+    /** @var array<int, int[]|null> the account filter of every load of the releases to every space of an account, in order */
+    public array $accountSpacesReleaseLoads = [];
+
+    /** @var int[] the ids every single release to every space of an account was loaded by, in order */
+    public array $accountSpacesReleaseIdLoads = [];
+
+    public function findAllMemberAgentSpaceIdsOfAccount(int $accountId): ?array
+    {
+        if ($this->allMemberAgentSpaceIdsThrow) {
+            throw new RuntimeException('the host cannot name the spaces of the account now');
+        }
+        return $this->allMemberAgentSpaceIdsOfAccount;
+    }
+
+    public function findActiveAccountSpacesReleases(?array $grantedByAccountIds = null): AgentConnectionReleases
+    {
+        $this->accountSpacesReleaseLoads[] = $grantedByAccountIds;
+        return parent::findActiveAccountSpacesReleases($grantedByAccountIds);
+    }
+
+    protected function findActiveAccountSpacesReleaseById(int $agentConnectionReleaseId): ?AgentConnectionRelease
+    {
+        $this->accountSpacesReleaseIdLoads[] = $agentConnectionReleaseId;
+        return parent::findActiveAccountSpacesReleaseById($agentConnectionReleaseId);
+    }
+
+    /**
+     * The connections the account reaches through a release to every space of an account
+     *
+     * @return int[]
+     */
+    public function findConnectionIdsReachedThroughAccountSpacesReleasesForTest(int $accountId, AgentConnectionReach $agentConnectionReach): array
+    {
+        return $this->findConnectionIdsReachedThroughAccountSpacesReleases($accountId, $agentConnectionReach);
+    }
+
     public function isAgentSpaceCoveredByAccountSpacesRelease(AgentConnection $agentConnection, AgentConnectionRelease $agentConnectionRelease, int $agentSpaceId): bool
     {
         $this->coverageSingleCount++;
@@ -64,6 +108,11 @@ class AccountSpacesBoardAgentConnectionsService extends BoardAgentConnectionsSer
             throw new RuntimeException('the host cannot tell the spaces now');
         }
         return array_values(array_diff(parent::findAgentSpaceIdsCoveredByAccountSpacesRelease($agentConnection, $agentConnectionRelease), $this->coverageRefusedAgentSpaceIds));
+    }
+
+    public function writeMainMarkOfReleaseForTest(AgentConnectionRelease $agentConnectionRelease, string $capability, bool $isMain, int $agentSpaceId): void
+    {
+        $this->writeMainMarkOfRelease($agentConnectionRelease, $capability, $isMain, $agentSpaceId);
     }
 
     /** The package's own write of a release (the in-memory parent keeps releases without it) */

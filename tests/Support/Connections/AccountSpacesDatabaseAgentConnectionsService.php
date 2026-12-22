@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Support\Connections;
 
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionRelease;
 use DDD\Domain\AI\Services\Connections\AgentConnectionReach;
 use DDD\Domain\AI\Services\Connections\AgentConnectionsService;
 
@@ -42,6 +43,19 @@ class AccountSpacesDatabaseAgentConnectionsService extends AgentConnectionsServi
     public function findAccountIdsWhoseSpacesMayIncludeAgentSpace(int $agentSpaceId): ?array
     {
         return $this->accountIdsWhoseSpacesMayIncludeAgentSpace;
+    }
+
+    /** @var int[]|null what {@see findAllMemberAgentSpaceIdsOfAccount()} answers */
+    public ?array $allMemberAgentSpaceIdsOfAccount = null;
+
+    public function findAllMemberAgentSpaceIdsOfAccount(int $accountId): ?array
+    {
+        return $this->allMemberAgentSpaceIdsOfAccount;
+    }
+
+    public function findActiveAccountSpacesReleaseByIdForTest(int $agentConnectionReleaseId): ?AgentConnectionRelease
+    {
+        return $this->findActiveAccountSpacesReleaseById($agentConnectionReleaseId);
     }
 
     public function isAccountMemberOfAgentSpace(int $accountId, int $agentSpaceId): bool

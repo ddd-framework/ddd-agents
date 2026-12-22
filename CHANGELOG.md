@@ -8,6 +8,18 @@
   `remember` tool description now say: a decision about a record another skill manages (a declined topic, an entry of a
   shared list or catalog, a setting) is recorded with that skill's tool after loading it, never as a memory, so it
   reaches everyone who works from that record.
+- **The connection lists of a person no longer load every release to every space of an account of the installation.**
+  The management reach (`AgentConnectionReach::acrossMemberSpaces()`) loaded every active such release, then listed the
+  covered spaces of each with `findAgentSpaceIdsCoveredByAccountSpacesRelease()`. New host hook
+  `AgentConnectionsService::findAllMemberAgentSpaceIdsOfAccount()` (default null: unchanged): a host that names the
+  account's spaces gets a read that grows with the reader — the spaces are confirmed by `findMemberAgentSpaceIds()`,
+  only the releases of the accounts `findAccountIdsWhoseSpacesMayIncludeAgentSpace()` names for one of them are loaded
+  (null for any space: every one), and each is tested per member space with `isAgentSpaceCoveredByAccountSpacesRelease()`,
+  never with the list hook. Same answer as before; fail closed (a member space left out is not reached there, a throw
+  reaches nothing). Adoption: a host with many such releases or spaces overrides the new hook (and
+  `findAccountIdsWhoseSpacesMayIncludeAgentSpace()`); nothing else changes.
+- **Setting the main connection of a space covered by a release to every space of an account** loads that one release
+  by its id instead of every such release of the installation.
 
 ## 3.13.0 (2026-12-22)
 

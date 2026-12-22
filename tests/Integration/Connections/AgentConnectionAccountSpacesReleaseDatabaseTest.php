@@ -123,6 +123,53 @@ class AgentConnectionAccountSpacesReleaseDatabaseTest extends DatabaseTestCase
         self::assertNull($this->agentConnectionsService->findMainConnectionOfAgentSpace(self::SPACE_A, AgentConnectionPermission::CAPABILITY_FILES, $agentConnection));
     }
 
+    public function testTheManagementViewOfAHostThatNamesTheAccountsSpacesAnswersAsTheListingPath(): void
+    {
+        $agentConnection = $this->storeConnection('Team drive');
+        $this->agentConnectionsService->releaseToAccountSpaces($agentConnection, $this->filesCeilings(AgentConnectionPermission::LEVEL_READ), self::OWNER_ACCOUNT_ID);
+        $definedConnection = $this->storeConnection('Archive drive');
+        $this->agentConnectionsService->releaseToAccountSpaces($definedConnection, $this->filesCeilings(AgentConnectionPermission::LEVEL_READ), self::OWNER_ACCOUNT_ID);
+        $this->agentConnectionsService->releaseToAgentSpace($definedConnection, self::SPACE_A, $this->filesCeilings(AgentConnectionPermission::LEVEL_READ), self::OWNER_ACCOUNT_ID);
+        $managementReach = AgentConnectionReach::acrossMemberSpaces();
+        $memberSpaceCases = [[self::SPACE_A], [self::SPACE_B], [self::SPACE_CREATED_LATER], []];
+
+        $listedAnswers = [];
+        foreach ($memberSpaceCases as $memberAgentSpaceIds) {
+            $this->agentConnectionsService->memberAgentSpaceIdsByAccountId[self::MEMBER_ACCOUNT_ID] = $memberAgentSpaceIds;
+            DoctrineEntityRegistry::clear();
+            $listedAnswers[] = $this->usableConnectionIds(self::MEMBER_ACCOUNT_ID, $managementReach);
+        }
+        self::assertSame([[(int)$agentConnection->id], [(int)$agentConnection->id, (int)$definedConnection->id], [], []], $listedAnswers);
+
+        $this->agentConnectionsService->allMemberAgentSpaceIdsOfAccount = [self::SPACE_A, self::SPACE_B, self::SPACE_CREATED_LATER];
+        $this->agentConnectionsService->accountIdsWhoseSpacesMayIncludeAgentSpace = [self::OWNER_ACCOUNT_ID];
+        $narrowedAnswers = [];
+        foreach ($memberSpaceCases as $memberAgentSpaceIds) {
+            $this->agentConnectionsService->memberAgentSpaceIdsByAccountId[self::MEMBER_ACCOUNT_ID] = $memberAgentSpaceIds;
+            DoctrineEntityRegistry::clear();
+            $narrowedAnswers[] = $this->usableConnectionIds(self::MEMBER_ACCOUNT_ID, $managementReach);
+        }
+        self::assertSame($listedAnswers, $narrowedAnswers, 'the same answer from the reader\'s spaces');
+        $this->agentConnectionsService->accountIdsWhoseSpacesMayIncludeAgentSpace = [99];
+        $this->agentConnectionsService->memberAgentSpaceIdsByAccountId[self::MEMBER_ACCOUNT_ID] = [self::SPACE_B];
+        DoctrineEntityRegistry::clear();
+        self::assertSame([], $this->usableConnectionIds(self::MEMBER_ACCOUNT_ID, $managementReach), 'only the releases of the named accounts are loaded');
+    }
+
+    public function testTheReleaseToEverySpaceIsLoadedByItsIdOnlyWhileActive(): void
+    {
+        $agentConnection = $this->storeConnection('Team drive');
+        $accountSpacesRelease = $this->agentConnectionsService->releaseToAccountSpaces($agentConnection, $this->filesCeilings(AgentConnectionPermission::LEVEL_READ), self::OWNER_ACCOUNT_ID);
+        $singleRelease = $this->agentConnectionsService->releaseToAgentSpace($agentConnection, self::SPACE_A, $this->filesCeilings(AgentConnectionPermission::LEVEL_READ), self::OWNER_ACCOUNT_ID);
+
+        DoctrineEntityRegistry::clear();
+        self::assertSame((int)$accountSpacesRelease->id, (int)$this->agentConnectionsService->findActiveAccountSpacesReleaseByIdForTest((int)$accountSpacesRelease->id)?->id);
+        self::assertNull($this->agentConnectionsService->findActiveAccountSpacesReleaseByIdForTest((int)$singleRelease->id), 'a release to one space is no such release');
+        self::assertSame(1, $this->agentConnectionsService->revokeAccountSpacesRelease($agentConnection, self::OWNER_ACCOUNT_ID));
+        DoctrineEntityRegistry::clear();
+        self::assertNull($this->agentConnectionsService->findActiveAccountSpacesReleaseByIdForTest((int)$accountSpacesRelease->id), 'a revoked one is not loaded');
+    }
+
     public function testAReleaseRowAsEarlierVersionsStoredItReadsAsBefore(): void
     {
         $agentConnection = $this->storeConnection('Team drive');

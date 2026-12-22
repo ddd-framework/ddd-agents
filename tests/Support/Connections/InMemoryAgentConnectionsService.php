@@ -125,6 +125,16 @@ class InMemoryAgentConnectionsService extends AgentConnectionsService
         return $activeReleases;
     }
 
+    protected function findActiveAccountSpacesReleaseById(int $agentConnectionReleaseId): ?AgentConnectionRelease
+    {
+        foreach ($this->releases->getElements() as $agentConnectionRelease) {
+            if ($agentConnectionRelease->isActive() && $agentConnectionRelease->isToAccountSpaces() && (int)$agentConnectionRelease->id === $agentConnectionReleaseId) {
+                return $agentConnectionRelease;
+            }
+        }
+        return null;
+    }
+
     public function findActiveReleasesToAgentSpace(int $agentSpaceId): AgentConnectionReleases
     {
         $activeReleases = new AgentConnectionReleases();

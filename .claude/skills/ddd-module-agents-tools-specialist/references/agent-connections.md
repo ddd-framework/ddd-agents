@@ -701,7 +701,8 @@ list, in its order; default the single check per space; a host whose membership 
 answer as the single check), `findShareableAgentSpaceIdsOfAccount`, `mayShareToAgentSpace`,
 `findAgentSpaceIdsCoveredByAccountSpacesRelease` / `isAgentSpaceCoveredByAccountSpacesRelease` (the spaces a release
 to every space of an account covers, asked at every read, fail closed;
-[release to every space of an account](#release-to-every-space-of-an-account)),
+[release to every space of an account](#release-to-every-space-of-an-account)), `findAllMemberAgentSpaceIdsOfAccount` (every
+space of an account, so the management reach tests only the reader's spaces; default null),
 `findHighestAllowedLevel` (the application's limit per capability, above), `buildShareCeilingsOfCapabilities` (the
 level of each capability a share gives a space, [Share ceilings](#share-ceilings-0232)), `mayShareWholeMyDriveRoot`
 (protected, 0.24.0: whether a share of the whole connection to a space may keep the whole My Drive as a root; default
@@ -835,12 +836,20 @@ connection to every space the signed-in account may share it with, those created
   (`findReleaseCoveringDriveRoot()`, `findTeamFolderLevelsOfSpace()`), the space's release when a place level or read
   boundary changes (`findWholeReleaseToSpace()`, `releaseToAgentSpace()`). Only list views ask
   `findAgentSpaceIdsCoveredByAccountSpacesRelease()`: the admin detail (`accountSpacesReleaseAgentSpaceIds`), the shared
-  spaces (`findWholeShareAgentSpaceIds()` and the root checks built on it), the management reach
-  (`AgentConnectionReach::acrossMemberSpaces()`), the permission places and choice table, the drive answer, the purpose
-  change. A host with hundreds of spaces per account overrides the one-space hook (enough for every turn) and answers
-  the list for its list views. Where one space is read across every connection, `findAccountIdsWhoseSpacesMayIncludeAgentSpace()`
+  spaces (`findWholeShareAgentSpaceIds()` and the root checks built on it), the permission places and choice table, the
+  drive answer, the purpose change. A host with hundreds of spaces per account overrides the one-space hook (enough for
+  every turn) and answers the list for its list views. Where one space is read across every connection, `findAccountIdsWhoseSpacesMayIncludeAgentSpace()`
   (HOST HOOK, default null = every active such release) names the granting accounts whose releases are loaded
   (`findActiveAccountSpacesReleases(?array $grantedByAccountIds)`); an account left out covers nothing there.
+- **The management reach** (`AgentConnectionReach::acrossMemberSpaces()`, the person's connection lists) grows with
+  the reader once the host names the reader's spaces: `findAllMemberAgentSpaceIdsOfAccount()` (HOST HOOK, default null)
+  answers every space the account is a member of. With that list, each space is confirmed by `findMemberAgentSpaceIds()`
+  (a space too many changes nothing), only the releases of the accounts `findAccountIdsWhoseSpacesMayIncludeAgentSpace()`
+  names for one of those spaces are loaded (null for any space: every such release), and each is tested per member
+  space with `isAgentSpaceCoveredByAccountSpacesRelease()` — the list hook is not asked. Same answer as the listing
+  path. Without the list (default) every active such release is loaded and listed with
+  `findAgentSpaceIdsCoveredByAccountSpacesRelease()`. Fail closed: a member space the hook leaves out is not reached
+  there, a throwing hook reaches nothing (logged as a warning).
 - **Not limited to a kind of account, no space needed.** Who may create it is the host hook
   `mayReleaseToAccountSpaces()` (default: the owner of a connection of an account; never a system connection), refused
   otherwise (`This account cannot release this connection to its spaces.`). An account without any space yet (spaces
@@ -890,6 +899,7 @@ connection to every space the signed-in account may share it with, those created
   `AgentConnectionsService::findAgentSpaceIdsCoveredByAccountSpacesRelease()` and
   `AgentConnectionsService::isAgentSpaceCoveredByAccountSpacesRelease()`,
   `AgentConnectionsService::findAccountIdsWhoseSpacesMayIncludeAgentSpace()`,
+  `AgentConnectionsService::findAllMemberAgentSpaceIdsOfAccount()`,
   `AgentConnectionsService::mayReleaseToAccountSpaces()`. Entity: `AgentConnectionRelease::isToAccountSpaces()`,
   `AgentConnectionRelease::findAccountIdWhoseSpacesAreCovered()`, `AgentConnectionRelease::projectedToAgentSpace()`,
   `AgentConnectionRelease::isProjection()`, `AgentConnectionRelease::$projectedFromReleaseId`; ceilings:
@@ -1409,7 +1419,7 @@ capability and releases that name nothing (`AgentConnectionCapabilityLevelCeilin
 both share paths (`AgentConnectionShareCeilingsHookTest`), the bulk membership hook
 (`AgentConnectionMemberAgentSpacesTest`), the release to every space of an account: covered spaces, a space created
 later, a hook that says no or throws, precedence of a release to one space, revoking, the main mark per space, team
-shares and the whole-account root, old rows (`AgentConnectionAccountSpacesReleaseTest`; on both engines
+shares and the whole-account root, old rows, the management reach tested per member space with the same answer and the main mark written on the release loaded by its id (`AgentConnectionAccountSpacesReleaseTest`; on both engines
 `tests/Integration/Connections/AgentConnectionAccountSpacesReleaseDatabaseTest.php`), committed values and the callback path (`AgentConnectionsCommittedValuesTest`);
 the whole My Drive as a root: the rule (`DriveRootRulesTest`), the search over the own drive and new folders
 (`DriveMyDriveRootSearchTest`), the reach through shares (`AgentConnectionAccessDriveRulesTest`), the corpus of the

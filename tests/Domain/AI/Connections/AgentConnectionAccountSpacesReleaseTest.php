@@ -113,6 +113,76 @@ class AgentConnectionAccountSpacesReleaseTest extends UnitTestCase
         self::assertCount(1, $this->agentConnectionsService->findEffectiveReleasesToAgentSpace(self::SPACE_A)->getElements());
     }
 
+    public function testTheManagementViewTestsOnlyTheReadersSpacesWhenTheHostNamesThemWithTheSameAnswer(): void
+    {
+        $otherOwnerAccountId = 8;
+        $this->releaseToAccountSpaces(AgentConnectionPermission::LEVEL_READ);
+        $otherConnection = $this->createConnection(62, 'Archive drive');
+        $otherConnection->accountId = $otherOwnerAccountId;
+        $this->agentConnectionsService->releaseToAccountSpaces($otherConnection, $this->filesCeilings(AgentConnectionPermission::LEVEL_READ), $otherOwnerAccountId);
+        // a release of the whole connection to space A defines it there: the other connection reaches A only through it
+        $this->agentConnectionsService->releaseToAgentSpace($otherConnection, self::SPACE_A, $this->filesCeilings(AgentConnectionPermission::LEVEL_READ), $otherOwnerAccountId);
+        $managementReach = AgentConnectionReach::acrossMemberSpaces();
+
+        $answersByMemberSpaces = [];
+        foreach ([[self::SPACE_A], [self::SPACE_B], [self::SPACE_A, self::SPACE_B], [self::SPACE_CREATED_LATER], []] as $memberAgentSpaceIds) {
+            $this->agentConnectionsService->memberAgentSpaceIdsByAccountId[self::MEMBER_ACCOUNT_ID] = $memberAgentSpaceIds;
+            $answersByMemberSpaces[] = $this->agentConnectionsService->findConnectionIdsReachedThroughAccountSpacesReleasesForTest(self::MEMBER_ACCOUNT_ID, $managementReach);
+        }
+        self::assertSame([[61], [61, 62], [61, 62], [], []], $answersByMemberSpaces, 'the listing path (no host answer)');
+        self::assertGreaterThan(0, $this->agentConnectionsService->coverageListCount);
+
+        // the host names the account's spaces (one too many, which the membership gate drops) and the granting accounts
+        $this->agentConnectionsService->allMemberAgentSpaceIdsOfAccount = [self::SPACE_A, self::SPACE_B, self::SPACE_CREATED_LATER, 99];
+        $this->agentConnectionsService->accountIdsWhoseSpacesMayIncludeAgentSpace = [self::OWNER_ACCOUNT_ID, $otherOwnerAccountId];
+        $this->agentConnectionsService->hostAnswersOneSpaceOnly = true;
+        $this->agentConnectionsService->hostCoveredAgentSpaceIds = [self::SPACE_A, self::SPACE_B];
+        $this->agentConnectionsService->coverageListCount = 0;
+        $this->agentConnectionsService->accountSpacesReleaseLoads = [];
+        $narrowedAnswersByMemberSpaces = [];
+        foreach ([[self::SPACE_A], [self::SPACE_B], [self::SPACE_A, self::SPACE_B], [self::SPACE_CREATED_LATER], []] as $memberAgentSpaceIds) {
+            $this->agentConnectionsService->memberAgentSpaceIdsByAccountId[self::MEMBER_ACCOUNT_ID] = $memberAgentSpaceIds;
+            $narrowedAnswersByMemberSpaces[] = $this->agentConnectionsService->findConnectionIdsReachedThroughAccountSpacesReleasesForTest(self::MEMBER_ACCOUNT_ID, $managementReach);
+        }
+        self::assertSame($answersByMemberSpaces, $narrowedAnswersByMemberSpaces, 'the same answer');
+        self::assertSame(0, $this->agentConnectionsService->coverageListCount, 'no release listed every space it covers');
+        self::assertNotContains(null, $this->agentConnectionsService->accountSpacesReleaseLoads, 'only the releases of the named accounts were loaded');
+        self::assertCount(4, $this->agentConnectionsService->accountSpacesReleaseLoads, 'one load per read with a member space, none for a reader without one');
+
+        // without the narrowing hook every such release is loaded, still tested per member space only
+        $this->agentConnectionsService->accountIdsWhoseSpacesMayIncludeAgentSpace = null;
+        $this->agentConnectionsService->memberAgentSpaceIdsByAccountId[self::MEMBER_ACCOUNT_ID] = [self::SPACE_A];
+        self::assertSame([61], $this->agentConnectionsService->findConnectionIdsReachedThroughAccountSpacesReleasesForTest(self::MEMBER_ACCOUNT_ID, $managementReach));
+        self::assertSame(0, $this->agentConnectionsService->coverageListCount);
+
+        // a granting account the host leaves out is not loaded; a hook that throws reaches nothing (fail closed)
+        $this->agentConnectionsService->accountIdsWhoseSpacesMayIncludeAgentSpace = [$otherOwnerAccountId];
+        $this->agentConnectionsService->memberAgentSpaceIdsByAccountId[self::MEMBER_ACCOUNT_ID] = [self::SPACE_B];
+        self::assertSame([62], $this->agentConnectionsService->findConnectionIdsReachedThroughAccountSpacesReleasesForTest(self::MEMBER_ACCOUNT_ID, $managementReach));
+        $this->agentConnectionsService->allMemberAgentSpaceIdsThrow = true;
+        self::assertSame([], $this->agentConnectionsService->findConnectionIdsReachedThroughAccountSpacesReleasesForTest(self::MEMBER_ACCOUNT_ID, $managementReach));
+    }
+
+    public function testTheMainMarkOfACoveredSpaceIsWrittenOnTheReleaseLoadedByItsId(): void
+    {
+        $files = AgentConnectionPermission::CAPABILITY_FILES;
+        $accountSpacesRelease = $this->releaseToAccountSpaces(AgentConnectionPermission::LEVEL_READ);
+        $this->agentConnectionsService->accountIdsWhoseSpacesMayIncludeAgentSpace = [self::OWNER_ACCOUNT_ID];
+        $this->agentConnectionsService->accountSpacesReleaseLoads = [];
+        $this->agentConnectionsService->accountSpacesReleaseIdLoads = [];
+
+        $this->agentConnectionsService->setMainConnectionOfAgentSpace($this->agentConnection, self::SPACE_B, $files, true, self::OWNER_ACCOUNT_ID);
+
+        self::assertSame([self::SPACE_B], $this->storedMainSpacesOf($accountSpacesRelease, $files));
+        self::assertSame([(int)$accountSpacesRelease->id], $this->agentConnectionsService->accountSpacesReleaseIdLoads, 'the one stored release, by its id');
+        self::assertNotContains(null, $this->agentConnectionsService->accountSpacesReleaseLoads, 'never every release of the installation');
+
+        $this->agentConnectionsService->revokeAccountSpacesRelease($this->agentConnection, self::OWNER_ACCOUNT_ID);
+        $projectionOfARevokedRelease = $accountSpacesRelease->projectedToAgentSpace(self::SPACE_A);
+        $this->agentConnectionsService->writeMainMarkOfReleaseForTest($projectionOfARevokedRelease, $files, true, self::SPACE_A);
+        self::assertSame([self::SPACE_B], $this->storedMainSpacesOf($accountSpacesRelease, $files), 'a revoked release is not written');
+    }
+
     public function testAHookThatLeavesASpaceOutOrThrowsCoversNothingThere(): void
     {
         $this->releaseToAccountSpaces(AgentConnectionPermission::LEVEL_READ);
