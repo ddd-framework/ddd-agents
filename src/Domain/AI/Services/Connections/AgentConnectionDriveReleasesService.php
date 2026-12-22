@@ -172,7 +172,8 @@ class AgentConnectionDriveReleasesService
             $this->getAgentConnectionsService()->requireWholeMyDriveRootAllowedByShares($agentConnection, $accountId);
         }
         if ($ruleKind === AgentConnectionDriveRoot::KIND_WHOLE_ACCOUNT
-            && ($agentConnection->isAgentOwned() || $this->getAgentConnectionsService()->findWholeShareAgentSpaceIds($agentConnection) !== [])) {
+            && ($agentConnection->isAgentOwned() || $this->getAgentConnectionsService()->findWholeShareAgentSpaceIds($agentConnection) !== []
+                || $this->getAgentConnectionsService()->findActiveAccountSpacesReleaseOfConnection($agentConnection) !== null)) {
             throw new AgentConnectionRefusedException('The root "Whole account" is only for a connection visible to its owner alone, and this one is shared with a space. End that share first, or add the whole My Drive and all shared drives as their own roots.');
         }
         $agentConnectionDriveRoot = $this->findRuleRoot($agentConnection, $ruleKind);
@@ -594,8 +595,9 @@ class AgentConnectionDriveReleasesService
         $agentConnectionsService = $this->getAgentConnectionsService();
         $connectionFilesLevel = $agentConnectionsService->findOwnLevelOfCapability($agentConnection, AgentConnectionPermission::CAPABILITY_FILES);
         $activeReleasesBySpaceId = [];
-        foreach ($agentConnectionsService->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
-            if ($agentConnectionRelease->agentSpaceId !== null) {
+        // a space's own release first; a space reached only through the release to every space of an account shows its projection
+        foreach ($agentConnectionsService->findEffectiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+            if ($agentConnectionRelease->agentSpaceId !== null && ($agentConnectionRelease->isProjection() ? !isset($activeReleasesBySpaceId[(int)$agentConnectionRelease->agentSpaceId]) : true)) {
                 $activeReleasesBySpaceId[(int)$agentConnectionRelease->agentSpaceId] = $agentConnectionRelease;
             }
         }
@@ -640,7 +642,8 @@ class AgentConnectionDriveReleasesService
         $agentConnectionsService = $this->getAgentConnectionsService();
         $connectionFilesLevel = $agentConnectionsService->findOwnLevelOfCapability($agentConnection, AgentConnectionPermission::CAPABILITY_FILES);
         $releasedAgentSpaceIds = [];
-        foreach ($agentConnectionsService->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+        // the spaces a release to every space of an account covers are teams too
+        foreach ($agentConnectionsService->findEffectiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
             if ($agentConnectionRelease->agentSpaceId !== null) {
                 $releasedAgentSpaceIds[(int)$agentConnectionRelease->agentSpaceId] = true;
             }

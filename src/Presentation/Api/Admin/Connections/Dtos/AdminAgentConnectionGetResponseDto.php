@@ -26,6 +26,13 @@ class AdminAgentConnectionGetResponseDto extends RestResponseDto
     #[Parameter(in: Parameter::RESPONSE, required: true)]
     public AgentConnectionReleases $releases;
 
+    /**
+     * @var int[] The spaces the active release to every space of an account (`targetType` ACCOUNT_SPACES among
+     * `releases`) holds in now: the spaces it covers without a release of their own; empty without such a release
+     */
+    #[Parameter(in: Parameter::RESPONSE, required: false)]
+    public array $accountSpacesReleaseAgentSpaceIds = [];
+
     /** @var AgentConnectionAddresses|null The channels and addresses with their settings; null for an account that may not manage the connection */
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public ?AgentConnectionAddresses $addresses = null;

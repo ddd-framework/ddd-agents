@@ -25,6 +25,14 @@ class AgentConnectionCapabilityCeiling extends ValueObject
      */
     public bool $isMainInAgentSpace = false;
 
+    /**
+     * @var int[] On a release to every space of an account ({@see AgentConnectionRelease::TARGET_ACCOUNT_SPACES}): the
+     * covered spaces in which the connection is the main one of this capability (that release names no single space,
+     * so the mark is kept per space; {@see $isMainInAgentSpace} stays false there). Empty on every other release, and on
+     * a ceiling stored before the field existed.
+     */
+    public array $mainInAgentSpaceIds = [];
+
     public static function of(string $capability, string $level): static
     {
         $capabilityCeiling = static::newInstance();

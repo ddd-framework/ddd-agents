@@ -199,6 +199,10 @@ class AgentConnectionAccess
         if ($this->kind === self::KIND_OWNER_REQUEST) {
             $fingerprintParts[] = $this->ownerRequestCapability . ':' . $this->ownerRequestOperation;
         }
+        // a projection of a release to every space of an account has no id of its own: its row and its space name it
+        if ($this->agentConnectionRelease?->isProjection()) {
+            $fingerprintParts[] = 'projection:' . $this->agentConnectionRelease->projectedFromReleaseId . ':' . $this->agentConnectionRelease->agentSpaceId;
+        }
         return hash('sha256', implode('|', $fingerprintParts));
     }
 }

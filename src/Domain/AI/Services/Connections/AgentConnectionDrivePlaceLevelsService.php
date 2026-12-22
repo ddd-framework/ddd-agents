@@ -321,7 +321,8 @@ class AgentConnectionDrivePlaceLevelsService extends Service
     public function findTeamFolderLevelsOfSpace(AgentConnection $agentConnection, int $agentSpaceId): array
     {
         $folderLevelsByRootId = [];
-        foreach ($this->getAgentConnectionsService()->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+        // the space's own release, else the release to every space of an account that covers it (its projection)
+        foreach ($this->getAgentConnectionsService()->findEffectiveReleasesOfConnection($agentConnection, $agentSpaceId)->getElements() as $agentConnectionRelease) {
             if ((int)$agentConnectionRelease->agentSpaceId !== $agentSpaceId) {
                 continue;
             }

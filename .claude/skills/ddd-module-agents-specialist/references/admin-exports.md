@@ -689,7 +689,8 @@ readers below stay exported: they are older links a host forwards with `agentCon
 | `AgentConnectionLevelShortfall` | type | A level asked for at an OAuth consent that the provider did not grant in full (`AgentConnectionLevelShortfall`): capability, requested level, granted level (`OFF` = not even reading). |
 | `AgentConnectionOAuthStartResponse` | type | The answer of the OAuth start: the connection id, the consent URL the browser opens and the redirect URI to register at the provider. |
 | `AgentConnectionPermission` | type | The level of one capability of a connection. |
-| `AgentConnectionRelease` | type | A release of a connection to a target (an agent space). |
+| `AgentConnectionRelease` | type | A release of a connection to a target (an agent space, or every space of an account). |
+| `AgentConnectionReleaseTargetType` | type | The target kind of a release: `AGENT_SPACE` (one space) or `ACCOUNT_SPACES` (every space the granting account may share the connection with, those created later included); an unknown value is kept. |
 | `AgentConnectionScopeBoundary` | type | One boundary line of a connection or release (`AgentConnectionScopeBoundary`). |
 | `AgentConnectionsResponse` | type | `GET /connections`. |
 | `AgentConnectionStatus` | type | The state of a connection (`AgentConnection::STATUS_*`); `GRANT_REVOKED` (since 0.25.0): the provider refused to renew the grant, the owner connects again like for `EXPIRED`. |

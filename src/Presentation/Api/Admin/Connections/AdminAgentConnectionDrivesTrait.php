@@ -549,7 +549,8 @@ trait AdminAgentConnectionDrivesTrait
             $namedAccountIds[] = $agentConnectionDriveRoot->grantedByAccountId;
             $namedAccountIds[] = $agentConnectionDriveRoot->revokedByAccountId;
         }
-        foreach ($agentConnectionsService->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+        // a space covered by the release to every space of an account counts as one the connection is shared with
+        foreach ($agentConnectionsService->findEffectiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
             if ($agentConnectionRelease->agentSpaceId === null) {
                 continue;
             }

@@ -77,7 +77,9 @@ use Symfony\Contracts\Service\Attribute\Required;
  * with several and no default the tool asks which one.
  *
  * Host hooks (an application's subclass at the same path): {@see findAgentSpaceIdForSharing()},
- * {@see mayShareToAgentSpace()}, {@see isAccountMemberOfAgentSpace()}, {@see mayShareWholeMyDriveRoot()}.
+ * {@see mayShareToAgentSpace()}, {@see isAccountMemberOfAgentSpace()}, {@see mayShareWholeMyDriveRoot()},
+ * {@see findAgentSpaceIdsCoveredByAccountSpacesRelease()}, {@see isAgentSpaceCoveredByAccountSpacesRelease()},
+ * {@see findAccountIdsWhoseSpacesMayIncludeAgentSpace()}, {@see mayReleaseToAccountSpaces()}.
  *
  * @method AgentConnection|null find(int|string|null $entityId, bool $useEntityRegistrCache = true)
  * @method AgentConnections findAll(?int $offset = null, $limit = null, bool $useEntityRegistrCache = true)
@@ -152,6 +154,8 @@ class AgentConnectionsService extends EntitiesService
         // asked once per released space, then one query loads the candidates (no per-row release queries)
         $admittedAgentSpaceIds = array_values(array_filter($this->findSpaceIdsWithActiveReleases(), static fn(int $releasedAgentSpaceId): bool => $agentConnectionReach->admitsReleaseTo($releasedAgentSpaceId)));
         $memberAgentSpaceIds = $admittedAgentSpaceIds !== [] ? $this->findMemberAgentSpaceIds($accountId, $admittedAgentSpaceIds) : [];
+        // the connections released to every space of an account that covers a member space of the reach
+        $accountSpacesConnectionIds = $this->findConnectionIdsReachedThroughAccountSpacesReleases($accountId, $agentConnectionReach);
         DDDService::instance()->deactivateEntityRightsRestrictions();
         try {
             $repository = AgentConnections::getRepoClassInstance();
@@ -171,6 +175,10 @@ class AgentConnectionsService extends EntitiesService
                 $reachCondition .= " OR $alias.id IN (SELECT memberRelease.agentConnectionId FROM " . DBAgentConnectionReleaseModel::class
                     . ' memberRelease WHERE memberRelease.agentSpaceId IN (:memberAgentSpaceIds) AND memberRelease.revokedAt IS NULL)';
                 $queryBuilder->setParameter('memberAgentSpaceIds', $memberAgentSpaceIds);
+            }
+            if ($accountSpacesConnectionIds !== []) {
+                $reachCondition .= " OR $alias.id IN (:accountSpacesConnectionIds)";
+                $queryBuilder->setParameter('accountSpacesConnectionIds', $accountSpacesConnectionIds);
             }
             $queryBuilder->andWhere($reachCondition)
                 ->andWhere("$alias.status IN (:usableStatuses)")
@@ -218,8 +226,10 @@ class AgentConnectionsService extends EntitiesService
         }
         $bestAccess = null;
         $candidateReleases = [];
-        foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
-            if ($agentConnectionRelease->targetType === AgentConnectionRelease::TARGET_AGENT_SPACE && $agentConnectionRelease->agentSpaceId !== null
+        // a release to every space of an account counts as a release to each space it covers (projected, the space's own
+        // release wins there); the stored row of that kind has no space and never counts itself
+        foreach ($this->findEffectiveReleasesOfConnectionForReach($agentConnection, $agentConnectionReach)->getElements() as $agentConnectionRelease) {
+            if ($agentConnectionRelease->agentSpaceId !== null
                 && $agentConnectionReach->admitsReleaseTo((int)$agentConnectionRelease->agentSpaceId)) {
                 $candidateReleases[] = $agentConnectionRelease;
             }
@@ -536,7 +546,7 @@ class AgentConnectionsService extends EntitiesService
             $currentMainIsAgent = false;
             $hasMain = false;
             $agentReleasedHere = false;
-            foreach ($this->findActiveReleasesToAgentSpace($agentSpaceId)->getElements() as $otherRelease) {
+            foreach ($this->findEffectiveReleasesToAgentSpace($agentSpaceId)->getElements() as $otherRelease) {
                 if ((int)$otherRelease->agentConnectionId === (int)$agentConnection->id || $otherRelease->getCeilingOfCapability($capability) === AgentConnectionPermission::LEVEL_OFF) {
                     continue;
                 }
@@ -716,6 +726,419 @@ class AgentConnectionsService extends EntitiesService
         return $agentSpaceIds;
     }
 
+    /**
+     * The releases that hold for the connection, per space: the stored active releases to one space, and the active
+     * release to every space of an account ({@see AgentConnectionRelease::TARGET_ACCOUNT_SPACES}) projected onto each
+     * space it covers now ({@see AgentConnectionRelease::projectedToAgentSpace()}), except a space with an active
+     * release of the whole connection of its own: that one defines the space (precedence, both directions). A release
+     * for drive roots only does not shadow the projection. The stored row of the account-spaces release is not part of
+     * the answer. Stored releases first, then the projections. Read only: a projection is never written.
+     *
+     * A space where the connection's root is the whole My Drive and the host does not allow that root there
+     * ({@see isWholeMyDriveRootShareableToAgentSpace()}) gets no projection, and while a root of the whole account
+     * stands ({@see hasWholeAccountDriveRoot()}) no space does (fail closed: a space created after the root was added).
+     *
+     * @param int|null $onlyAgentSpaceId only the releases that hold in this space; the account-spaces release is then
+     *     tested for this one space ({@see isAgentSpaceCoveredByAccountSpacesRelease()}) instead of listing its spaces
+     */
+    public function findEffectiveReleasesOfConnection(AgentConnection $agentConnection, ?int $onlyAgentSpaceId = null): AgentConnectionReleases
+    {
+        $effectiveReleases = AgentConnectionReleases::newInstance();
+        $definedAgentSpaceIds = [];
+        $accountSpacesReleases = [];
+        foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+            if ($agentConnectionRelease->isToAccountSpaces()) {
+                $accountSpacesReleases[] = $agentConnectionRelease;
+                continue;
+            }
+            if ($onlyAgentSpaceId !== null && (int)$agentConnectionRelease->agentSpaceId !== $onlyAgentSpaceId) {
+                continue;
+            }
+            $effectiveReleases->add($agentConnectionRelease);
+            if (!$agentConnectionRelease->isDriveRootsOnly() && $agentConnectionRelease->agentSpaceId !== null) {
+                $definedAgentSpaceIds[(int)$agentConnectionRelease->agentSpaceId] = true;
+            }
+        }
+        // a root of the whole account stays with its owner: no space is covered while it stands (fail closed)
+        if ($accountSpacesReleases !== [] && $this->hasWholeAccountDriveRoot($agentConnection)) {
+            $accountSpacesReleases = [];
+        }
+        foreach ($accountSpacesReleases as $accountSpacesRelease) {
+            if ($onlyAgentSpaceId !== null) {
+                $coveredAgentSpaceIds = !isset($definedAgentSpaceIds[$onlyAgentSpaceId]) && $this->coversAgentSpace($agentConnection, $accountSpacesRelease, $onlyAgentSpaceId)
+                    ? [$onlyAgentSpaceId]
+                    : [];
+            } else {
+                $coveredAgentSpaceIds = $this->findCoveredAgentSpaceIds($agentConnection, $accountSpacesRelease);
+            }
+            foreach ($coveredAgentSpaceIds as $coveredAgentSpaceId) {
+                if (isset($definedAgentSpaceIds[$coveredAgentSpaceId])
+                    || ($this->hasWholeMyDriveRoot($agentConnection)
+                        && !$this->isWholeMyDriveRootShareableToAgentSpace($agentConnection, $coveredAgentSpaceId, (int)$accountSpacesRelease->findAccountIdWhoseSpacesAreCovered()))) {
+                    continue;
+                }
+                // one release per space: a second account-spaces release (none is written, see releaseToAccountSpaces()) adds nothing
+                $definedAgentSpaceIds[$coveredAgentSpaceId] = true;
+                $projectedRelease = $accountSpacesRelease->projectedToAgentSpace($coveredAgentSpaceId);
+                $effectiveReleases->add($projectedRelease);
+            }
+        }
+        return $effectiveReleases;
+    }
+
+    /**
+     * {@see findEffectiveReleasesOfConnection()} for what a reach admits: every space for a management view, the reach's
+     * space in a conversation or a trigger, and without a space only the stored releases (none of which a reach without
+     * a space admits)
+     */
+    public function findEffectiveReleasesOfConnectionForReach(AgentConnection $agentConnection, AgentConnectionReach $agentConnectionReach): AgentConnectionReleases
+    {
+        if ($agentConnectionReach->acrossMemberSpaces) {
+            return $this->findEffectiveReleasesOfConnection($agentConnection);
+        }
+        if ($agentConnectionReach->agentSpaceId !== null) {
+            return $this->findEffectiveReleasesOfConnection($agentConnection, $agentConnectionReach->agentSpaceId);
+        }
+        return $this->findActiveReleasesOfConnection($agentConnection);
+    }
+
+    /**
+     * The releases that hold in one agent space, of every connection: the stored active releases to it
+     * ({@see findActiveReleasesToAgentSpace()}) and the projection of every active release to every space of an account
+     * that covers it, unless the same connection has a release of the whole connection to that space. Without rights.
+     * One-space read: the coverage is asked with {@see isAgentSpaceCoveredByAccountSpacesRelease()} only, for the
+     * releases of the accounts {@see findAccountIdsWhoseSpacesMayIncludeAgentSpace()} names (null: every such release).
+     */
+    public function findEffectiveReleasesToAgentSpace(int $agentSpaceId): AgentConnectionReleases
+    {
+        $effectiveReleases = AgentConnectionReleases::newInstance();
+        $definedConnectionIds = [];
+        foreach ($this->findActiveReleasesToAgentSpace($agentSpaceId)->getElements() as $agentConnectionRelease) {
+            $effectiveReleases->add($agentConnectionRelease);
+            if (!$agentConnectionRelease->isDriveRootsOnly()) {
+                $definedConnectionIds[(int)$agentConnectionRelease->agentConnectionId] = true;
+            }
+        }
+        foreach ($this->findActiveAccountSpacesReleases($this->findAccountIdsWhoseSpacesMayIncludeAgentSpaceFailingClosed($agentSpaceId))->getElements() as $accountSpacesRelease) {
+            $releaseConnectionId = (int)$accountSpacesRelease->agentConnectionId;
+            if (isset($definedConnectionIds[$releaseConnectionId])) {
+                continue;
+            }
+            $releaseConnection = $this->findIgnoringRights($releaseConnectionId);
+            if ($releaseConnection === null) {
+                continue;
+            }
+            foreach ($this->findEffectiveReleasesOfConnection($releaseConnection, $agentSpaceId)->getElements() as $projectedRelease) {
+                if ($projectedRelease->isProjection()) {
+                    $definedConnectionIds[$releaseConnectionId] = true;
+                    $effectiveReleases->add($projectedRelease);
+                }
+            }
+        }
+        return $effectiveReleases;
+    }
+
+    /**
+     * The active releases to every space of an account ({@see AgentConnectionRelease::TARGET_ACCOUNT_SPACES}) of every
+     * connection, oldest first, without rights
+     *
+     * @param int[]|null $grantedByAccountIds only the releases of these accounts (an empty list: none); null: every one
+     */
+    public function findActiveAccountSpacesReleases(?array $grantedByAccountIds = null): AgentConnectionReleases
+    {
+        if ($grantedByAccountIds === []) {
+            return AgentConnectionReleases::newInstance();
+        }
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $repository = AgentConnectionReleases::getRepoClassInstance();
+            $alias = $repository::getBaseModelAlias();
+            $queryBuilder = $repository::createQueryBuilder(true);
+            $queryBuilder->andWhere("$alias.targetType = :accountSpacesTargetType")->setParameter('accountSpacesTargetType', AgentConnectionRelease::TARGET_ACCOUNT_SPACES)
+                ->andWhere("$alias.revokedAt IS NULL")
+                ->orderBy("$alias.id", 'ASC');
+            if ($grantedByAccountIds !== null) {
+                $queryBuilder->andWhere("$alias.grantedByAccountId IN (:grantedByAccountIds)")
+                    ->setParameter('grantedByAccountIds', array_values(array_unique(array_map('intval', $grantedByAccountIds))));
+            }
+            return $repository->find($queryBuilder, false) ?? AgentConnectionReleases::newInstance();
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+    }
+
+    /** The connection's active release to every space of an account; null when there is none */
+    public function findActiveAccountSpacesReleaseOfConnection(AgentConnection $agentConnection): ?AgentConnectionRelease
+    {
+        foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+            if ($agentConnectionRelease->isToAccountSpaces()) {
+                return $agentConnectionRelease;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * HOST HOOK. The spaces an active release of the connection to every space of an account covers now
+     * ({@see AgentConnectionRelease::TARGET_ACCOUNT_SPACES}): the spaces its account
+     * ({@see AgentConnectionRelease::findAccountIdWhoseSpacesAreCovered()}) may share the connection with. Asked whenever
+     * such a release is read, so a space created after the release is covered without a new release, and a space the
+     * account may no longer share with is no longer covered. Default: {@see findShareableAgentSpaceIdsOfAccount()} of
+     * that account, each also allowed by {@see mayShareToAgentSpace()}. Fail closed: a space left out is not covered,
+     * and a throw covers nothing. Must answer as {@see isAgentSpaceCoveredByAccountSpacesRelease()}.
+     *
+     * @return int[]
+     */
+    public function findAgentSpaceIdsCoveredByAccountSpacesRelease(AgentConnection $agentConnection, AgentConnectionRelease $agentConnectionRelease): array
+    {
+        $accountId = $agentConnectionRelease->findAccountIdWhoseSpacesAreCovered();
+        if ($accountId === null) {
+            return [];
+        }
+        $coveredAgentSpaceIds = [];
+        foreach ($this->findShareableAgentSpaceIdsOfAccount($agentConnection, $accountId) as $shareableAgentSpaceId) {
+            if ($this->mayShareToAgentSpace($agentConnection, $accountId, (int)$shareableAgentSpaceId)) {
+                $coveredAgentSpaceIds[(int)$shareableAgentSpaceId] = (int)$shareableAgentSpaceId;
+            }
+        }
+        return array_values($coveredAgentSpaceIds);
+    }
+
+    /**
+     * HOST HOOK. Whether an active release of the connection to every space of an account covers the one space: asked
+     * where one space is read (a conversation, a trigger, a main choice), instead of listing every covered space. Default:
+     * whether {@see findAgentSpaceIdsCoveredByAccountSpacesRelease()} names it; a host whose answer for one space is
+     * cheaper overrides this, with the same answer. Fail closed: false or a throw = not covered.
+     */
+    public function isAgentSpaceCoveredByAccountSpacesRelease(AgentConnection $agentConnection, AgentConnectionRelease $agentConnectionRelease, int $agentSpaceId): bool
+    {
+        return in_array($agentSpaceId, $this->findAgentSpaceIdsCoveredByAccountSpacesRelease($agentConnection, $agentConnectionRelease), true);
+    }
+
+    /**
+     * HOST HOOK. The accounts whose release to every space of an account may cover the space (e.g. its members, or
+     * whoever may share with it): where one space is read across every connection ({@see findEffectiveReleasesToAgentSpace()},
+     * the connection lists of a turn in a space), only the releases of these accounts are loaded and tested with
+     * {@see isAgentSpaceCoveredByAccountSpacesRelease()}. Default null: every active such release is tested (correct,
+     * one query plus one test per release). A host with many such releases narrows it. An account left out is not
+     * covered there (fail closed); a throw covers nothing.
+     *
+     * @return int[]|null
+     */
+    public function findAccountIdsWhoseSpacesMayIncludeAgentSpace(int $agentSpaceId): ?array
+    {
+        return null;
+    }
+
+    /**
+     * {@see findAccountIdsWhoseSpacesMayIncludeAgentSpace()}, a throw of the hook logged and answered as no account
+     *
+     * @return int[]|null
+     */
+    protected function findAccountIdsWhoseSpacesMayIncludeAgentSpaceFailingClosed(int $agentSpaceId): ?array
+    {
+        try {
+            $accountIds = $this->findAccountIdsWhoseSpacesMayIncludeAgentSpace($agentSpaceId);
+            return $accountIds === null ? null : array_values(array_map('intval', $accountIds));
+        } catch (Throwable $coverageFailure) {
+            try {
+                /** @var IssuesLogService $issuesLogService */
+                $issuesLogService = DDDService::instance()->getService(IssuesLogService::class);
+                $issuesLogService->logThrowable($coverageFailure, LogLevel::WARNING, [
+                    'agentSpaceId' => $agentSpaceId,
+                    'consequence' => 'no release to every space of an account covers the space here (fail closed)',
+                ]);
+            } catch (Throwable) {
+                // logging never changes the answer
+            }
+            return [];
+        }
+    }
+
+    /**
+     * The covered spaces of an active account-spaces release, asked of the host hook; a throw of the hook is logged and
+     * covers nothing (fail closed)
+     *
+     * @return int[]
+     */
+    protected function findCoveredAgentSpaceIds(AgentConnection $agentConnection, AgentConnectionRelease $agentConnectionRelease): array
+    {
+        if (!$agentConnectionRelease->isToAccountSpaces() || !$agentConnectionRelease->isActive() || $agentConnectionRelease->findAccountIdWhoseSpacesAreCovered() === null) {
+            return [];
+        }
+        try {
+            $coveredAgentSpaceIds = [];
+            foreach ($this->findAgentSpaceIdsCoveredByAccountSpacesRelease($agentConnection, $agentConnectionRelease) as $coveredAgentSpaceId) {
+                $coveredAgentSpaceIds[(int)$coveredAgentSpaceId] = (int)$coveredAgentSpaceId;
+            }
+            return array_values($coveredAgentSpaceIds);
+        } catch (Throwable $coverageFailure) {
+            $this->logAccountSpacesCoverageFailure($agentConnection, $coverageFailure);
+            return [];
+        }
+    }
+
+    /** Whether an active account-spaces release covers the space, asked of the host hook; false on a throw (fail closed) */
+    protected function coversAgentSpace(AgentConnection $agentConnection, AgentConnectionRelease $agentConnectionRelease, int $agentSpaceId): bool
+    {
+        if (!$agentConnectionRelease->isToAccountSpaces() || !$agentConnectionRelease->isActive() || $agentConnectionRelease->findAccountIdWhoseSpacesAreCovered() === null) {
+            return false;
+        }
+        try {
+            return $this->isAgentSpaceCoveredByAccountSpacesRelease($agentConnection, $agentConnectionRelease, $agentSpaceId) === true;
+        } catch (Throwable $coverageFailure) {
+            $this->logAccountSpacesCoverageFailure($agentConnection, $coverageFailure);
+            return false;
+        }
+    }
+
+    protected function logAccountSpacesCoverageFailure(AgentConnection $agentConnection, Throwable $coverageFailure): void
+    {
+        try {
+            /** @var IssuesLogService $issuesLogService */
+            $issuesLogService = DDDService::instance()->getService(IssuesLogService::class);
+            $issuesLogService->logThrowable($coverageFailure, LogLevel::WARNING, [
+                'agentConnectionId' => isset($agentConnection->id) ? (int)$agentConnection->id : null,
+                'consequence' => 'the release to every space of the account covers no space here (fail closed)',
+            ]);
+        } catch (Throwable) {
+            // logging never changes the answer
+        }
+    }
+
+    /**
+     * The connections `$accountId` reaches through a release to every space of an account: one that covers a space the
+     * reach admits (every space for a management view, the reach's space otherwise) of which the account is a member
+     *
+     * @return int[]
+     */
+    protected function findConnectionIdsReachedThroughAccountSpacesReleases(int $accountId, AgentConnectionReach $agentConnectionReach): array
+    {
+        if (!$agentConnectionReach->acrossMemberSpaces && $agentConnectionReach->agentSpaceId === null) {
+            return [];
+        }
+        $reachedConnectionIds = [];
+        // in one space only the releases of the accounts that may cover it are loaded; a management view reads every one
+        $grantedByAccountIds = $agentConnectionReach->acrossMemberSpaces ? null : $this->findAccountIdsWhoseSpacesMayIncludeAgentSpaceFailingClosed((int)$agentConnectionReach->agentSpaceId);
+        foreach ($this->findActiveAccountSpacesReleases($grantedByAccountIds)->getElements() as $accountSpacesRelease) {
+            $releaseConnectionId = (int)$accountSpacesRelease->agentConnectionId;
+            if (isset($reachedConnectionIds[$releaseConnectionId])) {
+                continue;
+            }
+            $releaseConnection = $this->findIgnoringRights($releaseConnectionId);
+            if ($releaseConnection === null) {
+                continue;
+            }
+            $reachedAgentSpaceIds = [];
+            foreach ($this->findEffectiveReleasesOfConnectionForReach($releaseConnection, $agentConnectionReach)->getElements() as $effectiveRelease) {
+                if ($effectiveRelease->isProjection()) {
+                    $reachedAgentSpaceIds[] = (int)$effectiveRelease->agentSpaceId;
+                }
+            }
+            if ($reachedAgentSpaceIds !== [] && $this->findMemberAgentSpaceIds($accountId, $reachedAgentSpaceIds) !== []) {
+                $reachedConnectionIds[$releaseConnectionId] = $releaseConnectionId;
+            }
+        }
+        return array_values($reachedConnectionIds);
+    }
+
+    /**
+     * HOST HOOK. Whether `$accountId` may release the connection to every space it may share it with, also while it has
+     * no space yet (spaces created on first use are covered when they exist). Default: the owner of a connection of an
+     * account (mode 1), as {@see mayShareToAgentSpace()} decides for one space; never a system connection (it belongs
+     * to its own space). Which spaces it then reaches stays the coverage hooks' answer at every read.
+     */
+    public function mayReleaseToAccountSpaces(AgentConnection $agentConnection, int $accountId): bool
+    {
+        return !$agentConnection->isAgentOwned() && $agentConnection->accountId !== null && (int)$agentConnection->accountId === $accountId;
+    }
+
+    /**
+     * Releases the connection to every space `$changedByAccountId` may share it with, those created later included
+     * ({@see AgentConnectionRelease::TARGET_ACCOUNT_SPACES}; the spaces are asked whenever the release is read, through
+     * {@see findAgentSpaceIdsCoveredByAccountSpacesRelease()}). Replaces the connection's active release of this kind;
+     * the releases to single spaces stay and keep precedence in their spaces. The same ceilings and boundaries as a
+     * release to one space ({@see releaseToAgentSpace()}): every ceiling lowered to what the application allows, at
+     * least one capability above OFF, no root of the whole account, no FOLDER boundary of the whole My Drive; a root of
+     * the whole My Drive holds only in a space where the host allows it (tested per space when the release is read).
+     * Not limited to any kind of account, and the account needs no space yet: who may create it is
+     * {@see mayReleaseToAccountSpaces()}; no space is listed here, every space (one created later too) is resolved when
+     * it is read. Audited.
+     *
+     * @throws AgentConnectionRefusedException an account that may not release the connection to its spaces, no capability
+     *     above OFF, a root that stays with the owner, a release boundary of the whole My Drive
+     */
+    public function releaseToAccountSpaces(AgentConnection $agentConnection, ?AgentConnectionCapabilityCeilings $capabilityCeilings, int $changedByAccountId, ?AgentConnectionScopeBoundaries $releaseScopeBoundaries = null): AgentConnectionRelease
+    {
+        $this->invalidateReadCache($agentConnection);
+        if (!$this->mayReleaseToAccountSpaces($agentConnection, $changedByAccountId)) {
+            throw new AgentConnectionRefusedException('This account cannot release this connection to its spaces.');
+        }
+        $this->requireNoWholeAccountDriveRootForShare($agentConnection);
+        $normalizedReleaseScopeBoundaries = $releaseScopeBoundaries?->normalized();
+        if ($normalizedReleaseScopeBoundaries !== null) {
+            $this->requireNoWholeMyDriveAmongFolderItemIds($agentConnection, $normalizedReleaseScopeBoundaries->getValuesOfKind(AgentConnectionScopeBoundary::KIND_FOLDER));
+        }
+        $cappedCeilings = $this->capCeilingsToAllowedLevels($agentConnection, $capabilityCeilings ?? AgentConnectionCapabilityCeilings::fromLevelsByCapability([]))->normalized();
+        if ($cappedCeilings->count() === 0) {
+            throw new AgentConnectionRefusedException('capabilityCeilings: name at least one capability the spaces get, with a level above OFF the application allows.');
+        }
+        $previousRelease = $this->findActiveAccountSpacesReleaseOfConnection($agentConnection);
+        // the main connections of the covered spaces stay this one for every capability still released
+        $cappedCeilings = $cappedCeilings->withMainAgentSpaceIdsOf($previousRelease?->capabilityCeilings ?? null);
+        $this->isReplacingRelease = true;
+        try {
+            $this->revokeAccountSpacesRelease($agentConnection, $changedByAccountId);
+        } finally {
+            $this->isReplacingRelease = false;
+        }
+        $agentConnectionRelease = AgentConnectionRelease::newInstance();
+        $agentConnectionRelease->agentConnectionId = (int)$agentConnection->id;
+        $agentConnectionRelease->targetType = AgentConnectionRelease::TARGET_ACCOUNT_SPACES;
+        $agentConnectionRelease->agentSpaceId = null;
+        $agentConnectionRelease->capabilityCeilings = $cappedCeilings;
+        $agentConnectionRelease->grantedByAccountId = $changedByAccountId;
+        if ($normalizedReleaseScopeBoundaries !== null) {
+            $agentConnectionRelease->scopeBoundaries = $normalizedReleaseScopeBoundaries;
+        }
+        $this->persistRelease($agentConnectionRelease);
+        $this->recordSettingChange($agentConnection, AgentConnectionAction::OPERATION_VISIBILITY, $changedByAccountId, sprintf(
+            'released to every space account %d may share it with: %s',
+            $changedByAccountId,
+            str_replace("\n", ', ', $cappedCeilings->fingerprintText())
+        ));
+        foreach (AgentConnectionPermission::CAPABILITIES as $capability) {
+            $fromValue = static::describeReleaseValue($previousRelease, $capability);
+            $toValue = static::describeReleaseValue($agentConnectionRelease, $capability);
+            if ($fromValue !== $toValue) {
+                $this->recordPermissionChange($agentConnection, AgentConnectionPermissionChange::KIND_RELEASE, $capability, null, $fromValue, $toValue, $changedByAccountId,
+                    'release to every space of the account');
+            }
+        }
+        return $agentConnectionRelease;
+    }
+
+    /**
+     * Revokes the connection's active release to every space of an account; the releases to single spaces stay
+     * untouched (each keeps its levels in its space). Returns how many were revoked (0 or 1). Audited.
+     */
+    public function revokeAccountSpacesRelease(AgentConnection $agentConnection, int $revokedByAccountId): int
+    {
+        $this->invalidateReadCache($agentConnection);
+        $revokedCount = 0;
+        foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+            if (!$agentConnectionRelease->isToAccountSpaces()) {
+                continue;
+            }
+            $this->revokeRelease($agentConnection, $agentConnectionRelease, $revokedByAccountId);
+            $revokedCount++;
+        }
+        if ($revokedCount > 0 && !$this->isReplacingRelease) {
+            $this->recordSettingChange($agentConnection, AgentConnectionAction::OPERATION_VISIBILITY, $revokedByAccountId, 'release to every space of the account taken back');
+        }
+        return $revokedCount;
+    }
+
     /** @var string only the owning account (mode 1) uses the connection */
     public const string VISIBILITY_OWNER_ONLY = 'OWNER_ONLY';
     /** @var string everyone working in the connection's agent space uses it (and the space's drive, for files) */
@@ -778,15 +1201,18 @@ class AgentConnectionsService extends EntitiesService
             // nothing named is nothing shared: a release never opens capabilities the owner did not pick
             throw new AgentConnectionRefusedException('capabilityCeilings: name at least one capability the space gets, with a level above OFF the application allows.');
         }
-        // the space's main connection stays this one for every capability still released there
+        // the space's main connection stays this one for every capability still released there (also a main mark the
+        // release to every space of an account carried for this space)
         $previousCeilings = null;
-        foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $previousRelease) {
-            if ((int)$previousRelease->agentSpaceId === $agentSpaceId) {
-                $previousCeilings = $previousRelease->capabilityCeilings ?? null;
+        $previousRelease = null;
+        foreach ($this->findEffectiveReleasesOfConnection($agentConnection, $agentSpaceId)->getElements() as $effectiveRelease) {
+            $previousCeilings = $effectiveRelease->capabilityCeilings ?? null;
+            if ($effectiveRelease->isProjection()) {
+                // the history shows what the space had before: the levels of the release to every space
+                $previousRelease = $effectiveRelease;
             }
         }
         $cappedCeilings = $cappedCeilings->withMainCapabilitiesOf($previousCeilings);
-        $previousRelease = null;
         // the folders' own team steps of the space carry over to the release that replaces it
         $previousFolderLevelBoundaries = AgentConnectionScopeBoundaries::newInstance();
         foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $activeRelease) {
@@ -1220,39 +1646,52 @@ class AgentConnectionsService extends EntitiesService
     {
         $this->invalidateReadCache($agentConnection);
         $revokedCount = 0;
+        foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+            // a release to every space of an account is no release to the one space: it ends only with all releases
+            // (null) or through revokeAccountSpacesRelease()
+            if (($onlyAgentSpaceId !== null && ($agentConnectionRelease->isToAccountSpaces() || (int)$agentConnectionRelease->agentSpaceId !== $onlyAgentSpaceId))
+                || ($keepDriveRootsOnly && $agentConnectionRelease->isDriveRootsOnly())) {
+                continue;
+            }
+            $this->revokeRelease($agentConnection, $agentConnectionRelease, $revokedByAccountId);
+            $revokedCount++;
+        }
+        return $revokedCount;
+    }
+
+    /** Revokes one stored active release and records what each capability had (not while a release is replaced) */
+    protected function revokeRelease(AgentConnection $agentConnection, AgentConnectionRelease $agentConnectionRelease, int $revokedByAccountId): void
+    {
         DDDService::instance()->deactivateEntityRightsRestrictions();
         try {
-            foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
-                if (($onlyAgentSpaceId !== null && (int)$agentConnectionRelease->agentSpaceId !== $onlyAgentSpaceId)
-                    || ($keepDriveRootsOnly && $agentConnectionRelease->isDriveRootsOnly())) {
-                    continue;
-                }
-                $agentConnectionRelease->revokedAt = new DateTime();
-                $agentConnectionRelease->revokedByAccountId = $revokedByAccountId;
-                $this->persistRelease($agentConnectionRelease);
-                $revokedCount++;
-                if ($this->isReplacingRelease) {
-                    continue;
-                }
-                foreach (AgentConnectionPermission::CAPABILITIES as $capability) {
-                    $fromValue = static::describeReleaseValue($agentConnectionRelease, $capability);
-                    if ($fromValue !== AgentConnectionPermissionChangesService::VALUE_NOT_RELEASED) {
-                        $this->recordPermissionChange(
-                            $agentConnection,
-                            $agentConnectionRelease->isDriveRootsOnly() ? AgentConnectionPermissionChange::KIND_FOLDER_RELEASE : AgentConnectionPermissionChange::KIND_RELEASE,
-                            $capability,
-                            $agentConnectionRelease->agentSpaceId !== null ? (int)$agentConnectionRelease->agentSpaceId : null,
-                            $fromValue,
-                            AgentConnectionPermissionChangesService::VALUE_NOT_RELEASED,
-                            $revokedByAccountId
-                        );
-                    }
-                }
-            }
+            $this->revokeReleaseWithoutRights($agentConnection, $agentConnectionRelease, $revokedByAccountId);
         } finally {
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
         }
-        return $revokedCount;
+    }
+
+    protected function revokeReleaseWithoutRights(AgentConnection $agentConnection, AgentConnectionRelease $agentConnectionRelease, int $revokedByAccountId): void
+    {
+        $agentConnectionRelease->revokedAt = new DateTime();
+        $agentConnectionRelease->revokedByAccountId = $revokedByAccountId;
+        $this->persistRelease($agentConnectionRelease);
+        if ($this->isReplacingRelease) {
+            return;
+        }
+        foreach (AgentConnectionPermission::CAPABILITIES as $capability) {
+            $fromValue = static::describeReleaseValue($agentConnectionRelease, $capability);
+            if ($fromValue !== AgentConnectionPermissionChangesService::VALUE_NOT_RELEASED) {
+                $this->recordPermissionChange(
+                    $agentConnection,
+                    $agentConnectionRelease->isDriveRootsOnly() ? AgentConnectionPermissionChange::KIND_FOLDER_RELEASE : AgentConnectionPermissionChange::KIND_RELEASE,
+                    $capability,
+                    $agentConnectionRelease->agentSpaceId !== null ? (int)$agentConnectionRelease->agentSpaceId : null,
+                    $fromValue,
+                    AgentConnectionPermissionChangesService::VALUE_NOT_RELEASED,
+                    $revokedByAccountId
+                );
+            }
+        }
     }
 
     /**
@@ -1278,6 +1717,10 @@ class AgentConnectionsService extends EntitiesService
     /** Stores a release (new, changed or revoked), past the rights of the repository: the caller decided who may */
     protected function persistRelease(AgentConnectionRelease $agentConnectionRelease): void
     {
+        if ($agentConnectionRelease->isProjection()) {
+            // a projection of a release to every space of an account stands for no row: written, it would become one
+            throw new LogicException('A projection of a release to every space of an account is never stored; write the release it projects.');
+        }
         DDDService::instance()->deactivateEntityRightsRestrictions();
         try {
             $agentConnectionRelease->update();
@@ -1447,15 +1890,16 @@ class AgentConnectionsService extends EntitiesService
     }
 
     /**
-     * The spaces the whole connection is shared with now (its own space for a system connection), without the
-     * releases that exist only for drive roots released to a space
+     * The spaces the whole connection is shared with now (its own space for a system connection, and every space a
+     * release to every space of an account covers now), without the releases that exist only for drive roots released
+     * to a space
      *
      * @return int[]
      */
     public function findWholeShareAgentSpaceIds(AgentConnection $agentConnection): array
     {
         $agentSpaceIds = [];
-        foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+        foreach ($this->findEffectiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
             if (!$agentConnectionRelease->isDriveRootsOnly() && $agentConnectionRelease->agentSpaceId !== null) {
                 $agentSpaceIds[] = (int)$agentConnectionRelease->agentSpaceId;
             }
@@ -1898,7 +2342,8 @@ class AgentConnectionsService extends EntitiesService
     public function findMainConnectionOfAgentSpace(int $agentSpaceId, string $capability, AgentConnection ...$candidateConnections): ?AgentConnection
     {
         foreach ($candidateConnections as $candidateConnection) {
-            foreach ($this->findActiveReleasesOfConnection($candidateConnection)->getElements() as $agentConnectionRelease) {
+            // a release to every space of an account carries its main mark per covered space (its projection here)
+            foreach ($this->findEffectiveReleasesOfConnection($candidateConnection, $agentSpaceId)->getElements() as $agentConnectionRelease) {
                 if ((int)$agentConnectionRelease->agentSpaceId === $agentSpaceId && $agentConnectionRelease->isMainForCapability($capability)) {
                     return $candidateConnection;
                 }
@@ -1936,7 +2381,8 @@ class AgentConnectionsService extends EntitiesService
             throw new AgentConnectionRefusedException('This account cannot change what this connection is in that space.');
         }
         $spaceRelease = null;
-        foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+        // the space's own release, else the projection of the release to every space of an account that covers it
+        foreach ($this->findEffectiveReleasesOfConnection($agentConnection, $agentSpaceId)->getElements() as $agentConnectionRelease) {
             if ((int)$agentConnectionRelease->agentSpaceId === $agentSpaceId) {
                 $spaceRelease = $agentConnectionRelease;
             }
@@ -1950,16 +2396,14 @@ class AgentConnectionsService extends EntitiesService
         }
         // no read cache to drop: the main mark is no part of what a reader may see (the ceilings' fingerprint leaves it out)
         if ($isMain) {
-            foreach ($this->findActiveReleasesToAgentSpace($agentSpaceId)->getElements() as $otherRelease) {
+            foreach ($this->findEffectiveReleasesToAgentSpace($agentSpaceId)->getElements() as $otherRelease) {
                 if ((int)$otherRelease->agentConnectionId === (int)$agentConnection->id || !$otherRelease->isMainForCapability($capability)) {
                     continue;
                 }
-                $otherRelease->capabilityCeilings = $otherRelease->capabilityCeilings->withMainCapability($capability, false);
-                $this->persistRelease($otherRelease);
+                $this->writeMainMarkOfRelease($otherRelease, $capability, false, $agentSpaceId);
             }
         }
-        $spaceRelease->capabilityCeilings = ($spaceRelease->capabilityCeilings ?? AgentConnectionCapabilityCeilings::fromLevelsByCapability([]))->withMainCapability($capability, $isMain);
-        $this->persistRelease($spaceRelease);
+        $this->writeMainMarkOfRelease($spaceRelease, $capability, $isMain, $agentSpaceId);
         $this->recordPermissionChange($agentConnection, AgentConnectionPermissionChange::KIND_MAIN_CONNECTION, $capability, $agentSpaceId, $isMain ? 'NO' : 'YES', $isMain ? 'YES' : 'NO', $changedByAccountId);
         $this->recordSettingChange($agentConnection, AgentConnectionAction::OPERATION_SETTINGS, $changedByAccountId, sprintf(
             '%s main connection for %s in space %d',
@@ -1967,6 +2411,28 @@ class AgentConnectionsService extends EntitiesService
             $capability,
             $agentSpaceId
         ));
+    }
+
+    /**
+     * Sets or clears the main mark of `$capability` in `$agentSpaceId` on the release that holds there: on a release to
+     * one space its own mark, on a projection the per-space mark of the stored release to every space of an account
+     * ({@see AgentConnectionCapabilityCeilings::withMainCapabilityInAgentSpace()})
+     */
+    protected function writeMainMarkOfRelease(AgentConnectionRelease $agentConnectionRelease, string $capability, bool $isMain, int $agentSpaceId): void
+    {
+        if (!$agentConnectionRelease->isProjection()) {
+            $agentConnectionRelease->capabilityCeilings = ($agentConnectionRelease->capabilityCeilings ?? AgentConnectionCapabilityCeilings::fromLevelsByCapability([]))->withMainCapability($capability, $isMain);
+            $this->persistRelease($agentConnectionRelease);
+            return;
+        }
+        foreach ($this->findActiveAccountSpacesReleases()->getElements() as $accountSpacesRelease) {
+            if ((int)$accountSpacesRelease->id !== (int)$agentConnectionRelease->projectedFromReleaseId) {
+                continue;
+            }
+            $accountSpacesRelease->capabilityCeilings = ($accountSpacesRelease->capabilityCeilings ?? AgentConnectionCapabilityCeilings::fromLevelsByCapability([]))
+                ->withMainCapabilityInAgentSpace($capability, $agentSpaceId, $isMain);
+            $this->persistRelease($accountSpacesRelease);
+        }
     }
 
     /** The active releases of every connection to one agent space (without rights) */
@@ -2001,7 +2467,7 @@ class AgentConnectionsService extends EntitiesService
                 }
             }
         }
-        foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+        foreach ($this->findEffectiveReleasesOfConnectionForReach($agentConnection, $agentConnectionReach)->getElements() as $agentConnectionRelease) {
             if ($agentConnectionRelease->agentSpaceId === null || !$agentConnectionReach->admitsReleaseTo((int)$agentConnectionRelease->agentSpaceId)) {
                 continue;
             }
@@ -2673,6 +3139,10 @@ class AgentConnectionsService extends EntitiesService
                 (string)($agentConnectionDriveRoot->itemName ?? $agentConnectionDriveRoot->itemId ?? $rootId)
             )));
         }
+        if ($spaceRelease->isProjection()) {
+            // the step of a folder is kept on the space's release; the release to every space holds for all of them
+            throw new AgentConnectionRefusedException('The account reaches that team through its release to every space: share the account with that team on its own first, then give the folder its own step there.');
+        }
         $connectionFilesLevel = $this->findOwnLevelOfCapability($agentConnection, AgentConnectionPermission::CAPABILITY_FILES);
         $askedLevel = $level ?? $connectionFilesLevel;
         if (AgentConnectionPermission::rankOfLevel($askedLevel) > AgentConnectionPermission::rankOfLevel($connectionFilesLevel)) {
@@ -2728,7 +3198,8 @@ class AgentConnectionsService extends EntitiesService
     public function findReleaseCoveringDriveRoot(AgentConnection $agentConnection, AgentConnectionDriveRoot $agentConnectionDriveRoot, int $agentSpaceId): ?AgentConnectionRelease
     {
         $isReleasedToSpace = in_array($agentSpaceId, $this->getDriveReleasesService()->findRootReleasesOfConnection($agentConnection)->getActiveAgentSpaceIdsOfRoot((int)$agentConnectionDriveRoot->id), true);
-        foreach ($this->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+        // the release to every space of an account counts in each space it covers (a projection, read only)
+        foreach ($this->findEffectiveReleasesOfConnection($agentConnection, $agentSpaceId)->getElements() as $agentConnectionRelease) {
             if ((int)$agentConnectionRelease->agentSpaceId !== $agentSpaceId || $agentConnectionRelease->getCeilingOfCapability(AgentConnectionPermission::CAPABILITY_FILES) === AgentConnectionPermission::LEVEL_OFF) {
                 continue;
             }

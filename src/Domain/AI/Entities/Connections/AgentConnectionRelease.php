@@ -21,11 +21,17 @@ use DDD\Infrastructure\Validation\Constraints\Choice;
 use Symfony\Component\Validator\Constraints\Length;
 
 /**
- * One release of a connection to others: today one target kind, an agent space (everyone working in it), with the
- * highest level they may use and the boundaries (folders, labels, calendars) that hold for that target. The one
- * release mechanism for every capability and both modes: the visibility AGENT_SPACE of a connection is an active
- * release to its space, OWNER_ONLY is none. A system connection without a release is used by nobody. Further target
- * kinds can be added later. Revoking keeps the row (audit).
+ * One release of a connection to others, with the highest level they may use and the boundaries (folders, labels,
+ * calendars) that hold for that target. Two target kinds: one agent space ({@see TARGET_AGENT_SPACE}, everyone working
+ * in it) or every space the granting account may share the connection with, those created later included
+ * ({@see TARGET_ACCOUNT_SPACES}, resolved when it is read). The one release mechanism for every capability and both
+ * modes: the visibility AGENT_SPACE of a connection is an active release, OWNER_ONLY is none. A system connection
+ * without a release is used by nobody. Revoking keeps the row (audit).
+ *
+ * Precedence: in a space with an active release of the whole connection of its own, that release defines the levels,
+ * the boundaries and the main marks there, lower or higher than the release to every space of the account; every other
+ * space the latter covers gets its levels. A release for drive roots only ({@see isDriveRootsOnly()}) does not shadow
+ * it: the roots work inside it, and of the two the higher ceiling counts.
  *
  * @property AgentConnectionReleases $parent
  * @method AgentConnectionReleases getParent()
@@ -42,6 +48,14 @@ class AgentConnectionRelease extends Entity
     /** @var string everyone working in the space (membership is the application's answer) */
     public const string TARGET_AGENT_SPACE = 'AGENT_SPACE';
 
+    /**
+     * @var string every space the granting account ({@see $grantedByAccountId}) may share the connection with, those
+     * created later included: no `agentSpaceId`, the spaces are asked of the application whenever the release is read
+     * ({@see \DDD\Domain\AI\Services\Connections\AgentConnectionsService::findAgentSpaceIdsCoveredByAccountSpacesRelease()},
+     * fail closed). At most one active release of this kind per connection.
+     */
+    public const string TARGET_ACCOUNT_SPACES = 'ACCOUNT_SPACES';
+
     public ?int $agentConnectionId = null;
 
     #[LazyLoad(repoType: LazyLoadRepo::DB, addAsParent: true)]
@@ -49,10 +63,13 @@ class AgentConnectionRelease extends Entity
     public ?AgentConnection $agentConnection;
 
     #[Length(max: 24)]
-    #[Choice(choices: [self::TARGET_AGENT_SPACE])]
+    #[Choice(choices: [self::TARGET_AGENT_SPACE, self::TARGET_ACCOUNT_SPACES])]
     public string $targetType = self::TARGET_AGENT_SPACE;
 
-    /** @var int|null TARGET_AGENT_SPACE: the space */
+    /**
+     * @var int|null TARGET_AGENT_SPACE: the space. TARGET_ACCOUNT_SPACES: null as stored, the covered space on a
+     * projection ({@see projectedToAgentSpace()})
+     */
     public ?int $agentSpaceId = null;
 
     /**
@@ -64,11 +81,56 @@ class AgentConnectionRelease extends Entity
     /** @var AgentConnectionScopeBoundaries|null Boundaries for this target; empty = none beyond the connection's own */
     public ?AgentConnectionScopeBoundaries $scopeBoundaries;
 
+    /** @var int|null who granted the release; for TARGET_ACCOUNT_SPACES also the account whose spaces it covers */
     public ?int $grantedByAccountId = null;
 
     public ?DateTime $revokedAt = null;
 
     public ?int $revokedByAccountId = null;
+
+    /**
+     * @var int|null Set only on a projection of a release to every space of an account onto one covered space
+     * ({@see projectedToAgentSpace()}): the id of that stored release. No column; a projection is never written.
+     */
+    #[DatabaseColumn(ignoreProperty: true)]
+    public ?int $projectedFromReleaseId = null;
+
+    /** Whether the release covers every space its granting account may share the connection with ({@see TARGET_ACCOUNT_SPACES}) */
+    public function isToAccountSpaces(): bool
+    {
+        return $this->targetType === self::TARGET_ACCOUNT_SPACES;
+    }
+
+    /** Whether this object is a projection of a release to every space of an account onto one space (never stored) */
+    public function isProjection(): bool
+    {
+        return $this->projectedFromReleaseId !== null;
+    }
+
+    /** The account whose spaces a stored release of {@see TARGET_ACCOUNT_SPACES} covers; null for every other release */
+    public function findAccountIdWhoseSpacesAreCovered(): ?int
+    {
+        return $this->isToAccountSpaces() ? $this->grantedByAccountId : null;
+    }
+
+    /**
+     * The release to every space of an account as it holds in one covered space: the same levels and boundaries, the
+     * main marks of that space ({@see AgentConnectionCapabilityCeiling::$mainInAgentSpaceIds}), `agentSpaceId` set and
+     * no id ({@see $projectedFromReleaseId} names the stored row). Read only: a projection is never written.
+     */
+    public function projectedToAgentSpace(int $agentSpaceId): static
+    {
+        $projectedRelease = static::newInstance();
+        $projectedRelease->agentConnectionId = $this->agentConnectionId;
+        $projectedRelease->targetType = self::TARGET_ACCOUNT_SPACES;
+        $projectedRelease->agentSpaceId = $agentSpaceId;
+        $projectedRelease->capabilityCeilings = ($this->capabilityCeilings ?? null)?->projectedToAgentSpace($agentSpaceId);
+        $projectedRelease->scopeBoundaries = $this->scopeBoundaries ?? null;
+        $projectedRelease->grantedByAccountId = $this->grantedByAccountId;
+        $projectedRelease->revokedAt = $this->revokedAt;
+        $projectedRelease->projectedFromReleaseId = isset($this->id) ? (int)$this->id : 0;
+        return $projectedRelease;
+    }
 
     /** Whether the connection is the main one of `$capability` in this release's agent space ({@see AgentConnectionCapabilityCeiling::$isMainInAgentSpace}) */
     public function isMainForCapability(string $capability): bool

@@ -62,6 +62,7 @@ use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionOAuthCallbac
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionOAuthStartPostRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionOAuthStartPostResponseDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionReleasePostRequestDto;
+use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionAccountSpacesReleasePostRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionsGetRequestDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionsGetResponseDto;
 use DDD\Presentation\Api\Admin\Connections\Dtos\AdminAgentConnectionSettingsPostRequestDto;
@@ -219,6 +220,32 @@ trait AdminAgentConnectionsTrait
         $agentConnection = $this->requireManageableConnection($account, $requestDto->connectionId);
         // the service refuses a root that stays with the owner and a FOLDER boundary of the whole My Drive
         $this->getAgentConnectionsServiceOfEndpoints()->releaseToAgentSpace($agentConnection, $requestDto->agentSpaceId, $this->buildReleaseCeilings($requestDto, $agentConnection, $account), (int)$account->id, $requestDto->scopeBoundaries);
+        return $this->buildDetail($agentConnection, $account);
+    }
+
+    /**
+     * Releases a connection to every agent space the signed-in account may share it with, those created later included
+     * ("all spaces" beside "certain spaces"): the covered spaces are asked of the application when the release is read.
+     * Replaces the connection's active release of this kind; a release to one space keeps its own levels in its space.
+     */
+    #[Post('/connections/{connectionId}/releaseToAccountSpaces', requirements: ['connectionId' => '\d+'])]
+    #[Summary('AgentConnection Release To Account Spaces')]
+    public function releaseAgentConnectionToAccountSpaces(AdminAgentConnectionAccountSpacesReleasePostRequestDto $requestDto): AdminAgentConnectionGetResponseDto
+    {
+        $account = $this->requireConnectionsAccount();
+        $agentConnection = $this->requireManageableConnection($account, $requestDto->connectionId);
+        $this->getAgentConnectionsServiceOfEndpoints()->releaseToAccountSpaces($agentConnection, $requestDto->capabilityCeilings, (int)$account->id, $requestDto->scopeBoundaries);
+        return $this->buildDetail($agentConnection, $account);
+    }
+
+    /** Takes back the release of a connection to every agent space of an account; the releases to single spaces stay. */
+    #[Post('/connections/{connectionId}/releaseToAccountSpaces/revoke', requirements: ['connectionId' => '\d+'])]
+    #[Summary('AgentConnection Revoke Release To Account Spaces')]
+    public function revokeAgentConnectionAccountSpacesRelease(AdminAgentConnectionGetRequestDto $requestDto): AdminAgentConnectionGetResponseDto
+    {
+        $account = $this->requireConnectionsAccount();
+        $agentConnection = $this->requireManageableConnection($account, $requestDto->connectionId);
+        $this->getAgentConnectionsServiceOfEndpoints()->revokeAccountSpacesRelease($agentConnection, (int)$account->id);
         return $this->buildDetail($agentConnection, $account);
     }
 
@@ -713,6 +740,13 @@ trait AdminAgentConnectionsTrait
         $responseDto->releases = AgentConnectionReleases::newInstance();
         foreach ($agentConnectionsService->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
             $responseDto->releases->add($agentConnectionRelease);
+        }
+        if ($agentConnectionsService->findActiveAccountSpacesReleaseOfConnection($agentConnection) !== null) {
+            foreach ($agentConnectionsService->findEffectiveReleasesOfConnection($agentConnection)->getElements() as $effectiveRelease) {
+                if ($effectiveRelease->isProjection()) {
+                    $responseDto->accountSpacesReleaseAgentSpaceIds[] = (int)$effectiveRelease->agentSpaceId;
+                }
+            }
         }
         // the channel settings (required right, purpose, audience) and the chat user → account links are management data:
         // an account that only reads the connection (a space member through a release) gets neither

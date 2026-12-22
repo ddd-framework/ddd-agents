@@ -120,12 +120,21 @@ export interface AgentConnectionPermission {
 export interface AgentConnectionCapabilityCeiling extends AgentConnectionLevelRequest {
   /** The connection is the main one of this capability in the release's space. */
   isMainInAgentSpace?: boolean;
+  /** On a release to every space of an account (`ACCOUNT_SPACES`): the covered spaces it is the main one of this capability in. Absent from an older server. */
+  mainInAgentSpaceIds?: number[];
 }
+
+/**
+ * The target kind of a release: one agent space, or every space the granting account may share the connection with
+ * (those created later included; resolved by the server when it is read). A value the client does not know is kept.
+ */
+export type AgentConnectionReleaseTargetType = "AGENT_SPACE" | "ACCOUNT_SPACES" | (string & {});
 
 export interface AgentConnectionRelease {
   id?: number | string | null;
   agentConnectionId?: number | null;
-  targetType?: string | null;
+  targetType?: AgentConnectionReleaseTargetType | null;
+  /** The space of an `AGENT_SPACE` release; null on an `ACCOUNT_SPACES` release (its spaces: `accountSpacesReleaseAgentSpaceIds` of the detail). */
   agentSpaceId?: number | null;
   capabilityCeilings?: AdminWireSet<AgentConnectionCapabilityCeiling> | null;
   scopeBoundaries?: AdminWireSet<AgentConnectionScopeBoundary> | null;
@@ -186,6 +195,11 @@ export interface AgentConnectionDetailResponse {
   connection: AgentConnectionSummary;
   permissions?: AdminWireSet<AgentConnectionPermission> | null;
   releases?: AdminWireSet<AgentConnectionRelease> | null;
+  /**
+   * The spaces the active `ACCOUNT_SPACES` release holds in now: every space it covers without a release of its own
+   * (a release to one space defines its space). Empty without such a release; absent from an older server.
+   */
+  accountSpacesReleaseAgentSpaceIds?: number[];
   addresses?: AdminWireSet<AgentConnectionAddress> | null;
   accountLinks?: AdminWireSet<AgentConnectionAccountLink> | null;
   actions?: AdminWireSet<AgentConnectionAction> | null;
@@ -226,6 +240,17 @@ export interface AgentConnectionMainArg extends AgentConnectionIdArg {
 export interface AgentConnectionReleaseArg extends AgentConnectionIdArg {
   agentSpaceId: number;
   /** What the space gets, each lowered to what the application allows; a capability not named stays OFF (required: left out, or nothing above OFF, is refused). */
+  capabilityCeilings?: { elements: AgentConnectionLevelRequest[] } | null;
+  scopeBoundaries?: { elements: AgentConnectionScopeBoundary[] } | null;
+}
+
+/**
+ * `POST /connections/{connectionId}/releaseToAccountSpaces`: to every space the signed-in account may share the
+ * connection with, those created later included ("all spaces" beside "certain spaces"). Replaces the connection's
+ * release of this kind; a release to one space keeps its own levels in its space.
+ */
+export interface AgentConnectionAccountSpacesReleaseArg extends AgentConnectionIdArg {
+  /** What every covered space gets, each lowered to what the application allows; a capability not named stays OFF (required: left out, or nothing above OFF, is refused). */
   capabilityCeilings?: { elements: AgentConnectionLevelRequest[] } | null;
   scopeBoundaries?: { elements: AgentConnectionScopeBoundary[] } | null;
 }

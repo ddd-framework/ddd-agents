@@ -68,6 +68,7 @@ import type {
   AgentConnectionOAuthStartArg,
   AgentConnectionOAuthStartResponse,
   AgentConnectionReleaseArg,
+  AgentConnectionAccountSpacesReleaseArg,
   AgentConnectionReleaseToAgentArg,
   AgentConnectionSettingsArg,
   AgentConnectionSlackArg,
@@ -103,6 +104,14 @@ export interface AgentConnectionsApi extends AgentConnectionMailSignaturesHooks 
   useSetAgentConnectionMainMutation?: ApiMutationHook<AgentConnectionMainArg, AgentConnectionDetailResponse>;
   /** `POST /connections/{connectionId}/release`: to an agent space, with ceilings and boundaries. */
   useReleaseAgentConnectionMutation: ApiMutationHook<AgentConnectionReleaseArg, AgentConnectionDetailResponse>;
+  /**
+   * `POST /connections/{connectionId}/releaseToAccountSpaces`: to every space the signed-in account may share the
+   * connection with, those created later included. Optional for an api object a host builds itself: without it the
+   * screens offer no "all spaces".
+   */
+  useReleaseAgentConnectionToAccountSpacesMutation?: ApiMutationHook<AgentConnectionAccountSpacesReleaseArg, AgentConnectionDetailResponse>;
+  /** `POST /connections/{connectionId}/releaseToAccountSpaces/revoke`: the releases to single spaces stay. Optional like the release. */
+  useRevokeAgentConnectionAccountSpacesReleaseMutation?: ApiMutationHook<AgentConnectionIdArg, AgentConnectionDetailResponse>;
   /** `POST /connections/{connectionId}/disconnect`. */
   useDisconnectAgentConnectionMutation: ApiMutationHook<AgentConnectionIdArg, AgentConnectionDetailResponse>;
   /** `POST /oauth/{provider}/start`: answers the consent URL and sets the browser nonce cookie. */
@@ -256,6 +265,8 @@ export const agentConnectionsEndpointDefinitions = (apiPrefix: string) => {
     adminUiAgentConnectionUpdateSettings: { kind: "mutation", request: requests.updateSettings, invalidatesTags: [LIST, DETAIL, PERMISSIONS, PERMISSION_HISTORY] },
     adminUiAgentConnectionSetMain: { kind: "mutation", request: requests.setMain, invalidatesTags: [LIST, DETAIL, DRIVES, PERMISSIONS, PERMISSION_HISTORY] },
     adminUiAgentConnectionRelease: { kind: "mutation", request: requests.release, invalidatesTags: [LIST, DETAIL, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionReleaseToAccountSpaces: { kind: "mutation", request: requests.releaseToAccountSpaces, invalidatesTags: [LIST, DETAIL, DRIVES, PERMISSIONS, PERMISSION_HISTORY] },
+    adminUiAgentConnectionRevokeAccountSpacesRelease: { kind: "mutation", request: requests.revokeAccountSpacesRelease, invalidatesTags: [LIST, DETAIL, DRIVES, PERMISSIONS, PERMISSION_HISTORY] },
     adminUiAgentConnectionDisconnect: { kind: "mutation", request: requests.disconnect, invalidatesTags: [LIST, DETAIL, DRIVES, PERMISSIONS, PERMISSION_HISTORY] },
     adminUiAgentConnectionStartOAuth: { kind: "mutation", request: requests.startOAuth, invalidatesTags: [LIST, PERMISSIONS, PERMISSION_HISTORY] },
     adminUiAgentConnectionConnectImap: { kind: "mutation", request: requests.connectImap, invalidatesTags: [LIST, PERMISSIONS, PERMISSION_HISTORY] },
@@ -327,6 +338,8 @@ export const createAgentConnectionsApi = ({ baseApi, apiPrefix }: CreateAgentCon
     useUpdateAgentConnectionSettingsMutation: hookOf("adminUiAgentConnectionUpdateSettings") as AgentConnectionsApi["useUpdateAgentConnectionSettingsMutation"],
     useSetAgentConnectionMainMutation: hookOf("adminUiAgentConnectionSetMain") as AgentConnectionsApi["useSetAgentConnectionMainMutation"],
     useReleaseAgentConnectionMutation: hookOf("adminUiAgentConnectionRelease") as AgentConnectionsApi["useReleaseAgentConnectionMutation"],
+    useReleaseAgentConnectionToAccountSpacesMutation: hookOf("adminUiAgentConnectionReleaseToAccountSpaces") as NonNullable<AgentConnectionsApi["useReleaseAgentConnectionToAccountSpacesMutation"]>,
+    useRevokeAgentConnectionAccountSpacesReleaseMutation: hookOf("adminUiAgentConnectionRevokeAccountSpacesRelease") as NonNullable<AgentConnectionsApi["useRevokeAgentConnectionAccountSpacesReleaseMutation"]>,
     useDisconnectAgentConnectionMutation: hookOf("adminUiAgentConnectionDisconnect") as AgentConnectionsApi["useDisconnectAgentConnectionMutation"],
     useStartAgentConnectionOAuthMutation: hookOf("adminUiAgentConnectionStartOAuth") as AgentConnectionsApi["useStartAgentConnectionOAuthMutation"],
     useConnectAgentConnectionImapMutation: hookOf("adminUiAgentConnectionConnectImap") as AgentConnectionsApi["useConnectAgentConnectionImapMutation"],
@@ -391,6 +404,8 @@ export interface StaticAgentConnectionsData {
   updateSettings?: (arg: AgentConnectionSettingsArg) => Answer<AgentConnectionDetailResponse>;
   setMain?: (arg: AgentConnectionMainArg) => Answer<AgentConnectionDetailResponse>;
   release?: (arg: AgentConnectionReleaseArg) => Answer<AgentConnectionDetailResponse>;
+  releaseToAccountSpaces?: (arg: AgentConnectionAccountSpacesReleaseArg) => Answer<AgentConnectionDetailResponse>;
+  revokeAccountSpacesRelease?: (arg: AgentConnectionIdArg) => Answer<AgentConnectionDetailResponse>;
   disconnect?: (arg: AgentConnectionIdArg) => Answer<AgentConnectionDetailResponse>;
   startOAuth?: (arg: AgentConnectionOAuthStartArg) => Answer<AgentConnectionOAuthStartResponse>;
   connectImap?: (arg: AgentConnectionImapArg) => Answer<AgentConnectionDetailResponse>;
@@ -455,6 +470,8 @@ export const createStaticAgentConnectionsApi = (data: StaticAgentConnectionsData
   useUpdateAgentConnectionSettingsMutation: staticMutationHook((arg) => data.updateSettings?.(arg) ?? EMPTY_DETAIL(arg.connectionId)),
   useSetAgentConnectionMainMutation: staticMutationHook((arg) => data.setMain?.(arg) ?? EMPTY_DETAIL(arg.connectionId)),
   useReleaseAgentConnectionMutation: staticMutationHook((arg) => data.release?.(arg) ?? EMPTY_DETAIL(arg.connectionId)),
+  useReleaseAgentConnectionToAccountSpacesMutation: staticMutationHook((arg) => data.releaseToAccountSpaces?.(arg) ?? EMPTY_DETAIL(arg.connectionId)),
+  useRevokeAgentConnectionAccountSpacesReleaseMutation: staticMutationHook((arg) => data.revokeAccountSpacesRelease?.(arg) ?? EMPTY_DETAIL(arg.connectionId)),
   useDisconnectAgentConnectionMutation: staticMutationHook((arg) => data.disconnect?.(arg) ?? EMPTY_DETAIL(arg.connectionId)),
   useStartAgentConnectionOAuthMutation: staticMutationHook((arg) => data.startOAuth?.(arg) ?? { connectionId: arg.connectionId ?? 0, authorizationUrl: "", redirectUri: "" }),
   useConnectAgentConnectionImapMutation: staticMutationHook((arg) => data.connectImap?.(arg) ?? EMPTY_DETAIL(0)),

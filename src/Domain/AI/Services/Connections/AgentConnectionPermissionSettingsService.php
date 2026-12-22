@@ -87,7 +87,8 @@ class AgentConnectionPermissionSettingsService
             }
         }
         if ($toPurpose === AgentConnection::PURPOSE_PERSONAL) {
-            foreach ($agentConnectionsService->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+            // a space covered by the release to every space of an account carries its main mark on the projection
+            foreach ($agentConnectionsService->findEffectiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
                 foreach (($agentConnectionRelease->capabilityCeilings ?? null)?->getMainCapabilities() ?? [] as $mainCapability) {
                     $changePreview->lostMainCapabilities[] = $mainCapability;
                     $changeLine = $this->buildLine(AgentConnectionPermissionChangeLine::FIELD_MAIN, $mainCapability, (int)$agentConnectionRelease->agentSpaceId,
@@ -190,6 +191,11 @@ class AgentConnectionPermissionSettingsService
                 case AgentConnectionPermissionChangeLine::FIELD_PLACE:
                     if ($changeLine->toValue === AgentConnectionPermissionChangesService::VALUE_NOT_RELEASED) {
                         if (!$keepReleases) {
+                            // a space reached through the release to every space of an account: that release ends (the
+                            // preset ends every place, so it ends in all of them)
+                            if ($this->getProfilesService()->findWholeReleaseToSpace($agentConnection, (int)$changeLine->agentSpaceId)?->isProjection() ?? false) {
+                                $agentConnectionsService->revokeAccountSpacesRelease($agentConnection, $accountId);
+                            }
                             $agentConnectionsService->revokeReleases($agentConnection, $accountId, (int)$changeLine->agentSpaceId, true);
                         }
                     } else {
@@ -247,6 +253,9 @@ class AgentConnectionPermissionSettingsService
             $levelsByCapability[$capability] = $level === self::PLACE_LEVEL_FOLLOWS ? AgentConnectionRelease::CEILING_AS_CONNECTION : $level;
         }
         if ($levelsByCapability === []) {
+            if ($wholeRelease !== null && $wholeRelease->isProjection()) {
+                throw new AgentConnectionRefusedException('The connection reaches that space through its release to every space: keep at least one capability there, or take back that release.');
+            }
             if ($wholeRelease !== null) {
                 $agentConnectionsService->revokeReleases($agentConnection, $accountId, $agentSpaceId, true);
             }
@@ -334,8 +343,15 @@ class AgentConnectionPermissionSettingsService
             if (static::isSameValueList($fromValues, $cleanValues)) {
                 return;
             }
-            $wholeRelease->scopeBoundaries = static::replaceValuesOfKind($storedBoundaries, $kind, $cleanValues);
-            $agentConnectionsService->persistReleaseScopeBoundaries($agentConnection, $wholeRelease);
+            if ($wholeRelease->isProjection()) {
+                // a space reached through the release to every space gets a release of its own with the same levels
+                // and the narrowed reading (it then defines that space)
+                $agentConnectionsService->releaseToAgentSpace($agentConnection, $agentSpaceId, $wholeRelease->capabilityCeilings ?? null, $accountId,
+                    static::replaceValuesOfKind($storedBoundaries, $kind, $cleanValues));
+            } else {
+                $wholeRelease->scopeBoundaries = static::replaceValuesOfKind($storedBoundaries, $kind, $cleanValues);
+                $agentConnectionsService->persistReleaseScopeBoundaries($agentConnection, $wholeRelease);
+            }
         }
         $this->getPermissionChangesService()->recordChange(
             $agentConnection,
@@ -504,7 +520,8 @@ class AgentConnectionPermissionSettingsService
     {
         $agentConnectionsService = $this->getAgentConnectionsService();
         $releasedAgentSpaceIds = [];
-        foreach ($agentConnectionsService->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+        // the spaces the release to every space of an account covers are released places too
+        foreach ($agentConnectionsService->findEffectiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
             if (!$agentConnectionRelease->isDriveRootsOnly() && $agentConnectionRelease->agentSpaceId !== null) {
                 $releasedAgentSpaceIds[(int)$agentConnectionRelease->agentSpaceId] = true;
             }
@@ -557,7 +574,7 @@ class AgentConnectionPermissionSettingsService
             }
         }
         $personalCapRank = AgentConnectionPermission::rankOfLevel(AgentConnectionsService::HIGHEST_LEVEL_OF_PERSONAL_IN_SPACE);
-        foreach ($agentConnectionsService->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+        foreach ($agentConnectionsService->findEffectiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
             if ($agentConnectionRelease->isDriveRootsOnly() || $agentConnectionRelease->agentSpaceId === null || isset($endingAgentSpaceIds[(int)$agentConnectionRelease->agentSpaceId])) {
                 continue;
             }

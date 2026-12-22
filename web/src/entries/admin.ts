@@ -886,6 +886,8 @@ export type {
   AgentConnectionPermission,
   AgentConnectionRelease,
   AgentConnectionReleaseArg,
+  AgentConnectionAccountSpacesReleaseArg,
+  AgentConnectionReleaseTargetType,
   AgentConnectionReleaseToAgentArg,
   AgentConnectionScopeBoundary,
   AgentConnectionSettingsArg,

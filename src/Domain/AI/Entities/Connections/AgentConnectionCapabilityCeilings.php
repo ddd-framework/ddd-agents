@@ -75,9 +75,64 @@ class AgentConnectionCapabilityCeilings extends ObjectSet
         foreach ($this->getElements() as $capabilityCeiling) {
             $markedCeiling = AgentConnectionCapabilityCeiling::of((string)$capabilityCeiling->capability, (string)$capabilityCeiling->level);
             $markedCeiling->isMainInAgentSpace = $capabilityCeiling->capability === $capability ? $isMain : $capabilityCeiling->isMainInAgentSpace;
+            $markedCeiling->mainInAgentSpaceIds = $capabilityCeiling->mainInAgentSpaceIds;
             $markedCeilings->add($markedCeiling);
         }
         return $markedCeilings;
+    }
+
+    /**
+     * These ceilings of a release to every space of an account with the main mark of `$capability` in `$agentSpaceId`
+     * set or cleared ({@see AgentConnectionCapabilityCeiling::$mainInAgentSpaceIds}); a capability not released here is
+     * never marked. A new set: the stored one is not touched.
+     */
+    public function withMainCapabilityInAgentSpace(string $capability, int $agentSpaceId, bool $isMain): static
+    {
+        $markedCeilings = new static();
+        foreach ($this->getElements() as $capabilityCeiling) {
+            $markedCeiling = AgentConnectionCapabilityCeiling::of((string)$capabilityCeiling->capability, (string)$capabilityCeiling->level);
+            $markedCeiling->isMainInAgentSpace = $capabilityCeiling->isMainInAgentSpace;
+            $mainInAgentSpaceIds = array_map('intval', $capabilityCeiling->mainInAgentSpaceIds);
+            if ($capabilityCeiling->capability === $capability) {
+                $mainInAgentSpaceIds = array_values(array_diff($mainInAgentSpaceIds, [$agentSpaceId]));
+                if ($isMain && $capabilityCeiling->level !== AgentConnectionPermission::LEVEL_OFF) {
+                    $mainInAgentSpaceIds[] = $agentSpaceId;
+                }
+            }
+            $markedCeiling->mainInAgentSpaceIds = $mainInAgentSpaceIds;
+            $markedCeilings->add($markedCeiling);
+        }
+        return $markedCeilings;
+    }
+
+    /**
+     * These ceilings with the per-space main marks of `$previousCeilings` kept for every capability still released here:
+     * a release to every space of an account written again keeps the main connections of its spaces
+     */
+    public function withMainAgentSpaceIdsOf(?AgentConnectionCapabilityCeilings $previousCeilings): static
+    {
+        $markedCeilings = $this;
+        foreach ($previousCeilings?->getElements() ?? [] as $previousCeiling) {
+            foreach ($previousCeiling->mainInAgentSpaceIds as $mainAgentSpaceId) {
+                $markedCeilings = $markedCeilings->withMainCapabilityInAgentSpace((string)$previousCeiling->capability, (int)$mainAgentSpaceId, true);
+            }
+        }
+        return $markedCeilings;
+    }
+
+    /**
+     * These ceilings as they hold in one space covered by a release to every space of an account: the main mark is that
+     * space's ({@see AgentConnectionCapabilityCeiling::$mainInAgentSpaceIds}), the per-space list is dropped
+     */
+    public function projectedToAgentSpace(int $agentSpaceId): static
+    {
+        $projectedCeilings = new static();
+        foreach ($this->getElements() as $capabilityCeiling) {
+            $projectedCeiling = AgentConnectionCapabilityCeiling::of((string)$capabilityCeiling->capability, (string)$capabilityCeiling->level);
+            $projectedCeiling->isMainInAgentSpace = in_array($agentSpaceId, array_map('intval', $capabilityCeiling->mainInAgentSpaceIds), true);
+            $projectedCeilings->add($projectedCeiling);
+        }
+        return $projectedCeilings;
     }
 
     /**

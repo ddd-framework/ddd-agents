@@ -294,6 +294,22 @@ class AgentConnectionPermissionsManagementTest extends IntegrationTestCase
         self::assertNotNull($this->findWholeReleaseOrNull($this->personalConnection), 'the ticked place was released');
     }
 
+    public function testThePersonalPurposeEndsTheReleaseToEverySpaceOfTheAccountAndNamesItsSpaces(): void
+    {
+        $this->personalConnection->purpose = AgentConnection::PURPOSE_AGENT;
+        $accountSpacesRelease = $this->agentConnectionsService->releaseToAccountSpaces($this->personalConnection,
+            AgentConnectionCapabilityCeilings::fromLevelsByCapability([AgentConnectionPermission::CAPABILITY_FILES => AgentConnectionPermission::LEVEL_READ]), self::OWNER_ACCOUNT_ID);
+        $settingsService = $this->getSettingsService();
+        $preview = $settingsService->previewPurposeChange($this->personalConnection, AgentConnection::PURPOSE_PERSONAL, self::OWNER_ACCOUNT_ID);
+        $lineKeys = array_map(static fn(AgentConnectionPermissionChangeLine $changeLine): string => $changeLine->lineKey, $preview->lines->getElements());
+        self::assertContains('PLACE::' . self::TEAM_SPACE_ID, $lineKeys, 'a space covered by the release to every space is a place that ends');
+
+        $settingsService->setPurpose($this->personalConnection, AgentConnection::PURPOSE_PERSONAL, self::OWNER_ACCOUNT_ID, [], false);
+        self::assertFalse($accountSpacesRelease->isActive(), 'the release to every space ended with its places');
+        self::assertNull($this->agentConnectionsService->findActiveAccountSpacesReleaseOfConnection($this->personalConnection));
+        self::assertSame([], $this->agentConnectionsService->findWholeShareAgentSpaceIds($this->personalConnection));
+    }
+
     public function testLeavingThePersonalPurposeNamesTheSpacesWhereTheCapOfAPersonalAccountEnds(): void
     {
         $this->addRelease($this->personalConnection, [AgentConnectionPermission::CAPABILITY_MAIL => AgentConnectionPermission::LEVEL_SEND_BY_RULE]);

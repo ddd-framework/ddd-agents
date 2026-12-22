@@ -150,7 +150,8 @@ class AgentConnectionPermissionProfilesService
         $ownerPlace->mode = $agentConnection->isAgentOwned() ? AgentConnectionPermissionPlace::MODE_NOT_APPLICABLE : AgentConnectionPermissionPlace::MODE_ALWAYS;
         $places[self::PLACE_KEY_OWNER] = $ownerPlace;
         $agentSpaceIds = [];
-        foreach ($agentConnectionsService->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+        // the spaces a release to every space of an account covers are places of their own (its projection there)
+        foreach ($agentConnectionsService->findEffectiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
             if ($agentConnectionRelease->agentSpaceId !== null) {
                 $agentSpaceIds[(int)$agentConnectionRelease->agentSpaceId] = true;
             }
@@ -778,7 +779,7 @@ class AgentConnectionPermissionProfilesService
             if ($agentConnection->isAgentOwned() && $agentConnection->agentSpaceId !== null) {
                 $agentSpaceIds[(int)$agentConnection->agentSpaceId] = true;
             }
-            foreach ($agentConnectionsService->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+            foreach ($agentConnectionsService->findEffectiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
                 if ($agentConnectionRelease->agentSpaceId !== null) {
                     $agentSpaceIds[(int)$agentConnectionRelease->agentSpaceId] = true;
                 }
@@ -877,10 +878,14 @@ class AgentConnectionPermissionProfilesService
         return $choiceRow;
     }
 
-    /** The active release of the whole connection to the space (not drive roots only); null when there is none */
+    /**
+     * The active release of the whole connection that holds in the space (not drive roots only): the space's own, else
+     * the projection of the release to every space of an account that covers it
+     * ({@see AgentConnectionRelease::isProjection()}, read only); null when there is none
+     */
     public function findWholeReleaseToSpace(AgentConnection $agentConnection, int $agentSpaceId): ?AgentConnectionRelease
     {
-        foreach ($this->getAgentConnectionsService()->findActiveReleasesOfConnection($agentConnection)->getElements() as $agentConnectionRelease) {
+        foreach ($this->getAgentConnectionsService()->findEffectiveReleasesOfConnection($agentConnection, $agentSpaceId)->getElements() as $agentConnectionRelease) {
             if ((int)$agentConnectionRelease->agentSpaceId === $agentSpaceId && !$agentConnectionRelease->isDriveRootsOnly()) {
                 return $agentConnectionRelease;
             }

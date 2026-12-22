@@ -1,5 +1,55 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **A connection release to every space of an account ("all spaces" beside "certain spaces").** A second target kind
+  `AgentConnectionRelease::TARGET_ACCOUNT_SPACES` (`'ACCOUNT_SPACES'`): one row without `agentSpaceId`, its
+  `grantedByAccountId` the account whose spaces it covers, resolved when it is read, so a space created later is
+  covered without a new release. New host hooks of `AgentConnectionsService`:
+  `findAgentSpaceIdsCoveredByAccountSpacesRelease()` (names the spaces; default `findShareableAgentSpaceIdsOfAccount()`
+  of that account, each allowed by `mayShareToAgentSpace()`) and `isAgentSpaceCoveredByAccountSpacesRelease()` (tests
+  one space); fail closed (left out or a throw = not covered). Every read of ONE space (the access and tool call in a
+  space, the connection lists of a turn, `findEffectiveReleasesToAgentSpace()`, the main connection, the drive roots
+  and folder steps of a space, the space's release when a place is changed) asks only
+  `isAgentSpaceCoveredByAccountSpacesRelease()`; only list views (admin detail, shared spaces, permission places,
+  drive answer, purpose change) ask the list hook. A third hook `findAccountIdsWhoseSpacesMayIncludeAgentSpace()`
+  (default null = every such release) narrows which releases a one-space read across all connections loads
+  (`findActiveAccountSpacesReleases(?array $grantedByAccountIds)`). Not limited to a kind of account, and the account
+  needs no space yet: who may create it is the hook `mayReleaseToAccountSpaces()` (default: the owner of a connection
+  of an account); spaces created later (also on first use) are covered when read. Created with
+  `releaseToAccountSpaces()` (route `POST connections/{id}/releaseToAccountSpaces`,
+  `AdminAgentConnectionAccountSpacesReleasePostRequestDto`), taken back with `revokeAccountSpacesRelease()` (route
+  `POST connections/{id}/releaseToAccountSpaces/revoke`); at most one active per connection. The ceilings and
+  boundaries of a release to one space apply. **Precedence:** a space with a release of the whole connection of its
+  own is defined by it, lower or higher; every other covered space gets the release to every space; a team share of
+  drive roots stands beside it. Revoking it leaves the releases to single spaces. The readers know it through
+  `findEffectiveReleasesOfConnection()`, `findEffectiveReleasesOfConnectionForReach()`,
+  `findEffectiveReleasesToAgentSpace()` (read-only projections per covered space,
+  `AgentConnectionRelease::projectedToAgentSpace()` / `isProjection()`, never written): access, connection lists,
+  shared spaces, main connection, drive roots, team FILES and place levels and folder steps, permission places and
+  choice, the purpose change (a preset without places ends it; the personal purpose names the main marks of its
+  covered spaces). The main mark of a covered space is kept per space (`AgentConnectionCapabilityCeiling::$mainInAgentSpaceIds`,
+  `AgentConnectionCapabilityCeilings::withMainCapabilityInAgentSpace()`). `findActiveAccountSpacesReleases()`,
+  `findActiveAccountSpacesReleaseOfConnection()`; the detail answer's `accountSpacesReleaseAgentSpaceIds`. Web:
+  `AgentConnectionReleaseTargetType`, `AgentConnectionAccountSpacesReleaseArg`, `mainInAgentSpaceIds`,
+  `accountSpacesReleaseAgentSpaceIds`, the optional hooks `useReleaseAgentConnectionToAccountSpacesMutation` /
+  `useRevokeAgentConnectionAccountSpacesReleaseMutation`.
+
+### Adoption
+
+- Release to every space of an account: **no DDL** (the existing `AgentConnectionReleases.targetType` VARCHAR(24)
+  takes `ACCOUNT_SPACES`, `agentSpaceId` is already nullable; the per-space main marks live in the JSON column
+  `capabilityCeilings`; the shipped model is unchanged). Rows of before read as before; without such a release nothing
+  changes. A host whose `findShareableAgentSpaceIdsOfAccount()` / `mayShareToAgentSpace()` already name the spaces a
+  person may share with needs nothing more. A host with many spaces per account overrides
+  `isAgentSpaceCoveredByAccountSpacesRelease()` (enough for every turn) and, for its list views,
+  `findAgentSpaceIdsCoveredByAccountSpacesRelease()`; with many such releases also
+  `findAccountIdsWhoseSpacesMayIncludeAgentSpace()`. The screen offers "all
+  spaces" through the new route where a person has more than one space. Deploy all processes together: an older
+  process ignores such a release (it reaches no space there, fail closed).
+
 ## 3.12.0 (2026-12-22)
 
 ### Added

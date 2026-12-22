@@ -159,7 +159,7 @@ through a same-path subclass of the service; it builds no recall tool of its own
   (`describeOwnerOfConversation()`, `of: …`) and is no widget group. A host that opens a space this way answers
   `isConversationReadByOthers()` true for it. A personal space of ANOTHER account is never one of those spaces, whatever
   the hook returns (`DBAIConversations::withoutPersonalAgentSpacesOfOtherAccounts()`; a reader of every row excepted,
-  `ddd-module-agents-specialist` › `references/agent-space-anchors.md` › "Rights").
+  reference `agent-space-anchors.md` of `ddd-module-agents-specialist`, "Rights").
 - Whether the space authorizes that read is the host's choice: the setting
   `AI.conversationRecall.agentSpaceAuthorizesReading` (`config/app/AI/conversationRecall.php`, read per key with
   `Config::getSetting()`; `SemanticSearchService::AGENT_SPACE_AUTHORIZES_READING_SETTING`), default true = the space

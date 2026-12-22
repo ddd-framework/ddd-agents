@@ -21,6 +21,8 @@ describe("buildAgentConnectionsRequests", () => {
     });
     expect(requests.updateSettings({ connectionId: 12, displayName: "Team" })).toEqual({ url: "/api/admin/agent-connections/connections/12/settings", method: "POST", body: { displayName: "Team" } });
     expect(requests.release({ connectionId: 12, agentSpaceId: 3 })).toEqual({ url: "/api/admin/agent-connections/connections/12/release", method: "POST", body: { agentSpaceId: 3 } });
+    expect(requests.releaseToAccountSpaces({ connectionId: 12, capabilityCeilings: { elements: [{ capability: "FILES", level: "READ" }] } })).toEqual({ url: "/api/admin/agent-connections/connections/12/releaseToAccountSpaces", method: "POST", body: { capabilityCeilings: { elements: [{ capability: "FILES", level: "READ" }] } } });
+    expect(requests.revokeAccountSpacesRelease({ connectionId: 12 })).toEqual({ url: "/api/admin/agent-connections/connections/12/releaseToAccountSpaces/revoke", method: "POST" });
     expect(requests.disconnect({ connectionId: 12 })).toEqual({ url: "/api/admin/agent-connections/connections/12/disconnect", method: "POST" });
   });
 
@@ -188,7 +190,7 @@ describe("agentConnectionsEndpointDefinitions", () => {
       "adminUiAgentConnectionSlackUsers",
       "adminUiAgentConnections",
     ].sort());
-    expect(Object.keys(definitions)).toHaveLength(66);
+    expect(Object.keys(definitions)).toHaveLength(68);
   });
 
   it("refreshes the roots and the connection after every write on a root, the reads carry the roots' tag", () => {

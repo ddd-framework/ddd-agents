@@ -16,6 +16,7 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
    and [provider errors and the auto-pause](#provider-errors-and-the-auto-pause-0270)
 6. [Host hooks](#host-hooks)
 7. [Share ceilings](#share-ceilings-0232)
+   and [release to every space of an account](#release-to-every-space-of-an-account)
 8. [Connection board: revoked grants, main connection, levels as data](#connection-board-revoked-grants-main-connection-levels-as-data-0250)
 9. [Committed values instead of env](#committed-values-instead-of-env-0211)
 10. [Inbound: the transport and its worker](#inbound-the-transport-and-its-worker)
@@ -698,6 +699,9 @@ Limits a host should know:
 `AgentConnectionsService`: `isAccountMemberOfAgentSpace`, `findMemberAgentSpaceIds` (bulk: the member spaces of a
 list, in its order; default the single check per space; a host whose membership is one query overrides it, same
 answer as the single check), `findShareableAgentSpaceIdsOfAccount`, `mayShareToAgentSpace`,
+`findAgentSpaceIdsCoveredByAccountSpacesRelease` / `isAgentSpaceCoveredByAccountSpacesRelease` (the spaces a release
+to every space of an account covers, asked at every read, fail closed;
+[release to every space of an account](#release-to-every-space-of-an-account)),
 `findHighestAllowedLevel` (the application's limit per capability, above), `buildShareCeilingsOfCapabilities` (the
 level of each capability a share gives a space, [Share ceilings](#share-ceilings-0232)), `mayShareWholeMyDriveRoot`
 (protected, 0.24.0: whether a share of the whole connection to a space may keep the whole My Drive as a root; default
@@ -806,6 +810,94 @@ protected function buildShareCeilingsOfCapabilities(AgentConnection $agentConnec
   to WRITE_WITH_APPROVAL or SEND_WITH_APPROVAL to keep a person's yes on every write.
 - **The package's screens** still say "for reading only" where a team gets an account (web texts); a host that lifts shares
   says so in its own words. `listConnections` and `explainLowerLevel()` read the stored ceiling and need no change.
+
+## Release to every space of an account
+
+"All spaces" beside "certain spaces": `AgentConnectionsService::releaseToAccountSpaces()` (route
+`POST connections/{id}/releaseToAccountSpaces`, `AdminAgentConnectionAccountSpacesReleasePostRequestDto`) releases the
+connection to every space the signed-in account may share it with, those created later included. Taken back with
+`revokeAccountSpacesRelease()` (`POST connections/{id}/releaseToAccountSpaces/revoke`).
+
+- **One row, no space.** `AgentConnectionRelease::TARGET_ACCOUNT_SPACES` (`'ACCOUNT_SPACES'`, `isToAccountSpaces()`),
+  `agentSpaceId` NULL, `grantedByAccountId` is the account whose spaces it covers
+  (`findAccountIdWhoseSpacesAreCovered()`). No column of its own, no DDL. At most one active release of this kind per
+  connection: a new one replaces it (the per-space main marks carried over).
+- **Resolved when read.** The covered spaces come from the host hook `findAgentSpaceIdsCoveredByAccountSpacesRelease()`
+  (names them; default `findShareableAgentSpaceIdsOfAccount()` of that account, each allowed by
+  `mayShareToAgentSpace()`) or `isAgentSpaceCoveredByAccountSpacesRelease()` (tests one space; default: the list names
+  it). Asked at every read, so a space created later is covered without a new row and a space the account may no
+  longer share with is not. Fail closed: a space left out is not covered, a throwing hook covers nothing (logged as a
+  warning). Membership still gates every reach (`isAccountMemberOfAgentSpace()`).
+- **Which path asks which hook.** Every read of ONE space asks only `isAgentSpaceCoveredByAccountSpacesRelease()`,
+  never the list: the access and the tool call in a space (`getAccessOfAccount()` with `AgentConnectionReach::inSpace()`),
+  the connection lists of a turn in a space, `findEffectiveReleasesToAgentSpace()`, the main connection
+  (`findMainConnectionOfAgentSpace()`, `setMainConnectionOfAgentSpace()`), the drive roots and folder steps of a space
+  (`findReleaseCoveringDriveRoot()`, `findTeamFolderLevelsOfSpace()`), the space's release when a place level or read
+  boundary changes (`findWholeReleaseToSpace()`, `releaseToAgentSpace()`). Only list views ask
+  `findAgentSpaceIdsCoveredByAccountSpacesRelease()`: the admin detail (`accountSpacesReleaseAgentSpaceIds`), the shared
+  spaces (`findWholeShareAgentSpaceIds()` and the root checks built on it), the management reach
+  (`AgentConnectionReach::acrossMemberSpaces()`), the permission places and choice table, the drive answer, the purpose
+  change. A host with hundreds of spaces per account overrides the one-space hook (enough for every turn) and answers
+  the list for its list views. Where one space is read across every connection, `findAccountIdsWhoseSpacesMayIncludeAgentSpace()`
+  (HOST HOOK, default null = every active such release) names the granting accounts whose releases are loaded
+  (`findActiveAccountSpacesReleases(?array $grantedByAccountIds)`); an account left out covers nothing there.
+- **Not limited to a kind of account, no space needed.** Who may create it is the host hook
+  `mayReleaseToAccountSpaces()` (default: the owner of a connection of an account; never a system connection), refused
+  otherwise (`This account cannot release this connection to its spaces.`). An account without any space yet (spaces
+  created on first use) may create it; no space is listed at creation, each one is covered when it is read.
+- **Same ceilings and boundaries as a release to one space:** each ceiling capped by `findHighestAllowedLevel()`, at
+  least one capability above OFF, no root of the whole account (`requireNoWholeAccountDriveRootForShare()`), no
+  `FOLDER` boundary of the whole My Drive. At read time a space where a whole My Drive root is not allowed gets nothing, and while a root of
+  the whole account stands no space is covered (a root of the whole account is refused while the release stands).
+- **Precedence: a space's own release defines it, in both directions.** In a space with an active release of the whole
+  connection (`TARGET_AGENT_SPACE`, not drive roots only) that release holds — levels, boundaries, main marks — lower or
+  higher than the release to every space ("lower rights per project"). Every other covered space gets the release to
+  every space. A team share of drive roots stands beside it (it does not shadow it; of the two the higher ceiling
+  counts). Revoking the release to every space leaves every release to one space; `revokeReleases()` of one space
+  never touches it (only `revokeReleases()` of all, i.e. "only for me", ends it too).
+- **Projections.** Reads go through `findEffectiveReleasesOfConnection($connection, ?$onlyAgentSpaceId)` (the stored
+  releases to single spaces, then one read-only projection per covered space without its own release:
+  `AgentConnectionRelease::projectedToAgentSpace()`, `isProjection()`, `projectedFromReleaseId`, no id),
+  `findEffectiveReleasesOfConnectionForReach()` and `findEffectiveReleasesToAgentSpace()` (every connection's releases
+  that hold in one space). `findActiveReleasesOfConnection()` stays the stored rows (writes use it); a projection is
+  never written (`persistRelease()` throws `LogicException`). Readers that know it: the access (`getAccessOfAccount()`),
+  the connection lists (`findConnectionsOfAccountInStatuses()`, one query for `findActiveAccountSpacesReleases()`), the
+  shared spaces (`findWholeShareAgentSpaceIds()`), the main connection, the root that covers a drive root
+  (`findReleaseCoveringDriveRoot()`), the team FILES levels, place levels and folder steps of the drive answer
+  (`AgentConnectionDrivePlaceLevelsService::findTeamFolderLevelsOfSpace()`), the places of the permission profile
+  (`findWholeReleaseToSpace()` answers the projection), the choice table, the purpose change (its covered spaces are
+  places: a preset without places ends the release to every space, the personal purpose lists their main marks).
+- **Main connection per covered space.** The release names no single space, so its ceiling keeps the mark per space:
+  `AgentConnectionCapabilityCeiling::$mainInAgentSpaceIds` (JSON, empty on every other release and on old rows);
+  `setMainConnectionOfAgentSpace()` on a covered space writes it there
+  (`AgentConnectionCapabilityCeilings::withMainCapabilityInAgentSpace()`), the projection reads it as
+  `isMainInAgentSpace`. One main per space and capability across both kinds. A release to every space never becomes
+  main by itself (the purpose's main rule runs for releases to one space).
+- **Changing one covered space** through the permission screens: a place level or a read boundary of such a space
+  writes a release to that one space (the same levels, the change applied) which then defines it; taking the last
+  capability out of a covered space is refused (take back the release to every space instead). A folder's own step for
+  a team (`setTeamFolderLevel()`) needs a release to that one space first.
+- **Detail answer.** `AdminAgentConnectionGetResponseDto::$releases` lists the stored row (`targetType` ACCOUNT_SPACES);
+  `$accountSpacesReleaseAgentSpaceIds` the spaces it holds in now. Web: `AgentConnectionReleaseTargetType`,
+  `AgentConnectionAccountSpacesReleaseArg`, the optional hooks `useReleaseAgentConnectionToAccountSpacesMutation` /
+  `useRevokeAgentConnectionAccountSpacesReleaseMutation`.
+- **Names.** Service: `AgentConnectionsService::releaseToAccountSpaces()`,
+  `AgentConnectionsService::revokeAccountSpacesRelease()`, `AgentConnectionsService::findActiveAccountSpacesReleases()`,
+  `AgentConnectionsService::findActiveAccountSpacesReleaseOfConnection()`,
+  `AgentConnectionsService::findEffectiveReleasesOfConnection()`,
+  `AgentConnectionsService::findEffectiveReleasesOfConnectionForReach()`,
+  `AgentConnectionsService::findEffectiveReleasesToAgentSpace()`, the hooks
+  `AgentConnectionsService::findAgentSpaceIdsCoveredByAccountSpacesRelease()` and
+  `AgentConnectionsService::isAgentSpaceCoveredByAccountSpacesRelease()`,
+  `AgentConnectionsService::findAccountIdsWhoseSpacesMayIncludeAgentSpace()`,
+  `AgentConnectionsService::mayReleaseToAccountSpaces()`. Entity: `AgentConnectionRelease::isToAccountSpaces()`,
+  `AgentConnectionRelease::findAccountIdWhoseSpacesAreCovered()`, `AgentConnectionRelease::projectedToAgentSpace()`,
+  `AgentConnectionRelease::isProjection()`, `AgentConnectionRelease::$projectedFromReleaseId`; ceilings:
+  `AgentConnectionCapabilityCeilings::withMainCapabilityInAgentSpace()`,
+  `AgentConnectionCapabilityCeilings::withMainAgentSpaceIdsOf()` (keeps the per-space marks of a release written
+  again), `AgentConnectionCapabilityCeilings::projectedToAgentSpace()`. Routes:
+  `AdminAgentConnectionsTrait::releaseAgentConnectionToAccountSpaces()`,
+  `AdminAgentConnectionsTrait::revokeAgentConnectionAccountSpacesRelease()`.
 
 ## Connection board: revoked grants, main connection, levels as data (0.25.0)
 
@@ -1315,7 +1407,10 @@ permission screens (the `./admin` screens ask `hasAgentConnectionPermissionsApi`
 nonce, trigger runs, typed settings, mail sender checks, drive documents, contacts, the application's limits per
 capability and releases that name nothing (`AgentConnectionCapabilityLevelCeilingsTest`), the share ceiling hook on
 both share paths (`AgentConnectionShareCeilingsHookTest`), the bulk membership hook
-(`AgentConnectionMemberAgentSpacesTest`), committed values and the callback path (`AgentConnectionsCommittedValuesTest`);
+(`AgentConnectionMemberAgentSpacesTest`), the release to every space of an account: covered spaces, a space created
+later, a hook that says no or throws, precedence of a release to one space, revoking, the main mark per space, team
+shares and the whole-account root, old rows (`AgentConnectionAccountSpacesReleaseTest`; on both engines
+`tests/Integration/Connections/AgentConnectionAccountSpacesReleaseDatabaseTest.php`), committed values and the callback path (`AgentConnectionsCommittedValuesTest`);
 the whole My Drive as a root: the rule (`DriveRootRulesTest`), the search over the own drive and new folders
 (`DriveMyDriveRootSearchTest`), the reach through shares (`AgentConnectionAccessDriveRulesTest`), the corpus of the
 Google search (`GoogleDriveWorkspaceClientTest`), owner alone by default and the host hook, the real id of My Drive's top folder
