@@ -126,10 +126,6 @@ trait AgentConversationStepConfirmationsTrait
     }
 
     /**
-     * A conversation of a chat thread (Slack): the thread owes the answer of the resumed turn, before the step is
-     * answered (a fast worker answers before this request returns)
-     */
-    /**
      * The account id of the verified admin operating the session of this request
      * ({@see AgentAdminOperatedOwnerInputService::findAdminAccountIdOperatingCurrentRequest()}); null for the owner's
      * own session.
@@ -141,6 +137,10 @@ trait AgentConversationStepConfirmationsTrait
         return $agentAdminOperatedOwnerInputService->findAdminAccountIdOperatingCurrentRequest();
     }
 
+    /**
+     * A conversation of a chat thread (Slack): the thread owes the answer of the resumed turn, before the step is
+     * answered (a fast worker answers before this request returns)
+     */
     protected function prepareChatThreadsOfStepAnswer(int $aiConversationId): void
     {
         /** @var AgentConnectionChatStepCardsService $agentConnectionChatStepCardsService */

@@ -63,7 +63,8 @@ if ($agentToolCallProvenance->isCausedByAdmin()) {
   it; only `AgentAdminOperatedOwnerInputService::stampOwnerInputOperatedByAdmin()` stamps.
 - **Who counts as the admin.** `AgentAdminOperatedOwnerInputService::findAdminAccountIdOperatingCurrentRequest()`: in
   an HTTP request, the impersonating admin (`AuthService::getAdminAccountOrNull()`), else the authenticated account when
-  it is itself an admin, both only with `isAdminWithAccessToAllResources()`. A drive asks
+  it is itself an admin, both only with `isAdminWithAccessToAllResources()`. An admin in a conversation of their own account
+  counts too: their own input reads as caused by an admin. A drive asks
   `findAdminAccountIdOfDriveOwnerInput()` (also null for a schedule's run, an owner-absent initiator type, a phone call,
   a chat connection, an external agent); a signal asks `findAdminAccountIdOfInjectedSignal()`. Never a request field,
   never the model. Override points of a same-path subclass: `findVerifiedAdminAccountOperatingCurrentRequest()`,

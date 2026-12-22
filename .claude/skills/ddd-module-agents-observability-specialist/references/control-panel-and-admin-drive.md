@@ -71,6 +71,11 @@ full request snapshots on a fresh conversation; on a continue the stored skill-l
 inherited by a customer's sub-agents. A host's start route passes the space and the first message; its continue route
 passes the id.
 
+The owner row of an admin drive (and of a customer drive under an admin login or impersonation) is stamped with the
+admin's account id, so a tool of the turn can tell the admin's input from the owner's
+(`AgentToolCallProvenance::isCausedByAdmin()`; `ddd-module-agents-tools-specialist` ›
+call-context-and-agent-space-defaults.md, "Was the call caused by an admin?").
+
 ## Edit and branch: truncate
 
 `AIConversationMessagesService::truncateFrom($conversation, $fromIndex)` marks every row from `$fromIndex` on as

@@ -1,9 +1,9 @@
 ---
 name: ddd-module-agents-tools-specialist
-description: "Writes ddd-agents MCP tools: MCPPackage, MCPBundle, binding, DTOs, MCPToolExecutorService, results, failure texts, provenance, time limits, parallel calls, loop control, askOwner, tool attributes (MCPToolEffect, MCPToolParallelSafe, MCPToolRequiresOwnerConfirmation, MCPToolWorksOnSubject, MCPToolRunsAsBackgroundJob), web research, Agent.Files tools (findFiles, readDocuments, viewImages, copyFiles), connected drives (renameFile, moveItem, external/ID refs), describeStorage, AI images (generateImages, generateImageSet, editImage, removeBackground, AgentFileSink), Agent.UI screen catalog (screenRoutes), Slack, overlays. Use when adding or changing an MCP tool, a tool times out, a result or schema is too big, a write must name its records, wiring a file store or connected drive, moving a drive file, showing pictures to the owner, checking 30 pictures at once, the agent should create or edit an image, web endpoints, the agent in Slack, Agent.UI or System tools, the agent names the wrong screen or record, tests."
+description: "Writes ddd-agents MCP tools: MCPPackage, MCPBundle, binding, DTOs, MCPToolExecutorService, results, failure texts, provenance (isCausedByAdmin), time limits, parallel calls, loop control, askOwner, tool attributes (MCPToolEffect, MCPToolParallelSafe, MCPToolRequiresOwnerConfirmation, MCPToolWorksOnSubject, MCPToolRunsAsBackgroundJob), web research, Agent.Files tools (findFiles, readDocuments, viewImages, copyFiles), connected drives (renameFile, moveItem, external/ID refs), describeStorage, AI images (generateImages, generateImageSet, editImage, removeBackground, AgentFileSink), Agent.UI screen catalog (screenRoutes), Slack, overlays. Use when adding or changing an MCP tool, a tool times out, a result or schema is too big, a write must name its records, wiring a file store or connected drive, showing or checking many pictures, creating or editing an image, an admin, not the owner, caused a call, web endpoints, the agent in Slack, Agent.UI or System tools, the agent names the wrong screen or record, tests."
 metadata:
   author: mgamadeus
-  version: "0.2.1"
+  version: "0.2.2"
   module: mgamadeus/ddd-agents
 ---
 
