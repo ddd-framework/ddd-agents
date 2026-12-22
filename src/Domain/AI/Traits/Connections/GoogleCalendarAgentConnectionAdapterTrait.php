@@ -11,6 +11,7 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendarAttendee;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendarAttendees;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendarEvent;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendarEvents;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendarInvitationAnswer;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendars;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionScopeBoundary;
@@ -24,8 +25,10 @@ use Google\Service\Exception as GoogleServiceException;
  * The calendar side of the Google adapter ({@see \DDD\Domain\AI\Services\Connections\Adapters\CalendarAgentConnectionAdapter}):
  * calendars, free/busy, events and their writes (create, change, cancel), inside the connection's scope boundaries. A
  * change is refused when the event's etag moved since it was read, and the patch itself carries `If-Match` on that etag;
- * a cancel deletes under `If-Match` on the etag the step was approved on.
- * The using class provides `getAuthorizedClient()`.
+ * a cancel deletes under `If-Match` on the etag the step was approved on. The answer to an invitation
+ * ({@see \DDD\Domain\AI\Services\Connections\Adapters\CalendarInvitationsAgentConnectionAdapter}) patches the
+ * account's own attendee entry only, under `If-Match` as well.
+ * The using class provides `getAuthorizedClient()` and `requireConnection()`.
  */
 trait GoogleCalendarAgentConnectionAdapterTrait
 {
@@ -206,6 +209,62 @@ trait GoogleCalendarAgentConnectionAdapterTrait
     }
 
     /**
+     * Answers an invitation in the account's own attendee entry only: the event (the occurrence, or the series' event
+     * for the whole series) is read, its etag compared with the one the step was approved on, the account's entry
+     * (`self`) found, and the patch carries `attendeesOmitted: true` with that one entry, its response status and
+     * comment changed and every other field of the entry kept. Google then changes only the participant's response:
+     * no other attendee and nothing of the event is written. `sendUpdates` is `all` when the organizer is told, else
+     * `none`. The patch runs under `If-Match` on the etag read.
+     *
+     * @throws AgentConnectionRefusedException
+     */
+    public function answerCalendarInvitation(AgentConnectionCalendarInvitationAnswer $invitationAnswer): AgentConnectionSendResult
+    {
+        $calendarId = $invitationAnswer->calendarId !== '' ? $invitationAnswer->calendarId : 'primary';
+        $this->requireCalendarInBoundaries($calendarId);
+        $googleCalendar = new GoogleCalendar($this->getAuthorizedClient());
+        $currentEvent = $this->findGoogleEvent($googleCalendar, $calendarId, $invitationAnswer->eventId);
+        if ($currentEvent === null || $currentEvent->getStatus() === 'cancelled') {
+            throw new AgentConnectionRefusedException("The event {$invitationAnswer->eventId} is no longer in the calendar $calendarId.");
+        }
+        if ($invitationAnswer->etag !== null && $invitationAnswer->etag !== '' && (string)$currentEvent->getEtag() !== $invitationAnswer->etag) {
+            throw new AgentConnectionRefusedException(sprintf(CalendarAgentConnectionAdapter::EVENT_CHANGED_SINCE_READ, $invitationAnswer->eventId, 'answer'));
+        }
+        // the entry is checked against the event as it is now: an organizer, or an account no longer invited, has nothing to answer
+        AgentConnectionCalendarInvitationAnswer::requireAnswerableSelfAttendee($this->toCalendarEvent($currentEvent, $calendarId), (string)$this->requireConnection()->externalAddress);
+        $selfAttendee = $this->findGoogleSelfAttendee($currentEvent);
+        if ($selfAttendee === null) {
+            throw new AgentConnectionRefusedException(sprintf(AgentConnectionCalendarInvitationAnswer::NOT_AN_ATTENDEE, $invitationAnswer->eventId));
+        }
+        $answeredAttendee = clone $selfAttendee;
+        $answeredAttendee->setResponseStatus($invitationAnswer->responseStatus);
+        if ($invitationAnswer->comment !== null) {
+            $answeredAttendee->setComment($invitationAnswer->comment);
+        }
+        $eventPatch = new GoogleCalendar\Event();
+        $eventPatch->setAttendeesOmitted(true);
+        $eventPatch->setAttendees([$answeredAttendee]);
+        $patchedEvent = AgentConnectionCalendarEvent::newInstance();
+        $patchedEvent->eventId = $invitationAnswer->eventId;
+        $patchedEvent->notifyAttendees = $invitationAnswer->notifyOrganizer;
+        $answeredEvent = $this->patchGoogleEventIfUnchanged($googleCalendar, $calendarId, $patchedEvent, $eventPatch, (string)$currentEvent->getEtag(), 'answer');
+        $sendResult = AgentConnectionSendResult::newInstance();
+        $sendResult->externalId = (string)($answeredEvent->getId() ?: $invitationAnswer->eventId);
+        return $sendResult;
+    }
+
+    /** The attendee entry of the connected account itself (`self`) of a provider event, or null */
+    protected function findGoogleSelfAttendee(GoogleCalendar\Event $googleEvent): ?GoogleCalendar\EventAttendee
+    {
+        foreach ($googleEvent->getAttendees() ?? [] as $eventAttendee) {
+            if ($eventAttendee->getSelf()) {
+                return $eventAttendee;
+            }
+        }
+        return null;
+    }
+
+    /**
      * Deletes the event under Google's `If-Match` on the etag the step was approved on, so an event changed since that
      * read is refused by Google (412) instead of cancelled as it is now. Without an etag the delete is unconditional.
      *
@@ -240,13 +299,15 @@ trait GoogleCalendarAgentConnectionAdapterTrait
     /**
      * Patches the event under Google's `If-Match` on the etag just read, so a change landing between that read and the
      * patch is refused by Google (412) instead of overwritten. The client is deferred for this one call to set the header.
+     * `$stepName` names the step in that refusal (`change`, `answer`).
      */
     protected function patchGoogleEventIfUnchanged(
         GoogleCalendar $googleCalendar,
         string $calendarId,
         AgentConnectionCalendarEvent $calendarEvent,
         GoogleCalendar\Event $eventPatch,
-        string $currentEtag
+        string $currentEtag,
+        string $stepName = 'change'
     ): GoogleCalendar\Event {
         $googleClient = $googleCalendar->getClient();
         $optionalParameters = ['sendUpdates' => $calendarEvent->notifyAttendees ? 'all' : 'none'];
@@ -266,7 +327,7 @@ trait GoogleCalendarAgentConnectionAdapterTrait
             if ($googleServiceException->getCode() !== 412) {
                 throw $googleServiceException;
             }
-            throw new AgentConnectionRefusedException(sprintf(CalendarAgentConnectionAdapter::EVENT_CHANGED_SINCE_READ, $calendarEvent->eventId, 'change'));
+            throw new AgentConnectionRefusedException(sprintf(CalendarAgentConnectionAdapter::EVENT_CHANGED_SINCE_READ, $calendarEvent->eventId, $stepName));
         }
     }
 
@@ -307,6 +368,7 @@ trait GoogleCalendarAgentConnectionAdapterTrait
             $calendarAttendee->isOrganizer = (bool)$eventAttendee->getOrganizer();
             $calendarAttendee->isOptional = (bool)$eventAttendee->getOptional();
             $calendarAttendee->isSelf = (bool)$eventAttendee->getSelf();
+            $calendarAttendee->comment = $eventAttendee->getComment() !== null && trim((string)$eventAttendee->getComment()) !== '' ? static::shorten((string)$eventAttendee->getComment(), 500) : null;
             $attendeeDetails->add($calendarAttendee);
         }
         $calendarEvent->attendees = $attendeeAddresses;

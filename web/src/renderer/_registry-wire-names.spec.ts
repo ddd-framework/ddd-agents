@@ -32,6 +32,7 @@ const PACKAGE_CANONICAL_WIRE_NAMES = [
   "CalendarAgenda",
   "CalendarEventProposal",
   "CalendarFreeSlots",
+  "CalendarInvitations",
   "Clock",
   "ComposedView",
   "ConceptExplainer",

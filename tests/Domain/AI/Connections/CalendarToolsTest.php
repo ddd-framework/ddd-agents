@@ -211,7 +211,8 @@ class CalendarToolsTest extends UnitTestCase
             $slotStarts,
             'the weekly sync blocks 10:00 on the 10th; the review on the 9th lies after the window'
         );
-        self::assertStringContainsString('User picked the free slot <startsAt> on the CalendarFreeSlots widget.', (string)$responseDto->note);
+        self::assertStringContainsString('User picked the free slot <startsAt> on the CalendarFreeSlots widget.', (string)$responseDto->buildPlatformNoteForModel(), 'guidance in the platform note');
+        self::assertNull($responseDto->note, 'the screened result holds no instruction to the model: such a sentence read as an injection and got a free-slots result removed');
 
         $freeSlotsWidgets = $this->operationsService->findAppendedWidgetsOfType(CalendarFreeSlotsConversationWidget::class);
         self::assertCount(1, $freeSlotsWidgets);
@@ -240,8 +241,12 @@ class CalendarToolsTest extends UnitTestCase
 
         $responseDto = $this->calendarPackage->findFreeSlots($freeSlotsRequestDto, $this->buildProvenance());
 
-        self::assertStringStartsWith(sprintf(CalendarToolsTestMCPPackage::FREE_BUSY_UNREADABLE, 'max@example.org'), (string)$responseDto->note);
-        self::assertStringContainsString('User picked the free slot', (string)$responseDto->note, 'the slots of the readable calendar are still offered');
+        self::assertSame(sprintf(CalendarToolsTestMCPPackage::FREE_BUSY_UNREADABLE, 'max@example.org'), $responseDto->note, 'the fact only');
+        self::assertStringContainsString('User picked the free slot', (string)$responseDto->buildPlatformNoteForModel(), 'the slots of the readable calendar are still offered');
+        self::assertStringContainsString(CalendarToolsTestMCPPackage::FREE_BUSY_UNREADABLE_GUIDANCE, (string)$responseDto->buildPlatformNoteForModel());
+        foreach (['Tell the owner', 'createCalendarEvent', 'User picked'] as $instructionWords) {
+            self::assertStringNotContainsString($instructionWords, (string)$responseDto->note, 'no instruction to the model in the screened result');
+        }
         $freeSlotsFields = $this->readWidgetFields($this->operationsService->findAppendedWidgetsOfType(CalendarFreeSlotsConversationWidget::class)[0]);
         self::assertSame(['max@example.org'], $freeSlotsFields['unreadableCalendars']);
         self::assertSame(['Owner'], $freeSlotsFields['calendarsConsidered']);

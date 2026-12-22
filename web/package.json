@@ -139,6 +139,8 @@
     "./widgets/CalendarAgendaConversationWidget/calendar-agenda.preview-fixtures.json": "./dist/files/widgets/CalendarAgendaConversationWidget/calendar-agenda.preview-fixtures.json",
     "./widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsConversationWidget.md": "./dist/files/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsConversationWidget.md",
     "./widgets/CalendarFreeSlotsConversationWidget/calendar-free-slots.preview-fixtures.json": "./dist/files/widgets/CalendarFreeSlotsConversationWidget/calendar-free-slots.preview-fixtures.json",
+    "./widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.md": "./dist/files/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.md",
+    "./widgets/CalendarInvitationsConversationWidget/calendar-invitations.preview-fixtures.json": "./dist/files/widgets/CalendarInvitationsConversationWidget/calendar-invitations.preview-fixtures.json",
     "./widgets/CalendarEventProposalConversationWidget/CalendarEventProposalConversationWidget.md": "./dist/files/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalConversationWidget.md",
     "./widgets/CalendarEventProposalConversationWidget/calendar-event-proposal.preview-fixtures.json": "./dist/files/widgets/CalendarEventProposalConversationWidget/calendar-event-proposal.preview-fixtures.json",
     "./widgets/ContactCardConversationWidget/ContactCardConversationWidget.md": "./dist/files/widgets/ContactCardConversationWidget/ContactCardConversationWidget.md",

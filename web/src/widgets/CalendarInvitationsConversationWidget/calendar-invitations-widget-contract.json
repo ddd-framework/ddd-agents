@@ -1,0 +1,44 @@
+{
+  "wireName": "CalendarInvitations",
+  "note": "The stored contract of the CalendarInvitations answer sentence: the web widget posts exactly this text (calendar-invitations-payload.ts) and CalendarInvitationsConversationWidget::readAnswer() reads it. A click names an invitation and an answer; it answers nothing by itself (the agent then calls answerCalendarInvitation, whose step the owner confirms). Never reword the sentence; add a new one.",
+  "exampleBlocks": [
+    "```widget\n{\"type\":\"CalendarInvitations\",\"connectionId\":31,\"connection\":\"Work calendar\",\"connectionAddress\":\"anna@example.com\",\"provider\":\"GOOGLE\",\"fromTime\":\"2026-12-07T23:00:00+00:00\",\"toTime\":\"2027-01-04T23:00:00+00:00\",\"timeZone\":\"Europe/Berlin\",\"invitations\":[{\"eventId\":\"7h2kq0\",\"calendarId\":\"primary\",\"title\":\"Quarterly planning\",\"startsAt\":\"2026-12-10T10:00:00+01:00\",\"endsAt\":\"2026-12-10T11:30:00+01:00\",\"isAllDay\":false,\"location\":\"Room 4\",\"organizer\":\"sophie@example.com\",\"organizerName\":\"Sophie Martin\",\"isRecurring\":false,\"attendeeCount\":6,\"webLink\":\"https://calendar.google.com/calendar/event?eid=N2gya3Ew\"},{\"eventId\":\"standup_20261214T080000Z\",\"calendarId\":\"primary\",\"title\":\"Team stand-up\",\"startsAt\":\"2026-12-14T09:00:00+01:00\",\"endsAt\":\"2026-12-14T09:15:00+01:00\",\"isAllDay\":false,\"organizer\":\"max@example.org\",\"isRecurring\":true,\"occurrenceCount\":3,\"attendeeCount\":8},{\"eventId\":\"offsite1\",\"calendarId\":\"primary\",\"title\":\"Offsite\",\"startsAt\":\"2026-12-18\",\"endsAt\":\"2026-12-19\",\"isAllDay\":true,\"organizer\":\"sophie@example.com\",\"organizerName\":\"Sophie Martin\",\"isRecurring\":false,\"attendeeCount\":12}],\"hasMore\":false,\"readAt\":\"2026-12-07T15:42:00+00:00\"}\n```"
+  ],
+  "exampleReactions": [
+    {
+      "exampleBlock": 0,
+      "eventId": "7h2kq0",
+      "responseStatus": "accepted",
+      "text": "User answered the invitation 7h2kq0 with accepted on the CalendarInvitations widget."
+    },
+    {
+      "exampleBlock": 0,
+      "eventId": "standup_20261214T080000Z",
+      "responseStatus": "tentative",
+      "text": "User answered the invitation standup_20261214T080000Z with tentative on the CalendarInvitations widget."
+    },
+    {
+      "exampleBlock": 0,
+      "eventId": "offsite1",
+      "responseStatus": "declined",
+      "text": "User answered the invitation offsite1 with declined on the CalendarInvitations widget."
+    }
+  ],
+  "foreignReactions": [
+    {
+      "exampleBlock": 0,
+      "text": "User answered the invitation ev-unknown with accepted on the CalendarInvitations widget.",
+      "why": "ev-unknown is no invitation of the block"
+    },
+    {
+      "exampleBlock": 0,
+      "text": "User answered the invitation 7h2kq0 with maybe on the CalendarInvitations widget.",
+      "why": "maybe is no answer the widget sends (tentative is)"
+    },
+    {
+      "exampleBlock": 0,
+      "text": "User picked the free slot 2026-12-08T12:00:00+01:00 on the CalendarFreeSlots widget.",
+      "why": "another widget's sentence"
+    }
+  ]
+}

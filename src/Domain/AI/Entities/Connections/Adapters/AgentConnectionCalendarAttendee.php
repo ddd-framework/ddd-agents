@@ -42,6 +42,9 @@ class AgentConnectionCalendarAttendee extends ValueObject
     /** @var bool The attendee is the connected account itself */
     public bool $isSelf = false;
 
+    /** @var string|null The attendee's comment on the answer (written by the attendee: untrusted content) */
+    public ?string $comment = null;
+
     public static function of(string $address, ?string $name = null, ?string $responseStatus = null): static
     {
         $calendarAttendee = new static();

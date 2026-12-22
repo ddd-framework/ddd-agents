@@ -31,6 +31,7 @@ use DDD\Domain\AI\Services\Connections\Adapters\CopyingDriveAgentConnectionAdapt
 use DDD\Domain\AI\Services\Connections\Adapters\MyDriveSearchingDriveAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\DriveAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\CalendarAgentConnectionAdapter;
+use DDD\Domain\AI\Services\Connections\Adapters\CalendarInvitationsAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\ChatAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\ChatChannelHistoryAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\ContactsAgentConnectionAdapter;
@@ -51,7 +52,7 @@ use DDD\Domain\AI\Traits\Connections\FakeContactsAgentConnectionAdapterTrait;
  * the adapter refuses to work in the production stage.
  */
 #[Exclude]
-class FakeAgentConnectionAdapter extends AgentConnectionAdapter implements MailLabelsAgentConnectionAdapter, MailAgentConnectionAdapter, MailSignaturesAgentConnectionAdapter, CalendarAgentConnectionAdapter, ContactsAgentConnectionAdapter, FilesAgentConnectionAdapter, ChatAgentConnectionAdapter, ChatChannelHistoryAgentConnectionAdapter, InboundAgentConnectionAdapter, DriveAgentConnectionAdapter, CopyingDriveAgentConnectionAdapter, MyDriveSearchingDriveAgentConnectionAdapter, GoogleDocumentsAgentConnectionAdapter
+class FakeAgentConnectionAdapter extends AgentConnectionAdapter implements MailLabelsAgentConnectionAdapter, MailAgentConnectionAdapter, MailSignaturesAgentConnectionAdapter, CalendarAgentConnectionAdapter, CalendarInvitationsAgentConnectionAdapter, ContactsAgentConnectionAdapter, FilesAgentConnectionAdapter, ChatAgentConnectionAdapter, ChatChannelHistoryAgentConnectionAdapter, InboundAgentConnectionAdapter, DriveAgentConnectionAdapter, CopyingDriveAgentConnectionAdapter, MyDriveSearchingDriveAgentConnectionAdapter, GoogleDocumentsAgentConnectionAdapter
 {
     use FakeDriveAgentConnectionAdapterTrait;
     use FakeMailAgentConnectionAdapterTrait;

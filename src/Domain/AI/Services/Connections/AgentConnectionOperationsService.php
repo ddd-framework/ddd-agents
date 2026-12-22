@@ -56,6 +56,7 @@ use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionUnsafeNameException;
 use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
 use DDD\Domain\AI\Services\Connections\Adapters\CalendarAgentConnectionAdapter;
+use DDD\Domain\AI\Services\Connections\Adapters\CalendarInvitationsAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\ChatAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\Slack\SlackAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\ContactsAgentConnectionAdapter;
@@ -640,6 +641,11 @@ class AgentConnectionOperationsService
             $stepKey === 'MAIL:UPDATE' && $stepArguments->mailSignatureChange !== null
                 => DDDService::instance()->getService(AgentConnectionMailSignatureService::class)->executeChange($agentConnectionOperation),
             $stepKey === 'CALENDAR:CREATE' && $adapter instanceof CalendarAgentConnectionAdapter && $stepArguments->calendarEvent !== null => $adapter->createCalendarEvent($stepArguments->calendarEvent),
+            // the answer to an invitation: the account's own attendee entry only
+            $stepKey === 'CALENDAR:UPDATE' && $stepArguments->calendarInvitationAnswer !== null
+                => $adapter instanceof CalendarInvitationsAgentConnectionAdapter
+                    ? $adapter->answerCalendarInvitation($stepArguments->calendarInvitationAnswer)
+                    : throw new AgentConnectionRefusedException("The connection \"{$agentConnectionOperation->agentConnection->getLabel()}\" cannot answer invitations."),
             $stepKey === 'CALENDAR:UPDATE' && $adapter instanceof CalendarAgentConnectionAdapter && $stepArguments->calendarEvent !== null => $adapter->updateCalendarEvent($stepArguments->calendarEvent, $stepArguments->fieldNames),
             $stepKey === 'CALENDAR:DELETE' && $adapter instanceof CalendarAgentConnectionAdapter && $stepArguments->calendarEvent !== null => $adapter->cancelCalendarEvent($stepArguments->calendarEvent),
             $stepKey === 'CONTACTS:CREATE' && $adapter instanceof ContactsAgentConnectionAdapter && $stepArguments->contact !== null => $adapter->createContact($stepArguments->contact),
@@ -2027,6 +2033,22 @@ class AgentConnectionOperationsService
         $agentConnectionsConfiguration = $this->getAgentConnectionsConfiguration();
         return $agentConnection->provider !== AgentConnection::PROVIDER_FAKE && !$agentConnectionsConfiguration->isProductionStage()
             && !$agentConnectionsConfiguration->isEveryRecipientAllowedOutsideProduction();
+    }
+
+    /**
+     * Whether a provider notification to `$recipient` passes the stage recipient rule ({@see isStageRecipientGuardApplied()}):
+     * always in production, through a FAKE connection and when the stage sets `nonProductionAllowsEveryRecipient`;
+     * otherwise only an address on `nonProductionAllowedRecipients` (an unknown address fails closed). For a step that
+     * tells someone as a side effect without a recipient of its own, so the step runs but the notification is withheld
+     * (the organizer of an answered invitation); a step WITH recipients is refused by {@see requireStageGuard()} instead.
+     */
+    public function isRecipientAllowedByStageGuard(AgentConnection $agentConnection, ?string $recipient): bool
+    {
+        if (!$this->isStageRecipientGuardApplied($agentConnection)) {
+            return true;
+        }
+        $normalizedRecipient = mb_strtolower(trim((string)$recipient));
+        return $normalizedRecipient !== '' && in_array($normalizedRecipient, $this->getAgentConnectionsConfiguration()->getNonProductionAllowedRecipients(), true);
     }
 
     /** Whether the call belongs to a conversation of an eval run tree (the eval outbound guard's own question) */

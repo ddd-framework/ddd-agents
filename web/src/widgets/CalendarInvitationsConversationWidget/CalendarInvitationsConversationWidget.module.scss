@@ -1,0 +1,87 @@
+@import "../../styles/spacings";
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: $x1_5;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: $x1;
+  min-width: 0;
+}
+
+.headText {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-direction: column;
+  gap: $x0_25;
+  min-width: 0;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: $x1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// One invitation: what, when, who asks, then the three answers.
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_5;
+  padding: $x1;
+  border: 1px solid var(--agents-divider-gl);
+  border-radius: $x1_5;
+  min-width: 0;
+
+  &[data-faded="true"] {
+    opacity: 0.55;
+  }
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $x0_5 $x1;
+  min-width: 0;
+}
+
+.fact {
+  display: inline-flex;
+  align-items: center;
+  gap: $x0_25;
+  min-width: 0;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: $x0_25;
+  color: inherit;
+}
+
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $x0_5;
+}
+
+.answered,
+.problem {
+  display: flex;
+}
+
+.footer {
+  display: flex;
+  justify-content: flex-end;
+}

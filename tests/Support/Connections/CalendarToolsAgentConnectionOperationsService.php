@@ -7,6 +7,7 @@ namespace DDD\Tests\Agents\Support\Connections;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidget;
 use DDD\Domain\AI\Entities\Mandates\AgentMandateStepDecision;
@@ -29,6 +30,12 @@ class CalendarToolsAgentConnectionOperationsService extends AgentConnectionOpera
     public string $fixtureLevel = AgentConnectionPermission::LEVEL_SEND_BY_RULE;
 
     public bool $isFixtureRunUnattended = false;
+
+    /** @var AgentConnectionsConfiguration|null The stage configuration of the connections; null = the committed one */
+    public ?AgentConnectionsConfiguration $fixtureConfiguration = null;
+
+    /** @var bool A rule covers every step (the level's rule); false: every step needs a person's yes */
+    public bool $isFixtureCoveredByRule = true;
 
     /** @var AgentConnectionOperation[] every outward step that reached the gate, in order */
     public array $outwardOperations = [];
@@ -98,9 +105,24 @@ class CalendarToolsAgentConnectionOperationsService extends AgentConnectionOpera
         return null;
     }
 
+    /** @var bool A step through a real provider is run without the eval-run check (no conversation to read in these tests) */
+    public bool $isFixtureOutsideEvalRun = false;
+
+    protected function throwUnlessEvalExternalWriteAllowed(AgentConnectionOperation $agentConnectionOperation): void
+    {
+        if (!$this->isFixtureOutsideEvalRun) {
+            parent::throwUnlessEvalExternalWriteAllowed($agentConnectionOperation);
+        }
+    }
+
+    protected function getAgentConnectionsConfiguration(): AgentConnectionsConfiguration
+    {
+        return $this->fixtureConfiguration ?? parent::getAgentConnectionsConfiguration();
+    }
+
     protected function isCoveredByRule(AgentConnectionOperation $agentConnectionOperation): bool
     {
-        return true;
+        return $this->isFixtureCoveredByRule;
     }
 
     protected function showMailPreview(AgentConnectionOperation $agentConnectionOperation, string $status): bool

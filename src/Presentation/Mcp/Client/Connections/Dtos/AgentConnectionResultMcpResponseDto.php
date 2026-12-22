@@ -6,6 +6,7 @@ namespace DDD\Presentation\Mcp\Client\Connections\Dtos;
 
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionBusyPeriods;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendarEvents;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendarInvitations;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendars;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatMessages;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionContact;
@@ -45,6 +46,10 @@ class AgentConnectionResultMcpResponseDto extends RestResponseDto implements MCP
 
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public ?AgentConnectionBusyPeriods $busyPeriods = null;
+
+    /** @var AgentConnectionCalendarInvitations|null The open invitations (listCalendarInvitations) */
+    #[Parameter(in: Parameter::RESPONSE, required: false)]
+    public ?AgentConnectionCalendarInvitations $calendarInvitations = null;
 
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public ?AgentConnectionContacts $contacts = null;

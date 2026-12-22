@@ -595,6 +595,7 @@
             "CalendarAgenda",
             "CalendarEventProposal",
             "CalendarFreeSlots",
+            "CalendarInvitations",
             "ComposedView",
             "ConnectionPermissionRefusal",
             "ConnectionPicker",

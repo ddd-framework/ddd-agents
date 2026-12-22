@@ -1,0 +1,172 @@
+{
+  "wireName": "CalendarInvitations",
+  "fixtures": [
+    {
+      "name": "default",
+      "description": "Three open invitations: a meeting, a weekly series with three open dates, an all-day offsite; the owner accepts the first one.",
+      "payload": {
+        "connectionId": 31,
+        "connection": "Work calendar",
+        "connectionAddress": "anna@example.com",
+        "provider": "GOOGLE",
+        "fromTime": "2026-12-07T23:00:00+00:00",
+        "toTime": "2027-01-04T23:00:00+00:00",
+        "timeZone": "Europe/Berlin",
+        "invitations": [
+          {
+            "eventId": "7h2kq0",
+            "calendarId": "primary",
+            "title": "Quarterly planning",
+            "startsAt": "2026-12-10T10:00:00+01:00",
+            "endsAt": "2026-12-10T11:30:00+01:00",
+            "isAllDay": false,
+            "location": "Room 4",
+            "organizer": "sophie@example.com",
+            "organizerName": "Sophie Martin",
+            "isRecurring": false,
+            "attendeeCount": 6,
+            "webLink": "https://calendar.google.com/calendar/event?eid=N2gya3Ew"
+          },
+          {
+            "eventId": "standup_20261214T080000Z",
+            "calendarId": "primary",
+            "title": "Team stand-up",
+            "startsAt": "2026-12-14T09:00:00+01:00",
+            "endsAt": "2026-12-14T09:15:00+01:00",
+            "isAllDay": false,
+            "organizer": "max@example.org",
+            "isRecurring": true,
+            "occurrenceCount": 3,
+            "attendeeCount": 8
+          },
+          {
+            "eventId": "offsite1",
+            "calendarId": "primary",
+            "title": "Offsite",
+            "startsAt": "2026-12-18",
+            "endsAt": "2026-12-19",
+            "isAllDay": true,
+            "organizer": "sophie@example.com",
+            "organizerName": "Sophie Martin",
+            "isRecurring": false,
+            "attendeeCount": 12
+          }
+        ],
+        "hasMore": false,
+        "readAt": "2026-12-07T15:42:00+00:00"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390,
+      "interactions": [
+        {
+          "name": "accept-the-first-invitation",
+          "click": {
+            "selector": "[data-testid='calendar-invitations-widget-invitation-0-accepted']"
+          }
+        }
+      ]
+    },
+    {
+      "name": "nothing-open-in-english",
+      "description": "No open invitation in the range, English, wide pane.",
+      "payload": {
+        "connectionId": 31,
+        "connection": "Work calendar",
+        "connectionAddress": "anna@example.com",
+        "provider": "GOOGLE",
+        "fromTime": "2026-12-07T23:00:00+00:00",
+        "toTime": "2027-01-04T23:00:00+00:00",
+        "timeZone": "Europe/Berlin",
+        "invitations": [],
+        "hasMore": false,
+        "readAt": "2026-12-07T15:42:00+00:00"
+      },
+      "locale": "en",
+      "expectedState": "data",
+      "width": 528
+    },
+    {
+      "name": "connection-expired",
+      "description": "The stored invitations of a connection that expired since: the rows dimmed and not answerable, the notice with \"Connect again\" (the live read through the preview's connections).",
+      "payload": {
+        "connectionId": 31,
+        "connection": "Work calendar",
+        "connectionAddress": "anna@example.com",
+        "provider": "GOOGLE",
+        "fromTime": "2026-12-07T23:00:00+00:00",
+        "toTime": "2027-01-04T23:00:00+00:00",
+        "timeZone": "Europe/Berlin",
+        "invitations": [
+          {
+            "eventId": "7h2kq0",
+            "calendarId": "primary",
+            "title": "Quarterly planning",
+            "startsAt": "2026-12-10T10:00:00+01:00",
+            "endsAt": "2026-12-10T11:30:00+01:00",
+            "isAllDay": false,
+            "location": "Room 4",
+            "organizer": "sophie@example.com",
+            "organizerName": "Sophie Martin",
+            "isRecurring": false,
+            "attendeeCount": 6,
+            "webLink": "https://calendar.google.com/calendar/event?eid=N2gya3Ew"
+          },
+          {
+            "eventId": "standup_20261214T080000Z",
+            "calendarId": "primary",
+            "title": "Team stand-up",
+            "startsAt": "2026-12-14T09:00:00+01:00",
+            "endsAt": "2026-12-14T09:15:00+01:00",
+            "isAllDay": false,
+            "organizer": "max@example.org",
+            "isRecurring": true,
+            "occurrenceCount": 3,
+            "attendeeCount": 8
+          },
+          {
+            "eventId": "offsite1",
+            "calendarId": "primary",
+            "title": "Offsite",
+            "startsAt": "2026-12-18",
+            "endsAt": "2026-12-19",
+            "isAllDay": true,
+            "organizer": "sophie@example.com",
+            "organizerName": "Sophie Martin",
+            "isRecurring": false,
+            "attendeeCount": 12
+          }
+        ],
+        "hasMore": false,
+        "readAt": "2026-12-07T15:42:00+00:00"
+      },
+      "locale": "de",
+      "expectedState": "data",
+      "width": 390,
+      "connections": [
+        {
+          "connectionId": 31,
+          "name": "Work calendar",
+          "provider": "GOOGLE",
+          "externalAddress": "anna@example.com",
+          "status": "EXPIRED",
+          "visibility": "OWNER_ONLY",
+          "isDefault": true,
+          "isAgentOwned": false,
+          "mayManage": true,
+          "levels": [
+            {
+              "capability": "CALENDAR",
+              "level": "WRITE_WITH_APPROVAL",
+              "ceiling": "WRITE_WITH_APPROVAL"
+            }
+          ],
+          "lowerLevelNote": null,
+          "lastErrorText": null,
+          "lastErrorAt": null,
+          "lastUsedAt": null
+        }
+      ]
+    }
+  ]
+}

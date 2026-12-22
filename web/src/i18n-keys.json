@@ -1291,7 +1291,8 @@
         "other"
       ],
       "usedIn": [
-        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaEventRow/CalendarAgendaEventRow.tsx"
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaEventRow/CalendarAgendaEventRow.tsx",
+        "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx"
       ]
     },
     {
@@ -4255,7 +4256,8 @@
       "contexts": [],
       "usedIn": [
         "src/voice/AgentVoiceCallBand/AgentVoiceCallBand.tsx",
-        "src/voice/AgentVoiceIncomingCall/AgentVoiceIncomingCall.tsx"
+        "src/voice/AgentVoiceIncomingCall/AgentVoiceIncomingCall.tsx",
+        "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx"
       ]
     },
     {
@@ -9883,7 +9885,8 @@
       "contexts": [],
       "usedIn": [
         "src/voice/AgentVoiceCallBand/AgentVoiceCallBand.tsx",
-        "src/voice/AgentVoiceIncomingCall/AgentVoiceIncomingCall.tsx"
+        "src/voice/AgentVoiceIncomingCall/AgentVoiceIncomingCall.tsx",
+        "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx"
       ]
     },
     {
@@ -13628,6 +13631,18 @@
       ]
     },
     {
+      "key": "Invited by %organizer%",
+      "defaultText": "Invited by %organizer%",
+      "placeholders": [
+        "organizer"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx"
+      ],
+      "hint": "In the chat window of the admin's AI assistant, calendar invitations widget (the admin's not yet answered invitations in a connected calendar; the admin answers each with accept, maybe or decline): who sent the invitation; %organizer% is a person's name or e-mail address. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+    },
+    {
       "key": "Invited, but not added yet",
       "defaultText": "Invited, but not added yet",
       "placeholders": [],
@@ -15088,6 +15103,16 @@
         "src/admin/skills/SkillPurposesPanel.tsx"
       ],
       "hint": "On the admin screen that lists the skills of the assistant (what each skill, tool package and tool adds to the context of a turn, counted in tokens): label in a purpose group before the skills a conversation with that purpose is allowed to load. Informal admin voice, short."
+    },
+    {
+      "key": "Maybe",
+      "defaultText": "Maybe",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx"
+      ],
+      "hint": "In the chat window of the admin's AI assistant, calendar invitations widget (the admin's not yet answered invitations in a connected calendar; the admin answers each with accept, maybe or decline): button that answers an invitation with maybe (tentative). Informal admin voice, one short word; no gender forms."
     },
     {
       "key": "Meant for %agentName%",
@@ -16848,6 +16873,16 @@
         "src/admin/quality/AgentQualityScreen.tsx"
       ],
       "hint": "On the quality screen of the admin's AI agent (figures of failures in a period, failures grouped by kind, and the recorded evaluation runs): empty state of the list of evaluation runs on a page past the last one. Informal admin voice, short."
+    },
+    {
+      "key": "No open invitation in this range.",
+      "defaultText": "No open invitation in this range.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx"
+      ],
+      "hint": "In the chat window of the admin's AI assistant, calendar invitations widget (the admin's not yet answered invitations in a connected calendar; the admin answers each with accept, maybe or decline): shown when the period read holds no invitation waiting for an answer. Informal admin voice, short; no gender forms."
     },
     {
       "key": "No opening line",
@@ -18820,7 +18855,8 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaEventRow/CalendarAgendaEventRow.tsx"
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaEventRow/CalendarAgendaEventRow.tsx",
+        "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx"
       ],
       "hint": "In the chat window of the admin's AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): link that opens the event in Google Calendar. Informal admin voice, short; no gender forms."
     },
@@ -18856,6 +18892,16 @@
         "src/chat/trace/FileEditBlock.tsx"
       ],
       "hint": "In the assistant chat window of the admin (an AI assistant that answers admin users and shows its results as widgets): the trace of a turn (the list of steps the assistant took before its answer): link on the preview card of a changed file (an Office document, a picture) that opens the file in the file viewer. Informal admin voice, short."
+    },
+    {
+      "key": "Open invitations",
+      "defaultText": "Open invitations",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx"
+      ],
+      "hint": "In the chat window of the admin's AI assistant, calendar invitations widget (the admin's not yet answered invitations in a connected calendar; the admin answers each with accept, maybe or decline): title of the widget. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Open obligation of the run",
@@ -24011,6 +24057,22 @@
       "hint": "AI assistant, chat window, side pane tab 'Settings' for admins only (debug settings of the conversation: what the trace shows, overrides of how the agent runs, the decision layer): help text under the overrides: they are stored in this browser and sent with each message; the server only applies them when an admin writes."
     },
     {
+      "key": "Series · %count% open date",
+      "defaultText": "Series · %count% open date",
+      "defaultTextOther": "Series · %count% open dates",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [
+        "one",
+        "other"
+      ],
+      "usedIn": [
+        "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx"
+      ],
+      "hint": "In the chat window of the admin's AI assistant, calendar invitations widget (the admin's not yet answered invitations in a connected calendar; the admin answers each with accept, maybe or decline): the invitation is a repeating event; %count% is how many of its dates in the period are not answered yet (singular and plural). The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+    },
+    {
       "key": "Set the signature",
       "defaultText": "Set the signature",
       "placeholders": [],
@@ -27251,6 +27313,7 @@
       "contexts": [],
       "usedIn": [
         "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsConversationWidget.tsx",
+        "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx",
         "src/widgets/ConnectionPickerConversationWidget/ConnectionPickerConversationWidget.tsx"
       ],
       "hint": "In the chat window of the admin's AI assistant, connection picker widget (the admin chooses which connected account the assistant uses for a step): error after picking a slot or an account failed to reach the assistant. Informal admin voice, short; no gender forms."
@@ -28564,6 +28627,16 @@
         "src/admin/quality/AgentQualityScreen.tsx"
       ],
       "hint": "On the quality screen of the admin's AI agent (figures of failures in a period, failures grouped by kind, and the recorded evaluation runs): error message in place of the key figures. Informal admin voice, short."
+    },
+    {
+      "key": "The range holds more open invitations than shown here.",
+      "defaultText": "The range holds more open invitations than shown here.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx"
+      ],
+      "hint": "In the chat window of the admin's AI assistant, calendar invitations widget (the admin's not yet answered invitations in a connected calendar; the admin answers each with accept, maybe or decline): note under the list when the period holds more invitations than the widget lists. Informal admin voice, short; no gender forms."
     },
     {
       "key": "The reading could not be narrowed",
@@ -34198,6 +34271,16 @@
       ]
     },
     {
+      "key": "You accepted",
+      "defaultText": "You accepted",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx"
+      ],
+      "hint": "In the chat window of the admin's AI assistant, calendar invitations widget (the admin's not yet answered invitations in a connected calendar; the admin answers each with accept, maybe or decline): line in place of the buttons after the admin accepted the invitation. Informal admin voice, short; no gender forms."
+    },
+    {
       "key": "You already answered %agentName% on another device.",
       "defaultText": "You already answered %agentName% on another device.",
       "placeholders": [
@@ -34215,7 +34298,8 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaEventRow/CalendarAgendaEventRow.tsx"
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaEventRow/CalendarAgendaEventRow.tsx",
+        "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx"
       ],
       "hint": "In the chat window of the admin's AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): the admin's own answer to an invitation: maybe. Informal admin voice, short; no gender forms."
     },
@@ -34293,7 +34377,8 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaEventRow/CalendarAgendaEventRow.tsx"
+        "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaEventRow/CalendarAgendaEventRow.tsx",
+        "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx"
       ],
       "hint": "In the chat window of the admin's AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): the admin's own answer to an invitation: declined. Informal admin voice, short; no gender forms."
     },

@@ -43,6 +43,7 @@ class ReadToolsRunSideBySideByDefaultTest extends UnitTestCase
         'findFreeSlots' => MCPToolNotParallelSafe::CODE_WRITES_CONVERSATION,
         'listCalendarEvents' => MCPToolNotParallelSafe::CODE_WRITES_CONVERSATION,
         'listAgenda' => MCPToolNotParallelSafe::CODE_WRITES_CONVERSATION,
+        'listCalendarInvitations' => MCPToolNotParallelSafe::CODE_WRITES_CONVERSATION,
     ];
 
     public function testEveryAuditedReadToolOptsOutWithItsCode(): void

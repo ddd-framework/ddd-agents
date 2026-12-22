@@ -21,5 +21,6 @@
   "and %count% more person": "and %count% more people",
   "and %count% more row": "and %count% more rows",
   "%count% picture": "%count% pictures",
-  "%count% more picture, show": "%count% more pictures, show"
+  "%count% more picture, show": "%count% more pictures, show",
+  "Series · %count% open date": "Series · %count% open dates"
 }

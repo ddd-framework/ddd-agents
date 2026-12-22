@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Connections;
 
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendarEvent;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendarInvitationAnswer;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatPost;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionContact;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionMailDraft;
@@ -22,6 +23,13 @@ class AgentConnectionStepArguments extends ValueObject
     public ?AgentConnectionMailDraft $mailDraft = null;
 
     public ?AgentConnectionCalendarEvent $calendarEvent = null;
+
+    /**
+     * @var AgentConnectionCalendarInvitationAnswer|null A CALENDAR UPDATE step that answers an invitation: the account's
+     *     own attendee entry only (accept, tentative, decline). Null for every other step, and then left out of the
+     *     stored form, so the content hash of every other step stays as it was
+     */
+    public ?AgentConnectionCalendarInvitationAnswer $calendarInvitationAnswer = null;
 
     /** @var AgentConnectionContact|null The contact to create or update, or the survivor of a merge */
     public ?AgentConnectionContact $contact = null;

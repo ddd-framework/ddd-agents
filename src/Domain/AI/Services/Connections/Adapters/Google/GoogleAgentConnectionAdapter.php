@@ -27,6 +27,7 @@ use DDD\Domain\AI\Services\Connections\Adapters\CopyingDriveAgentConnectionAdapt
 use DDD\Domain\AI\Services\Connections\Adapters\MyDriveSearchingDriveAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\DriveAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\CalendarAgentConnectionAdapter;
+use DDD\Domain\AI\Services\Connections\Adapters\CalendarInvitationsAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\ContactsAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\FilesAgentConnectionAdapter;
 use DDD\Domain\AI\Services\Connections\Adapters\MailAgentConnectionAdapter;
@@ -57,7 +58,7 @@ use DDD\Domain\AI\Traits\Connections\GoogleContactsAgentConnectionAdapterTrait;
  * token EXPIRED; a transient failure of the refresh changes no status.
  */
 #[Exclude]
-class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements MailLabelsAgentConnectionAdapter, OAuthAgentConnectionAdapter, MailAgentConnectionAdapter, MailSignaturesAgentConnectionAdapter, CalendarAgentConnectionAdapter, ContactsAgentConnectionAdapter, FilesAgentConnectionAdapter, DriveAgentConnectionAdapter, CopyingDriveAgentConnectionAdapter, MyDriveSearchingDriveAgentConnectionAdapter, GoogleDocumentsAgentConnectionAdapter
+class GoogleAgentConnectionAdapter extends AgentConnectionAdapter implements MailLabelsAgentConnectionAdapter, OAuthAgentConnectionAdapter, MailAgentConnectionAdapter, MailSignaturesAgentConnectionAdapter, CalendarAgentConnectionAdapter, CalendarInvitationsAgentConnectionAdapter, ContactsAgentConnectionAdapter, FilesAgentConnectionAdapter, DriveAgentConnectionAdapter, CopyingDriveAgentConnectionAdapter, MyDriveSearchingDriveAgentConnectionAdapter, GoogleDocumentsAgentConnectionAdapter
 {
     use GoogleDriveAgentConnectionAdapterTrait;
     use GoogleMailAgentConnectionAdapterTrait;

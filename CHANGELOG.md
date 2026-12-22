@@ -1,5 +1,40 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Answering a calendar invitation.** New tool `answerCalendarInvitation` (`agent.connections.calendar`, skill
+  `Agent.Connections.Calendar`): accept, tentative or decline an invitation, with an optional comment, for one event
+  or the whole series (`scope` THIS_EVENT / SERIES), the organizer told unless `notifyOrganizer` is false. It changes
+  the connected account's OWN attendee entry only (Google: `events.patch` with `attendeesOmitted: true` and that one
+  entry, under `If-Match`), never another attendee or the event. A CALENDAR UPDATE without recipients: offered from
+  WRITE_WITH_APPROVAL, through the usual consent / approval gate. Refused for an event the account is no attendee of or
+  organizes, for SERIES on a single event, THIS_EVENT on the series' own event, and when the event changed since the
+  approved read. Outside production the organizer is told only when the stage recipient rule lets the address through
+  (`nonProductionAllowedRecipients`, or `nonProductionAllowsEveryRecipient`; a FAKE connection always): otherwise the
+  answer goes out with `sendUpdates=none` and the step and the result say the organizer was not told because of the
+  stage rule (`AgentConnectionCalendarInvitationAnswer::ORGANIZER_NOT_TOLD_BY_STAGE_RULE`, new
+  `AgentConnectionOperationsService::isRecipientAllowedByStageGuard()`). Production is unchanged. New optional adapter interface `CalendarInvitationsAgentConnectionAdapter` (Google and FAKE implement
+  it; a host's own calendar adapter keeps working without it), payload `AgentConnectionCalendarInvitationAnswer` on
+  `AgentConnectionStepArguments::$calendarInvitationAnswer` (left out of the stored form when null: no stored step's
+  hash changes), `AgentConnectionCalendarAttendee::$comment`.
+- **The open invitations.** New tool `listCalendarInvitations`: the invitations the account has not answered in a
+  range (a series once, with its open occurrences), as `calendarInvitations` (`AgentConnectionCalendarInvitations` of
+  `AgentConnectionCalendarInvitation`) and, in an attended run, the new widget `CalendarInvitations`
+  (`CalendarInvitationsConversationWidget`, answers Accept / Maybe / Decline; the click sentence, read as
+  `CalendarInvitationAnswerPick`, is pinned by `calendar-invitations-widget-contract.json`). Foreign titles and names
+  are escaped (`UnsafeNameCharacters`). A host replaces the widget as any package widget (`REPLACES_PACKAGE_WIDGET`,
+  web `replacesPackageWidget`). Web: the component `CalendarInvitationsConversationWidget`.
+
+### Fixed
+
+- **A free-slots result is no longer removed as an injection.** `findFreeSlots` wrote its guidance to the model ("name
+  the best one …, then propose the event … with createCalendarEvent", "Tell the owner") into the result's `note`; the
+  tool is an untrusted READ, so the screening read the platform's own instruction as one aimed at an AI. The guidance
+  now rides in the platform note (`FREE_SLOTS_SHOWN`, new `FREE_BUSY_UNREADABLE_GUIDANCE`), also for
+  `getCalendarFreeBusy`; `note` keeps the facts (`FREE_BUSY_UNREADABLE` no longer ends with "Tell the owner.").
+
 ## 3.14.0 (2026-12-22)
 
 ### Fixed

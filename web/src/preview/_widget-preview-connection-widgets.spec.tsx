@@ -29,6 +29,7 @@ describe("the connection widgets in the preview", () => {
     "CalendarAgenda",
     "CalendarEventProposal",
     "CalendarFreeSlots",
+    "CalendarInvitations",
     "ContactCard",
     "ContactChangeProposal",
     "ContactsList",

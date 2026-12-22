@@ -359,6 +359,57 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   tool's name) and, for a calendar of the account's own (`AgentConnectionCalendar::isOwnedByAccount()`), its events in
   that window for titles: the proposal's `conflicts`. The Google update runs `events.patch` under `If-Match` on the
   etag the step read (`patchGoogleEventIfUnchanged()`; a 412 is the same refusal as a changed etag).
+  The guidance lines of `findFreeSlots` and `getCalendarFreeBusy` (`FREE_SLOTS_SHOWN`,
+  `AgentConnectionsCalendarMCPPackage::FREE_BUSY_UNREADABLE_GUIDANCE`) ride in the platform note; `note` keeps the
+  facts (`FREE_BUSY_UNREADABLE`, "No free slot …"). Both are untrusted READ tools, so their whole result is screened
+  for injections, and the guidance ("then propose the event … with createCalendarEvent", "Tell the owner") inside it
+  read as an instruction aimed at an AI and got a free-slots result removed.
+- **Calendar invitations.** `AgentConnectionsCalendarMCPPackage::listCalendarInvitations()` (SEARCH, untrusted: titles and organizer names are foreign)
+  reads one calendar (default `primary`) between `fromTime` and `toTime` (default now and
+  `AgentConnectionsCalendarMCPPackage::DEFAULT_INVITATION_RANGE_DAYS` (28) days; at most
+  `AgentConnectionsCalendarMCPPackage::MAX_INVITATION_RANGE_DAYS` (92)) through `listCalendarEvents()` and keeps the open invitations: `AgentConnectionCalendarInvitations` of
+  `AgentConnectionCalendarInvitation` (`fromCalendarEvent()`: the account's own entry, `isSelf`, answers `needsAction`,
+  the account does not organize the event, it is not cancelled; `addOpenInvitationOfEvent()` lists a series once by its
+  earliest occurrence with `occurrenceCount`, `getInvitationKey()`, `findByEventId()`), on the result's
+  `calendarInvitations`. In an attended run it writes `CalendarInvitations` (once per owner message and
+  `connectionId` + range) and adds `AgentConnectionsCalendarMCPPackage::INVITATIONS_SHOWN` to the platform note; the click
+  (`CalendarInvitationsConversationWidget::ANSWERED_SENTENCE`, read as `CalendarInvitationAnswerPick`) answers nothing.
+  `AgentConnectionsCalendarMCPPackage::answerCalendarInvitation()` (`#[AgentConnectionToolOperation(OPERATION_UPDATE)]`, `MCPToolEffect::WRITE`, outward,
+  untrusted: it reads the event) takes `eventId`, `response` (`accepted`, `tentative`, `declined`;
+  `AgentConnectionCalendarInvitationAnswer::normalizeResponseStatus()`, else `UNKNOWN_RESPONSE`), an optional
+  `comment` (`normalizeComment()`, at most `MAX_COMMENT_CHARACTERS` 500; none keeps the entry's own), `scope`
+  (`SCOPE_THIS_EVENT` default, `SCOPE_SERIES`) and `notifyOrganizer` (default true). It reads the event
+  (`readEventToAnswer()`, an audited READ): THIS_EVENT on the series' own event is refused (`AgentConnectionsCalendarMCPPackage::INVITATION_IS_SERIES`),
+  SERIES on an event that does not repeat too (`AgentConnectionsCalendarMCPPackage::INVITATION_NOT_IN_SERIES`, an unknown scope `AgentConnectionsCalendarMCPPackage::INVITATION_UNKNOWN_SCOPE`); SERIES on an occurrence reads and answers
+  the series' event (`recurringEventId`). `AgentConnectionCalendarInvitationAnswer::requireAnswerableSelfAttendee()`
+  refuses an event without the account's own entry (`NOT_AN_ATTENDEE`) and one the account organizes
+  (`ORGANIZER_OF_EVENT`), before a step exists; the same answer again is no step (`AgentConnectionsCalendarMCPPackage::INVITATION_ALREADY_ANSWERED`). The
+  step is a CALENDAR UPDATE without recipients: it changes the account's own entry only and reaches no new address
+  (the organizer who invited gets the reply), so it needs WRITE_WITH_APPROVAL and goes through the usual gate (owner's
+  consent attended, an approval request unattended, a level rule at SEND_BY_RULE). The consent shows the generic step
+  widget with `approvalSummary` and `approvalContent`, the event title escaped (`UnsafeNameCharacters`). The payload is
+  `AgentConnectionStepArguments::$calendarInvitationAnswer` (`AgentConnectionCalendarInvitationAnswer`: `calendarId`,
+  `eventId` — the occurrence, or the series' event —, `scope`, `responseStatus`, `comment`, `notifyOrganizer`, `etag`,
+  `selfAddress`; `isForSeries()`, `getSendUpdates()`); a null answer is left out of the stored form, so the content
+  hash of every other step is unchanged. `executeStep()` runs it on an adapter implementing the optional
+  `CalendarInvitationsAgentConnectionAdapter::answerCalendarInvitation()` (`GoogleCalendarAgentConnectionAdapterTrait::answerCalendarInvitation()`, `FakeCalendarAgentConnectionAdapterTrait::answerCalendarInvitation()`; a host's own calendar
+  adapter without it keeps working and refuses the tool with "cannot do this"). Google reads the event, compares the
+  etag (`EVENT_CHANGED_SINCE_READ` with `answer`), checks the entry again on the event as it is now, and patches with
+  `attendeesOmitted: true` and the account's own entry only (cloned, `responseStatus` and `comment` changed:
+  `findGoogleSelfAttendee()`), under `If-Match` (`patchGoogleEventIfUnchanged()` with the step name `answer`), with
+  `sendUpdates` `all` (organizer told) or `none`; no other attendee and no field of the event is sent. The FAKE adapter
+  changes the `isSelf` entry of the event, or of the series' event and every occurrence naming it, records
+  `CALENDAR:ANSWER` and gives each answered event a new etag. `AgentConnectionCalendarAttendee::$comment` carries an
+  attendee's comment (foreign text). The stage recipient rule decides whether the organizer is told, never whether
+  the answer runs: when the step is built, `AgentConnectionOperationsService::isRecipientAllowedByStageGuard()` (the
+  rule of `requireStageGuard()`: always in production, through a FAKE connection and with
+  `nonProductionAllowsEveryRecipient`; else only an address on `nonProductionAllowedRecipients`, an unknown organizer
+  fails closed) is asked for the event's organizer. Not allowed: `notifyOrganizer` becomes false
+  (`sendUpdates=none`), `AgentConnectionCalendarInvitationAnswer::$isOrganizerNotificationWithheldByStage` is set, and
+  the step's content and the result's `note` carry
+  `AgentConnectionCalendarInvitationAnswer::ORGANIZER_NOT_TOLD_BY_STAGE_RULE`. The decision is stored with the step,
+  so an approved request runs exactly what was shown. An explicit `notifyOrganizer: false` needs no check; the eval
+  guards (no real write in an eval run unless allowed) stay as for every step.
 - **Adapters by capability.** The Google adapter and the fake adapter keep one trait per capability in
   `src/Domain/AI/Traits/Connections/`: `GoogleMailAgentConnectionAdapterTrait`, `GoogleCalendarAgentConnectionAdapterTrait`,
   `GoogleContactsAgentConnectionAdapterTrait` (beside the drive trait), and `FakeMailAgentConnectionAdapterTrait`,

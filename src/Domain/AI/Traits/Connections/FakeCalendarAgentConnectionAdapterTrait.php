@@ -11,6 +11,7 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendarAttendee;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendarAttendees;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendarEvent;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendarEvents;
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendarInvitationAnswer;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionCalendars;
 use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionSendResult;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
@@ -22,6 +23,9 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
  * may carry `attendeeDetails` (a list of {@see AgentConnectionCalendarAttendee} fields) and an `etag`; a change of an
  * event whose `etag` differs from the one it was read at is refused, a change or cancel updates the world (a new etag,
  * a cancelled event is gone). A calendar listed in the world's `unreadableCalendarIds` answers free/busy as unreadable.
+ * The answer to an invitation changes the `responseStatus` (and `comment`) of the account's own entry (`isSelf`) only:
+ * of the one event, or, for the whole series, of the series' event and every occurrence of it in the world (an event
+ * whose `recurringEventId` names it); each answered event gets a new etag.
  * The using class provides `world()`, `recordStep()`, `fill()`, `toTimestamp()` and
  * `parseTime()`.
  */
@@ -134,6 +138,58 @@ trait FakeCalendarAgentConnectionAdapterTrait
         }
         $sendResult->externalId = $calendarEvent->eventId;
         return $sendResult;
+    }
+
+    public function answerCalendarInvitation(AgentConnectionCalendarInvitationAnswer $invitationAnswer): AgentConnectionSendResult
+    {
+        $calendarId = $invitationAnswer->calendarId !== '' ? $invitationAnswer->calendarId : 'primary';
+        $eventIndex = $this->findFakeEventIndex($calendarId, $invitationAnswer->eventId);
+        $answeredEventIndexes = $invitationAnswer->isForSeries() ? $this->findFakeSeriesEventIndexes($calendarId, $invitationAnswer->eventId) : ($eventIndex !== null ? [$eventIndex] : []);
+        if ($answeredEventIndexes === []) {
+            throw new AgentConnectionRefusedException("The event {$invitationAnswer->eventId} is no longer in the calendar $calendarId.");
+        }
+        // as the provider's `If-Match`: the event the step was approved on, unchanged (the series' event, else the first occurrence)
+        $checkedEvent = static::world()['events'][$eventIndex ?? $answeredEventIndexes[0]];
+        if ($invitationAnswer->etag !== null && $invitationAnswer->etag !== '' && ($checkedEvent['etag'] ?? null) !== $invitationAnswer->etag) {
+            throw new AgentConnectionRefusedException(sprintf(CalendarAgentConnectionAdapter::EVENT_CHANGED_SINCE_READ, $invitationAnswer->eventId, 'answer'));
+        }
+        AgentConnectionCalendarInvitationAnswer::requireAnswerableSelfAttendee($this->toFakeCalendarEvent($checkedEvent));
+        $sendResult = $this->recordStep('CALENDAR:ANSWER', $invitationAnswer->toObject(false), 'event-answer-');
+        foreach ($answeredEventIndexes as $answeredEventIndex) {
+            $storedEvent = static::world()['events'][$answeredEventIndex];
+            foreach ((array)($storedEvent['attendeeDetails'] ?? []) as $attendeeIndex => $attendeeFields) {
+                if (!(bool)(((array)$attendeeFields)['isSelf'] ?? false)) {
+                    continue;
+                }
+                $attendeeFields = (array)$attendeeFields;
+                $attendeeFields['responseStatus'] = $invitationAnswer->responseStatus;
+                if ($invitationAnswer->comment !== null) {
+                    $attendeeFields['comment'] = $invitationAnswer->comment;
+                }
+                $storedEvent['attendeeDetails'][$attendeeIndex] = $attendeeFields;
+            }
+            $storedEvent['etag'] = 'etag-' . $sendResult->externalId . '-' . $answeredEventIndex;
+            static::$world['events'][$answeredEventIndex] = $storedEvent;
+        }
+        $sendResult->externalId = $invitationAnswer->eventId;
+        return $sendResult;
+    }
+
+    /**
+     * The positions of a series in the world: the series' event itself and every occurrence naming it.
+     *
+     * @return int[]
+     */
+    protected function findFakeSeriesEventIndexes(string $calendarId, string $seriesEventId): array
+    {
+        $seriesEventIndexes = [];
+        foreach (static::world()['events'] ?? [] as $eventIndex => $event) {
+            if (($event['calendarId'] ?? 'primary') === $calendarId
+                && ((string)($event['eventId'] ?? '') === $seriesEventId || (string)($event['recurringEventId'] ?? '') === $seriesEventId)) {
+                $seriesEventIndexes[] = (int)$eventIndex;
+            }
+        }
+        return $seriesEventIndexes;
     }
 
     /** @return array<int, array<string, mixed>> */
