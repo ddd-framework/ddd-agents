@@ -139,7 +139,8 @@ shared space whose audience the account belongs to. Update and delete of a conve
 the owner rule (`applyUpdateRightsQuery()` of `DBAIConversation`, `DBAIConversationMessage`, `DBAgentSpace`). With
 the shared kind off the read rule is exactly the owner rule. A host whose `applyNonAdminAccountCondition()` joins
 tables gets the owner rule alone (fail closed) and adds the shared spaces in its override of
-`applyConversationReadRights()` ([agent-space-anchors.md](agent-space-anchors.md), "Rights"). Both methods
+`AgentAccountRightsService::applyConversationReadRightsOfReader()` ([agent-space-anchors.md](agent-space-anchors.md),
+"Rights"; an override of `applyConversationReadRights()` holds for the authenticated paths only). Both methods
 delegate, for the authenticated account, to `AgentAccountRightsService::applyConversationReadRightsOfReader()` /
 `AgentAccountRightsService::applyAccountReadRightsOfReader()`,
 which take the reader explicitly: the search and the recall across spaces call them with the acting account when a

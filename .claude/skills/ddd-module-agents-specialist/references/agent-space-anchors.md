@@ -34,7 +34,9 @@ The table: `app:entity:show-sql AgentSpaceAnchor` or the schema diff; the packag
   `AgentAccountRightsService::applyConversationReadRights()` — the owner rule, OR the conversation works in a shared
   space the account is a member of. Update and delete stay the owner rule in every kind. A host whose
   `applyNonAdminAccountCondition()` joins tables gets the owner rule alone (fail closed) and adds the shared spaces in
-  an override of `applyConversationReadRights()`.
+  an override of `AgentAccountRightsService::applyConversationReadRightsOfReader()` (the reader explicit;
+  `applyConversationReadRights()` delegates to it with the authenticated account, so the rule also holds on the reader
+  path of the search and the recall across spaces).
 - **Write routes and drives**: every path that writes into a conversation on a caller's behalf resolves it under the
   write rights — `AIConversationsService::findWritableByCustomer()` (404 like a missing conversation),
   `AIConversationsService::findUnderUpdateRights()` / `DBAIConversation::findUnderUpdateRights()` (null) — before any

@@ -152,7 +152,8 @@ through a same-path subclass of the service; it builds no recall tool of its own
 - Readable spaces of other accounts: `findSearchableAgentSpaceIds(Account)` (default `[]` = own conversations only).
   A host answers it with `findAgentSpaceIdsReadableUnderTheRights()` (the AgentSpace read rights of the signed-in
   account; `[]` when another account is signed in or the rights are lifted). The search, the candidates and the read by
-  id or around a message then also answer from those spaces' conversations of other accounts
+  id or around a message then also answer from those spaces' conversations of other accounts (by default every one
+  of them; with the setting below only those the acting account's read rights admit)
   (`accountId = :acting OR agentSpaceId IN (:spaces)`, row rights lifted for those queries, every search filter kept,
   only the dialogue messages of other accounts, no owner-only connection thread). Such a row names its owner
   (`describeOwnerOfConversation()`, `of: …`) and is no widget group. A host that opens a space this way answers
