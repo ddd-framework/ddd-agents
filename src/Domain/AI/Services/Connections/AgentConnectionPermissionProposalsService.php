@@ -187,8 +187,8 @@ class AgentConnectionPermissionProposalsService
     }
 
     /**
-     * The deep link into the account page's tab "rights" at one capability and place
-     * ({@see AgentConnectionsConfiguration::buildConnectionPageUrl()}): `capability` and `place`; with `$opensCellEditor`
+     * The deep link into the account page's tab "rights" at one capability and place (the path of
+     * {@see buildPermissionPagePath()}): `capability` and `place`; with `$opensCellEditor`
      * the cell's editor for a person who may change it (the explanation for anyone else); with `$refusalChangeId` the
      * REFUSED history entry the page names (who, where, when)
      */
@@ -201,7 +201,21 @@ class AgentConnectionPermissionProposalsService
         if ($refusalChangeId !== null) {
             $linkParameters['refusal'] = $refusalChangeId;
         }
-        return AgentConnectionsConfiguration::current()->buildConnectionPageUrl((int)$agentConnection->id, AgentConnectionsConfiguration::CONNECTION_PAGE_TAB_RIGHTS, $linkParameters);
+        return rtrim(AgentConnectionsConfiguration::current()->getPublicBaseUrl(), '/') . $this->buildPermissionPagePath($agentConnection)
+            . '?' . http_build_query($linkParameters);
+    }
+
+    /**
+     * Seam: the path (below the public base URL, with a leading slash, without query) of the page that shows a
+     * connection's permissions, the target of every permission link ({@see buildProfileLink()}: the refusal widget's
+     * "view the permission", the Slack cards' buttons, "view in the admin"). Default:
+     * `<settingsPagePath>/<connectionId>/rights` ({@see AgentConnectionsConfiguration::CONNECTION_PAGE_TAB_RIGHTS}).
+     * A host whose permissions page has another route overrides it at the same path; the link keeps its query
+     * (`capability`, `place`, `cell`, `refusal`).
+     */
+    protected function buildPermissionPagePath(AgentConnection $agentConnection): string
+    {
+        return rtrim(AgentConnectionsConfiguration::current()->getSettingsPagePath(), '/') . '/' . (int)$agentConnection->id . '/' . rawurlencode(AgentConnectionsConfiguration::CONNECTION_PAGE_TAB_RIGHTS);
     }
 
     protected function getAgentConnectionsService(): AgentConnectionsService

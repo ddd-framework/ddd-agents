@@ -5,6 +5,7 @@ import {
   buildAgentConnectionDriveSearch,
   buildAgentConnectionLevelsSearch,
   isAgentConnectCancelledReason,
+  parseAgentConnectLevelShortfalls,
   parsePendingAgentConnect,
   type PendingAgentConnect,
   pendingAgentConnectSurfaceOf,
@@ -70,6 +71,17 @@ describe("address readers", () => {
     expect(readAgentConnectReturnParameters(new URLSearchParams("connected=7&agentWindow=full"))).toEqual({ connected: "7", connectError: null });
     expect(readAgentConnectReturnParameters(new URLSearchParams("connectError=cancelled"))).toEqual({ connected: null, connectError: "cancelled" });
     expect(readAgentConnectReturnParameters(new URLSearchParams("agentWindow=full"))).toBeNull();
+  });
+
+  it("reads the levels the provider did not grant in full, dropping an unknown capability or level", () => {
+    const parameters = readAgentConnectReturnParameters(new URLSearchParams("connected=7&levelShortfalls=MAIL%3ASEND_WITH_APPROVAL%3ADRAFT%2CFILES%3AWRITE_WITH_APPROVAL%3AOFF"));
+    expect(parameters).toEqual({ connected: "7", connectError: null, levelShortfalls: "MAIL:SEND_WITH_APPROVAL:DRAFT,FILES:WRITE_WITH_APPROVAL:OFF" });
+    expect(parseAgentConnectLevelShortfalls(parameters?.levelShortfalls)).toEqual([
+      { capability: "MAIL", requestedLevel: "SEND_WITH_APPROVAL", grantedLevel: "DRAFT" },
+      { capability: "FILES", requestedLevel: "WRITE_WITH_APPROVAL", grantedLevel: "OFF" },
+    ]);
+    expect(parseAgentConnectLevelShortfalls("MAIL:EVERYTHING:READ,DRIVE:READ:OFF")).toEqual([]);
+    expect(parseAgentConnectLevelShortfalls(null)).toEqual([]);
   });
 
   it("builds and reads the levels link, dropping an unknown capability or level", () => {

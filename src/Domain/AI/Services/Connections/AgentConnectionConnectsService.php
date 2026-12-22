@@ -10,6 +10,9 @@ use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionImapCredentials;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionLevelRequest;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionLevelRequests;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionLevelShortfall;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionLevelShortfalls;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionOAuthCompletion;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAddress;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionCredentials;
@@ -30,7 +33,9 @@ use DDD\Infrastructure\Services\DDDService;
  * - OAuth (mode 1, or mode 2 when an account with the system right connects the agent's own Google identity or a
  *   team mailbox): {@see startOAuthConnect()} creates the IN_PROGRESS row and the consent URL with a signed, short-lived
  *   state; {@see completeOAuthConnect()} checks the state, exchanges the code, stores the tokens encrypted and sets the
- *   levels the scopes cover (READ). A reconnect of the same external account updates its row.
+ *   levels the scopes cover (READ). A reconnect of the same external account updates its row. With levels chosen at
+ *   the connect ({@see startOAuthConnectWithLevels()}) the one consent asks for their scopes and the completion sets
+ *   them, capped at what was granted ({@see completeOAuthConnectWithLevelShortfalls()} names what was not).
  * - IMAP/SMTP: {@see connectImapMailbox()} checks the login on both servers before anything is stored.
  * - Slack bot (mode 2): {@see connectSlackBot()} reads the bot's identity with the token of the environment; the row
  *   holds only the variable's name.
@@ -68,6 +73,26 @@ class AgentConnectionConnectsService
      */
     public function startOAuthConnect(string $provider, string $ownership, int $accountId, array $capabilities, ?string $displayName, ?string $loginHint, ?int $agentSpaceId = null, ?string $visibility = null, ?int $targetAgentSpaceId = null): AgentConnectionOAuthStart
     {
+        return $this->startOAuthConnectWithLevels($provider, $ownership, $accountId, $capabilities, AgentConnectionLevelRequests::newInstance(), $displayName, $loginHint, $agentSpaceId, $visibility, $targetAgentSpaceId);
+    }
+
+    /**
+     * {@see startOAuthConnect()} with the levels the new connection gets per capability, asked for in the one consent:
+     * the scopes of every level of `$levelRequests` beside the READ scopes of `$capabilities` (empty `$capabilities`
+     * with levels = only the capabilities the levels name; empty both = every capability of the provider at READ, as
+     * without levels). Each level is checked against what the application allows before the consent starts
+     * ({@see AgentConnectionsService::requireLevelAllowed()}); a level above it refuses the start. The levels travel in
+     * the signed state and are set at the completion, each capped at what the provider granted
+     * ({@see completeOAuthConnectWithLevelShortfalls()}). A level OFF asks for nothing and sets OFF at the completion
+     * (a reconnect that merges into an existing row lowers it). Without levels: exactly {@see startOAuthConnect()}.
+     *
+     * @param string[] $capabilities
+     * @return AgentConnectionOAuthStart the pending row, the consent URL and the browser nonce for the cookie
+     * @throws AgentConnectionRefusedException an unknown or unconfigured provider, an unknown capability or level, a
+     *     level above what the application allows, a space the account may not share with
+     */
+    public function startOAuthConnectWithLevels(string $provider, string $ownership, int $accountId, array $capabilities, AgentConnectionLevelRequests $levelRequests, ?string $displayName, ?string $loginHint, ?int $agentSpaceId = null, ?string $visibility = null, ?int $targetAgentSpaceId = null): AgentConnectionOAuthStart
+    {
         $oAuthAdapter = $this->getAdaptersService()->getAdapter($provider);
         if (!$oAuthAdapter instanceof OAuthAgentConnectionAdapter) {
             throw new AgentConnectionRefusedException("The provider $provider has no consent screen.");
@@ -75,12 +100,36 @@ class AgentConnectionConnectsService
         if (!$oAuthAdapter->isConfigured()) {
             throw new AgentConnectionRefusedException("The provider $provider is not configured in this stage.");
         }
-        $capabilities = $capabilities !== [] ? array_values(array_intersect($capabilities, array_keys($oAuthAdapter->getScopesByCapability()))) : array_keys($oAuthAdapter->getScopesByCapability());
         $plannedConnection = AgentConnection::newInstance();
         $plannedConnection->ownership = $ownership;
         $plannedConnection->provider = $provider;
         $plannedConnection->accountId = $accountId;
         $plannedConnection->agentSpaceId = $agentSpaceId;
+        // the levels chosen at the connect: refused up front when unknown or above what the application allows
+        $levelScopes = [];
+        $levelCapabilities = [];
+        foreach ($levelRequests->getElements() as $levelRequest) {
+            if (!in_array($levelRequest->level, AgentConnectionPermission::LEVELS, true) || !array_key_exists($levelRequest->capability, $oAuthAdapter->getScopesByCapability())) {
+                throw new AgentConnectionRefusedException("Unknown capability or level: {$levelRequest->capability} {$levelRequest->level}.");
+            }
+            $this->getAgentConnectionsService()->requireLevelAllowed($plannedConnection, $levelRequest->capability, $levelRequest->level);
+            if ($levelRequest->level === AgentConnectionPermission::LEVEL_OFF) {
+                continue;
+            }
+            $levelCapabilities[] = $levelRequest->capability;
+            $levelScopes = [...$levelScopes, ...$oAuthAdapter->getScopesFor($levelRequest->capability, $levelRequest->level)];
+        }
+        if ($capabilities !== []) {
+            $capabilities = array_values(array_intersect($capabilities, array_keys($oAuthAdapter->getScopesByCapability())));
+            if ($levelCapabilities !== []) {
+                $capabilities = array_values(array_unique([...$capabilities, ...$levelCapabilities]));
+            }
+        } elseif ($levelRequests->count() > 0) {
+            // levels without capabilities: the capabilities the levels name
+            $capabilities = $levelCapabilities;
+        } else {
+            $capabilities = array_keys($oAuthAdapter->getScopesByCapability());
+        }
         // a capability the application does not offer is never asked for at the provider
         $capabilities = array_values(array_filter($capabilities, fn(string $capability): bool => $this->getAgentConnectionsService()->findHighestAllowedLevel($plannedConnection, $capability) !== AgentConnectionPermission::LEVEL_OFF));
         if ($capabilities === []) {
@@ -112,15 +161,19 @@ class AgentConnectionConnectsService
             // AgentConnectionsService::buildShareCeilingsOfCapabilities() decides (default READ), never above the
             // connection's own level (a new connection starts at READ)
             'sharedCapabilities' => $capabilities,
+            // the levels chosen at the connect (none = the levels the grant covers start at READ); signed, never read from the callback
+            'requestedLevels' => $levelRequests->toLevelsByCapability(),
         ], static::STATE_VALIDITY_SECONDS, purpose: static::STATE_JWT_PURPOSE);
         $agentConnectionOAuthStart = AgentConnectionOAuthStart::newInstance();
         $agentConnectionOAuthStart->agentConnection = $agentConnection;
-        // incremental consent: the connect asks only for what reading needs; a higher level asks for its scopes then
-        $readScopes = [];
+        // incremental consent: without levels the connect asks only for what reading needs; a higher level asks for
+        // its scopes then. With levels: their scopes too, in this one consent
+        $requestedScopes = [];
         foreach ($capabilities as $capability) {
-            $readScopes = [...$readScopes, ...$oAuthAdapter->getScopesFor($capability, AgentConnectionPermission::LEVEL_READ)];
+            $requestedScopes = [...$requestedScopes, ...$oAuthAdapter->getScopesFor($capability, AgentConnectionPermission::LEVEL_READ)];
         }
-        $agentConnectionOAuthStart->authorizationUrl = $oAuthAdapter->buildAuthorizationUrl($state, $this->buildRedirectUri($provider), $readScopes, $loginHint, $codeChallenge);
+        $requestedScopes = $levelScopes === [] ? $requestedScopes : array_values(array_unique([...$requestedScopes, ...$levelScopes]));
+        $agentConnectionOAuthStart->authorizationUrl = $oAuthAdapter->buildAuthorizationUrl($state, $this->buildRedirectUri($provider), $requestedScopes, $loginHint, $codeChallenge);
         $agentConnectionOAuthStart->browserNonce = $browserNonce;
         return $agentConnectionOAuthStart;
     }
@@ -218,9 +271,44 @@ class AgentConnectionConnectsService
      * (cookie of the starting browser) proves that the browser that returns is the one that started: a consent link
      * opened by anyone else is refused. The PKCE verifier of the start completes the code exchange.
      *
-     * @throws AgentConnectionRefusedException an invalid or expired state, a refused code, a foreign domain
+     * A reconsent whose levels the provider did not grant in full sets the others and then throws (the message names
+     * the levels); {@see completeOAuthConnectWithLevelShortfalls()} answers them as data instead.
+     *
+     * @throws AgentConnectionRefusedException an invalid or expired state, a refused code, a foreign domain, a reconsent
+     *     not granted in full
      */
     public function completeOAuthConnect(string $provider, string $state, string $authorizationCode, ?string $browserNonce): AgentConnection
+    {
+        $agentConnectionOAuthCompletion = $this->completeOAuthConnectWithLevelShortfalls($provider, $state, $authorizationCode, $browserNonce);
+        if ($agentConnectionOAuthCompletion->isReconsent && $agentConnectionOAuthCompletion->hasLevelShortfalls()) {
+            throw $this->buildReconsentShortfallsRefusal($agentConnectionOAuthCompletion->levelShortfalls);
+        }
+        return $agentConnectionOAuthCompletion->agentConnection;
+    }
+
+    /**
+     * The refusal of a reconsent the provider did not grant in full: the levels set are kept, the message names the
+     * others ({@see AgentConnectionLevelShortfalls::describeRequestedLevels()})
+     */
+    public function buildReconsentShortfallsRefusal(AgentConnectionLevelShortfalls $levelShortfalls): AgentConnectionRefusedException
+    {
+        return new AgentConnectionRefusedException('The provider did not grant everything for ' . $levelShortfalls->describeRequestedLevels() . ' (a permission was unticked). The other levels are set; consent again to raise these.');
+    }
+
+    /**
+     * {@see completeOAuthConnect()} that answers the levels the provider did not grant in full as data instead of a
+     * refusal. The levels asked for (the signed state's `requestedLevels`, never a parameter of the callback):
+     * - at a connect (also one that continues an existing row of the same external account): each level is set as
+     *   chosen, in both directions, capped at the highest level not above it whose scopes the provider granted and at
+     *   what the application allows; a capped one is a shortfall (capability, requested level, granted level). The
+     *   connection stays connected at what was granted.
+     * - at a reconsent: a level granted in full is set, one that is not stays as it was and is a shortfall.
+     * Without levels: exactly as {@see completeOAuthConnect()} (no shortfall).
+     *
+     * @throws AgentConnectionRefusedException an invalid or expired state, a refused code, a foreign domain, connected
+     *     but not shared (the message names why)
+     */
+    public function completeOAuthConnectWithLevelShortfalls(string $provider, string $state, string $authorizationCode, ?string $browserNonce): AgentConnectionOAuthCompletion
     {
         $stateParameters = JWTPayload::getParametersFromJWT($state, static::STATE_JWT_PURPOSE);
         if (!is_array($stateParameters) || ($stateParameters['provider'] ?? null) !== $provider
@@ -294,19 +382,97 @@ class AgentConnectionConnectsService
         $agentConnectionsService->ensurePermissions($agentConnection, $coveredCapabilities, $accountId);
         $this->releaseSystemConnectionToItsSpace($agentConnection, $accountId);
         $this->getActionsService()->recordAdministration($agentConnection, $isReconsent ? AgentConnectionAction::OPERATION_SETTINGS : AgentConnectionAction::OPERATION_CONNECT, $accountId, ($isReconsent ? 'consented ' : 'connected ') . implode(',', $coveredCapabilities));
-        $notGrantedLevels = [];
-        foreach ((array)($stateParameters['requestedLevels'] ?? []) as $capability => $level) {
-            if ($agentConnectionsService->findMissingScopes($agentConnection, (string)$capability, (string)$level) !== []) {
-                $notGrantedLevels[] = "$capability $level";
+        // the signed state's levels (a decoded JSON object), never a parameter of the callback
+        $requestedLevels = AgentConnectionLevelRequests::fromLevelsByCapability((array)($stateParameters['requestedLevels'] ?? []));
+        $levelShortfalls = $isReconsent
+            ? $this->applyReconsentLevels($agentConnection, $requestedLevels, $accountId)
+            : $this->applyLevelsChosenAtConnect($agentConnection, $requestedLevels, $coveredCapabilities, $accountId);
+        $this->shareConnectionChosenAtConnect($agentConnection, $stateParameters, $coveredCapabilities, $accountId);
+        return AgentConnectionOAuthCompletion::of($agentConnection, $levelShortfalls, $isReconsent);
+    }
+
+    /**
+     * The levels of a reconsent: one the grant covers in full is set; one it does not cover stays as it was and is
+     * returned as a shortfall (with the highest level not above it that the grant covers)
+     */
+    protected function applyReconsentLevels(AgentConnection $agentConnection, AgentConnectionLevelRequests $requestedLevels, int $accountId): AgentConnectionLevelShortfalls
+    {
+        $agentConnectionsService = $this->getAgentConnectionsService();
+        $levelShortfalls = AgentConnectionLevelShortfalls::newInstance();
+        foreach ($requestedLevels->getElements() as $levelRequest) {
+            if ($agentConnectionsService->findMissingScopes($agentConnection, $levelRequest->capability, $levelRequest->level) !== []) {
+                $levelShortfall = AgentConnectionLevelShortfall::of($levelRequest->capability, $levelRequest->level, $this->findHighestGrantedLevelNotAbove($agentConnection, $levelRequest->capability, $levelRequest->level));
+                $levelShortfalls->add($levelShortfall);
                 continue;
             }
-            $agentConnectionsService->setLevel($agentConnection, (string)$capability, (string)$level, $accountId);
+            $agentConnectionsService->setLevel($agentConnection, $levelRequest->capability, $levelRequest->level, $accountId);
         }
-        if ($notGrantedLevels !== []) {
-            throw new AgentConnectionRefusedException('The provider did not grant everything for ' . implode(', ', $notGrantedLevels) . ' (a permission was unticked). The other levels are set; consent again to raise these.');
+        return $levelShortfalls;
+    }
+
+    /**
+     * The levels chosen at a connect: each set as chosen, raised or lowered (a connect that continues an existing row
+     * replaces that row's level of the capability), never above the highest level the grant covers
+     * ({@see findHighestGrantedLevelNotAbove()}) nor above what the application allows. A level capped by the grant is a
+     * shortfall. A capability the grant does not cover for reading stays OFF (set by
+     * {@see AgentConnectionsService::ensurePermissions()}).
+     *
+     * @param string[] $coveredCapabilities the capabilities the grant covers for reading
+     */
+    protected function applyLevelsChosenAtConnect(AgentConnection $agentConnection, AgentConnectionLevelRequests $requestedLevels, array $coveredCapabilities, int $accountId): AgentConnectionLevelShortfalls
+    {
+        $agentConnectionsService = $this->getAgentConnectionsService();
+        $levelShortfalls = AgentConnectionLevelShortfalls::newInstance();
+        foreach ($requestedLevels->getElements() as $levelRequest) {
+            $grantedLevel = $this->findHighestGrantedLevelNotAbove($agentConnection, $levelRequest->capability, $levelRequest->level);
+            if ($grantedLevel !== $levelRequest->level) {
+                $levelShortfall = AgentConnectionLevelShortfall::of($levelRequest->capability, $levelRequest->level, $grantedLevel);
+                $levelShortfalls->add($levelShortfall);
+            }
+            if (!in_array($levelRequest->capability, $coveredCapabilities, true)) {
+                continue;
+            }
+            $levelToSet = AgentConnectionPermission::lowerLevel($grantedLevel, $agentConnectionsService->findHighestAllowedLevel($agentConnection, $levelRequest->capability));
+            if ($this->findStoredLevel($agentConnection, $levelRequest->capability) === $levelToSet) {
+                continue;
+            }
+            $agentConnectionsService->setLevel($agentConnection, $levelRequest->capability, $levelToSet, $accountId);
         }
-        $this->shareConnectionChosenAtConnect($agentConnection, $stateParameters, $coveredCapabilities, $accountId);
-        return $agentConnection;
+        return $levelShortfalls;
+    }
+
+    /**
+     * The highest step of the capability ({@see AgentConnectionPermission::stepsOfCapability()}) not above `$level`
+     * whose scopes the connection's grant covers in full, or `$level` itself when the grant covers it; OFF when not even
+     * reading is covered (the scopes of a level include those of every level below it)
+     */
+    protected function findHighestGrantedLevelNotAbove(AgentConnection $agentConnection, string $capability, string $level): string
+    {
+        $agentConnectionsService = $this->getAgentConnectionsService();
+        if ($level === AgentConnectionPermission::LEVEL_OFF || $agentConnectionsService->findMissingScopes($agentConnection, $capability, $level) === []) {
+            return $level;
+        }
+        $highestGrantedLevel = AgentConnectionPermission::LEVEL_OFF;
+        foreach (AgentConnectionPermission::stepsOfCapability($capability) as $candidateLevel) {
+            if (AgentConnectionPermission::rankOfLevel($candidateLevel) > AgentConnectionPermission::rankOfLevel($level)) {
+                break;
+            }
+            if ($agentConnectionsService->findMissingScopes($agentConnection, $capability, $candidateLevel) === []) {
+                $highestGrantedLevel = $candidateLevel;
+            }
+        }
+        return $highestGrantedLevel;
+    }
+
+    /** The stored level of a capability of the connection; null without a permission row */
+    protected function findStoredLevel(AgentConnection $agentConnection, string $capability): ?string
+    {
+        foreach ($this->getAgentConnectionsService()->findPermissionsOfConnection($agentConnection)->getElements() as $agentConnectionPermission) {
+            if ($agentConnectionPermission->capability === $capability) {
+                return (string)$agentConnectionPermission->level;
+            }
+        }
+        return null;
     }
 
     /**

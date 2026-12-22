@@ -21,6 +21,16 @@ export interface AgentConnectionLevelRequest {
   level?: string;
 }
 
+/**
+ * A level asked for at an OAuth consent that the provider did not grant in full (`AgentConnectionLevelShortfall`): the
+ * connection works at `grantedLevel` (`OFF` = not even reading). The callback carries them in `levelShortfalls`.
+ */
+export interface AgentConnectionLevelShortfall {
+  capability: AgentConnectionCapability;
+  requestedLevel: AgentConnectionLevel;
+  grantedLevel: AgentConnectionLevel;
+}
+
 /** One boundary line of a connection or release (`AgentConnectionScopeBoundary`). */
 export interface AgentConnectionScopeBoundary {
   kind?: "FOLDER" | "LABEL" | "CALENDAR" | "CONTACT_LABEL" | "CONTACT_SOURCE" | (string & {});
@@ -231,6 +241,11 @@ export interface AgentConnectionOAuthStartArg {
   visibility?: AgentConnectionVisibility | null;
   targetAgentSpaceId?: number | null;
   connectionId?: number | null;
+  /**
+   * With `connectionId`: the levels a reconsent asks for. Without (a new connect): the level per capability the
+   * connection gets, asked for in the one consent and set at the completion capped at what the provider granted; a
+   * level above what the application allows refuses the start. Empty: the capabilities the grant covers start at READ.
+   */
   requestedLevels?: AgentConnectionLevelRequest[];
 }
 

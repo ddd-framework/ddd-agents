@@ -878,6 +878,7 @@ export type {
   AgentConnectionImapArg,
   AgentConnectionLevel,
   AgentConnectionLevelRequest,
+  AgentConnectionLevelShortfall,
   AgentConnectionMainArg,
   AgentConnectionMainMark,
   AgentConnectionOAuthStartArg,
@@ -962,6 +963,7 @@ export {
   parseAgentConnectionLevels,
 } from "../admin/connections/agent-connection-format";
 export {
+  AGENT_CONNECT_LEVEL_SHORTFALLS_PARAMETER,
   AGENT_CONNECT_RETURN_PARAMETERS,
   AGENT_CONNECTION_DRIVE_LINK_PARAMETERS,
   AGENT_CONNECTION_LEVELS_LINK_PARAMETERS,
@@ -982,6 +984,7 @@ export {
   buildAgentConnectionLevelsSearch,
   buildAgentConnectionReconnectSearch,
   isAgentConnectCancelledReason,
+  parseAgentConnectLevelShortfalls,
   parsePendingAgentConnect,
   type PendingAgentConnect,
   pendingAgentConnectSurfaceOf,

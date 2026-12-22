@@ -22,6 +22,9 @@ class RecipientRuleAgentConnectionOperationsService extends AgentConnectionOpera
 
     public string $stage = 'dev';
 
+    /** The stage's `nonProductionAllowsEveryRecipient` (null = not set) */
+    public ?bool $nonProductionAllowsEveryRecipient = null;
+
     /** @var string[] the channels the connection lists as internal */
     public array $internalChannelIds = [];
 
@@ -43,11 +46,15 @@ class RecipientRuleAgentConnectionOperationsService extends AgentConnectionOpera
 
     protected function getAgentConnectionsConfiguration(): AgentConnectionsConfiguration
     {
-        return AgentConnectionsConfiguration::fromArray([
+        $configuration = [
             'stageEnvironmentVariable' => '',
             'productionStage' => $this->stage === 'prod' ? AgentConnectionsConfiguration::DEFAULT_STAGE : 'prod',
             'nonProductionAllowedRecipients' => self::STAGE_ALLOWED_RECIPIENTS,
-        ]);
+        ];
+        if ($this->nonProductionAllowsEveryRecipient !== null) {
+            $configuration['nonProductionAllowsEveryRecipient'] = $this->nonProductionAllowsEveryRecipient;
+        }
+        return AgentConnectionsConfiguration::fromArray($configuration);
     }
 
     protected function getEvalOutboundRecipientsService(): EvalOutboundRecipientsService

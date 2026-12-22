@@ -1,4 +1,4 @@
-import type { AgentConnectionCapability, AgentConnectionLevel, AgentConnectionSlackChatView } from "./agent-connections-types";
+import type { AgentConnectionCapability, AgentConnectionLevel, AgentConnectionLevelShortfall, AgentConnectionSlackChatView } from "./agent-connections-types";
 import { isAgentConnectionCapability, isAgentConnectionLevel } from "./agent-connection-values";
 
 /**
@@ -54,20 +54,41 @@ export const parsePendingAgentConnect = (stored: string | null | undefined): Pen
 /** The surface a stored pending connect was started on; the page for none (a return without a stored start). */
 export const pendingAgentConnectSurfaceOf = (stored: string | null | undefined): string => parsePendingAgentConnect(stored)?.surface ?? AGENT_CONNECTIONS_PAGE_SURFACE;
 
+/** The return parameter with the levels the provider did not grant in full (`<capability>:<requested>:<granted>,…`). */
+export const AGENT_CONNECT_LEVEL_SHORTFALLS_PARAMETER = "levelShortfalls";
+
 /** What the callback appends to the return route; removed once read. */
-export const AGENT_CONNECT_RETURN_PARAMETERS = ["connected", "connectError"] as const;
+export const AGENT_CONNECT_RETURN_PARAMETERS = ["connected", "connectError", AGENT_CONNECT_LEVEL_SHORTFALLS_PARAMETER] as const;
 
 export interface AgentConnectReturnParameters {
   connected: string | null;
   connectError: string | null;
+  /** The raw `levelShortfalls` (`parseAgentConnectLevelShortfalls`); absent when the address carries none. */
+  levelShortfalls?: string | null;
 }
 
 /** The return parameters of an address, `null` when it carries none. */
 export const readAgentConnectReturnParameters = (parameters: Pick<URLSearchParams, "get">): AgentConnectReturnParameters | null => {
   const connected = parameters.get("connected");
   const connectError = parameters.get("connectError");
-  return connected === null && connectError === null ? null : { connected, connectError };
+  if (connected === null && connectError === null) return null;
+  const levelShortfalls = parameters.get(AGENT_CONNECT_LEVEL_SHORTFALLS_PARAMETER);
+  return levelShortfalls === null ? { connected, connectError } : { connected, connectError, levelShortfalls };
 };
+
+/**
+ * The levels of a consent the provider did not grant in full, from the `levelShortfalls` return parameter; entries
+ * with an unknown capability or level are left out, `[]` for none. The host screen names them in its own words.
+ */
+export const parseAgentConnectLevelShortfalls = (value: string | null | undefined): AgentConnectionLevelShortfall[] =>
+  (value ?? "")
+    .split(",")
+    .flatMap((entry): AgentConnectionLevelShortfall[] => {
+      const [capability = "", requestedLevel = "", grantedLevel = ""] = entry.trim().split(":");
+      return isAgentConnectionCapability(capability) && isAgentConnectionLevel(requestedLevel) && isAgentConnectionLevel(grantedLevel)
+        ? [{ capability, requestedLevel, grantedLevel }]
+        : [];
+    });
 
 /** What the OAuth callback sent the browser back with. */
 export type AgentConnectReturn =

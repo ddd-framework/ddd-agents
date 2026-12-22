@@ -76,6 +76,45 @@ class AgentConnectionRecipientRuleTest extends UnitTestCase
         $this->operationsService->requireStageGuardForTest(static::buildMailSend($realConnection, ['carla@example.com'], null));
     }
 
+    public function testAStageThatAllowsEveryRecipientLetsEveryRecipientThroughOutsideProduction(): void
+    {
+        $this->operationsService->nonProductionAllowsEveryRecipient = true;
+        $this->operationsService->internalChannelIds = ['C100'];
+        $realConnection = static::buildConnection('GOOGLE');
+
+        self::assertSame(AgentConnectionOperationsService::RECIPIENTS_ANY_ADDRESS, $this->operationsService->describeRecipientsOfConnection($realConnection, self::MAIL_CAPABILITIES, null, 12));
+        $this->operationsService->requireStageGuardForTest(static::buildMailSend($realConnection, ['carla@example.com'], null));
+        $post = AgentConnectionOperation::create(static::buildConnection('SLACK'), AgentConnectionPermission::CAPABILITY_CHAT, AgentConnectionAction::OPERATION_SEND, 'postChatMessage', 12, null);
+        $post->recipients = ['C200'];
+        $this->operationsService->requireStageGuardForTest($post);
+        self::assertNull($this->operationsService->recordingActionsService->lastRecordedAction(), 'nothing refused');
+    }
+
+    public function testTheSettingOffOrNotSetKeepsTheAllowList(): void
+    {
+        $realConnection = static::buildConnection('GOOGLE');
+        foreach ([false, null] as $settingValue) {
+            $this->operationsService->nonProductionAllowsEveryRecipient = $settingValue;
+            self::assertSame('only anna@example.com, bob@example.com', $this->operationsService->describeRecipientsOfConnection($realConnection, self::MAIL_CAPABILITIES, null, 12));
+            try {
+                $this->operationsService->requireStageGuardForTest(static::buildMailSend($realConnection, ['carla@example.com'], null));
+                self::fail('an address outside the allow-list is refused');
+            } catch (AgentConnectionRefusedException) {
+            }
+        }
+    }
+
+    public function testTheSettingChangesNothingInProductionAndNotTheEvalGuard(): void
+    {
+        $this->operationsService->stage = 'prod';
+        $this->operationsService->nonProductionAllowsEveryRecipient = true;
+        $this->operationsService->evalOutboundRecipientsService->allowedEmailAddresses = ['owner@example.com'];
+        $realConnection = static::buildConnection('GOOGLE');
+
+        self::assertSame(AgentConnectionOperationsService::RECIPIENTS_ANY_ADDRESS, $this->operationsService->describeRecipientsOfConnection($realConnection, self::MAIL_CAPABILITIES, null, 12));
+        self::assertSame('only owner@example.com', $this->operationsService->describeRecipientsOfConnection($realConnection, self::MAIL_CAPABILITIES, static::buildEvalCallProvenance(), 12));
+    }
+
     public function testAnEvalRunOnARealConnectionReachesOnlyTheTestInboxesAndItsRefusalNamesTheConnection(): void
     {
         $this->operationsService->stage = 'prod';

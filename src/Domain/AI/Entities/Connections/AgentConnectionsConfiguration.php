@@ -113,6 +113,15 @@ class AgentConnectionsConfiguration extends ValueObject
         return $this->getCurrentStage() === (string)($this->configuration['productionStage'] ?? 'prod');
     }
 
+    /**
+     * Whether a send outside production may reach every recipient (the setting `nonProductionAllowsEveryRecipient`,
+     * default false): the stage's recipient guard is then not applied, as in production. Only an explicit `true` counts.
+     */
+    public function isEveryRecipientAllowedOutsideProduction(): bool
+    {
+        return ($this->configuration['nonProductionAllowsEveryRecipient'] ?? false) === true;
+    }
+
     /** @return string[] lower-case addresses that may receive sends outside production (the setting `nonProductionAllowedRecipients`) */
     public function getNonProductionAllowedRecipients(): array
     {

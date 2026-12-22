@@ -686,6 +686,7 @@ readers below stay exported: they are older links a host forwards with `agentCon
 | `AgentConnectionCapabilityCeiling` | type | One ceiling of a release; `isMainInAgentSpace` marks the space's main connection of the capability (since 0.25.0). |
 | `AgentConnectionMainMark` | type | One agent space and capability in which a connection is the main one (the summary's `mainInAgentSpaces`, since 0.25.0). |
 | `AgentConnectionLevelRequest` | type | A capability and level as the wire carries them (`AgentConnectionLevelRequest`): plain strings. |
+| `AgentConnectionLevelShortfall` | type | A level asked for at an OAuth consent that the provider did not grant in full (`AgentConnectionLevelShortfall`): capability, requested level, granted level (`OFF` = not even reading). |
 | `AgentConnectionOAuthStartResponse` | type | The answer of the OAuth start: the connection id, the consent URL the browser opens and the redirect URI to register at the provider. |
 | `AgentConnectionPermission` | type | The level of one capability of a connection. |
 | `AgentConnectionRelease` | type | A release of a connection to a target (an agent space). |
@@ -734,7 +735,8 @@ readers below stay exported: they are older links a host forwards with `agentCon
 | `isAgentConnectionVisibility` | function | Whether a value is a connection visibility (OWNER_ONLY or AGENT_SPACE). |
 | `needsAgentConnectionReconnect` | function | Whether the owner must connect the connection again before the agent can use it (EXPIRED, GRANT_REVOKED): the screens offer the reconnect. |
 | `parseAgentConnectionLevels` | function | The levels of a connection from the summary's `levels` text (`"MAIL=DRAFT (draft); CALENDAR=READ (read, free/busy)"`); a part with a capability or level this web does not know is left out. |
-| `AGENT_CONNECT_RETURN_PARAMETERS` | constant | What the callback appends to the return route; removed once read. |
+| `AGENT_CONNECT_LEVEL_SHORTFALLS_PARAMETER` | constant | The return parameter with the levels the provider did not grant in full (`<capability>:<requested>:<granted>,…`). |
+| `AGENT_CONNECT_RETURN_PARAMETERS` | constant | What the callback appends to the return route (`connected`, `connectError`, `levelShortfalls`); removed once read. |
 | `AGENT_CONNECTION_DRIVE_LINK_PARAMETERS` | constant | The search parameters of the deep link into the drive roots of one connection. |
 | `AGENT_CONNECTION_LEVELS_LINK_PARAMETERS` | constant | The search parameters of the deep link into the levels drawer of one connection. |
 | `AGENT_CONNECTION_RECONNECT_LINK_PARAMETERS` | constant | The search parameters of the deep link that renews a connection: `connection=<id>&reconnect=1`. |
@@ -744,12 +746,13 @@ readers below stay exported: they are older links a host forwards with `agentCon
 | `AgentConnectionReconnectRequest` | type | A request to reconnect one connection (the deep link `connection=<id>&reconnect=1`). |
 | `AgentConnectionsOAuthAdapter` | type | How a panel leaves for a provider and finds its way back: the host's storage, address and navigation. |
 | `AgentConnectReturn` | type | What the OAuth callback sent the browser back with. |
-| `AgentConnectReturnParameters` | type | The parameters the OAuth return adds to the address: connected and connectError. |
+| `AgentConnectReturnParameters` | type | The parameters the OAuth return adds to the address: connected and connectError, and the raw `levelShortfalls` when present. |
 | `agentConnectionDriveRootDomId` | function | The DOM id of a root's row in the drive roots of a connection (the target of the deep link). |
 | `buildAgentConnectionDriveSearch` | function | The query string (without `?`) of a drive selection: `connection=<id>[&driveRoot=<id>]`. |
 | `buildAgentConnectionLevelsSearch` | function | The query string (without `?`) of a levels request: `levels=<id>&capability=…&level=…`. |
 | `buildAgentConnectionReconnectSearch` | function | The query string (without `?`) of a reconnect request: `connection=<id>&reconnect=1`. |
 | `isAgentConnectCancelledReason` | function | Whether the provider's reason says the person cancelled the consent. |
+| `parseAgentConnectLevelShortfalls` | function | The levels of a consent the provider did not grant in full, from the `levelShortfalls` return parameter; unknown entries are left out, `[]` for none. The host screen names them in its own words. |
 | `parsePendingAgentConnect` | function | The stored pending connect; `null` for nothing stored or a value that cannot be read. |
 | `PendingAgentConnect` | type | What a started OAuth connect remembers for the way back. |
 | `pendingAgentConnectSurfaceOf` | function | The surface a stored pending connect was started on; the page for none (a return without a stored start). |

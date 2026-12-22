@@ -223,7 +223,33 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   `connection_revoked` (connect again; the web's reconnect is a new connect); without `requestedLevels` it asks again
   for the connection's current levels above OFF (renewing a consent the provider lost; 0.21.4: each lowered to what
   the application allows now, `findHighestAllowedLevel()`, one allowed only at OFF left out), and with none left it is
-  refused (400). Map: `GoogleAgentConnectionAdapter::SCOPES_BY_CAPABILITY_AND_LEVEL` (cumulative), broader grants cover narrower ones (`SCOPE_IMPLICATIONS`). The widget's button calls the host's
+  refused (400). Map: `GoogleAgentConnectionAdapter::SCOPES_BY_CAPABILITY_AND_LEVEL` (cumulative), broader grants cover narrower ones (`SCOPE_IMPLICATIONS`).
+- **Levels at the connect.** A new OAuth connect may name its levels per capability (`POST …/oauth/start` with
+  `requestedLevels` and without `connectionId`; seam `resolveConnectLevelRequests()`;
+  `AgentConnectionConnectsService::startOAuthConnectWithLevels($provider, $ownership, $accountId, $capabilities,
+  AgentConnectionLevelRequests $levelRequests, $displayName, $loginHint, $agentSpaceId = null, $visibility = null,
+  $targetAgentSpaceId = null)`). The one consent asks for the scopes of every level beside the read scopes of
+  `capabilities` (empty `capabilities` with levels = only the capabilities the levels name). An unknown capability or
+  level, or a level above what the application allows (`requireLevelAllowed()`, the same ceilings as a raise), refuses
+  the start (400) before a row or a consent exists. The levels travel in the signed state (`requestedLevels`, the
+  purpose token of `STATE_JWT_PURPOSE`), never in the callback's query. At the completion
+  (`completeOAuthConnectWithLevelShortfalls($provider, $state, $authorizationCode, $browserNonce):
+  AgentConnectionOAuthCompletion`) each level is set as chosen, capped at the highest step of the capability not above
+  it whose scopes the provider granted (`findHighestGrantedLevelNotAbove()`) and at what the application allows; the
+  connection is CONNECTED at what was granted. Each capped level is an `AgentConnectionLevelShortfall` (`capability`,
+  `requestedLevel`, `grantedLevel`, OFF = not even reading) in `AgentConnectionLevelShortfalls` (one per capability;
+  `findOfCapability()`, `describeRequestedLevels()`, `toQueryParameterValue()`), on
+  `AgentConnectionOAuthCompletion::$levelShortfalls` (`$agentConnection`, `$isReconsent`, `hasLevelShortfalls()`). A
+  connect that continues an existing row of the same external account takes the chosen levels in both directions
+  (raised or lowered), capped the same way; capabilities not named keep their levels. A level OFF asks for nothing and
+  sets OFF. The callback redirects with `connected=<id>&levelShortfalls=<capability>:<requested>:<granted>,…`
+  (`AgentConnectionLevelShortfalls::QUERY_PARAMETER`, seam `buildOAuthCallbackCompletedUrl()`); the host screen names
+  them in its own words (web: `parseAgentConnectLevelShortfalls()`, `AGENT_CONNECT_LEVEL_SHORTFALLS_PARAMETER`, type
+  `AgentConnectionLevelShortfall`). Without levels everything is as before (`startOAuthConnect()` asks for the read
+  scopes, the covered capabilities start at READ). A reconsent keeps its rule: a level not granted in full is not set;
+  `completeOAuthConnect()` still throws its refusal (`AgentConnectionConnectsService::buildReconsentShortfallsRefusal()`),
+  `AgentConnectionConnectsService::completeOAuthConnectWithLevelShortfalls()` answers it as data, the callback still
+  answers `connectError=…` and adds `levelShortfalls`. The widget's button calls the host's
   `AgentsEnvironment.openConnectionPermissions(target)` (npm root entry) with an `AgentsConnectionPermissionTarget`
   (`connectionId`, `capability` MAIL / CALENDAR / CONTACTS / FILES / CHAT, `level` the step needs, e.g.
   `SEND_WITH_APPROVAL`): it opens the app's connection settings with that level preselected, which takes effect only once
@@ -702,14 +728,16 @@ controller offers a provider, e.g. GOOGLE only for one work context; default eve
 `connectableProviders` (the screen shows only offered connect buttons), the OAuth start, a reconsent (by the
 connection's own provider, not the request's), the IMAP connect and the Slack bot connect; otherwise
 `requireProviderOffered()` refuses with 400 `provider_not_offered` before anything starts),
-`resolveConnectCapabilities()` (what a new OAuth connect asks for; the service still drops what the application does not offer), `resolveConnectShareTarget()` (0.21.3: visibility and
+`resolveConnectCapabilities()` (what a new OAuth connect asks for; the service still drops what the application does not offer), `resolveConnectLevelRequests()` (the levels a new OAuth connect sets, default the request's `requestedLevels`; each still checked by `requireLevelAllowed()`), `resolveConnectShareTarget()` (0.21.3: visibility and
 target space of a new OAuth connect as `AgentConnectionShareTarget::of($visibility, $targetAgentSpaceId)`, default the
 request's fields; fix the target per work context, create the space first, or throw, e.g. a `ConflictException` when
 the context already has a connection; the service still checks the share), `resolveReconsentLevelRequests()` (the
 levels of an incremental consent; each still checked by `requireLevelAllowed()`; an empty set asks again for the
 current levels), `buildReleaseCeilings()` (the ceilings of
 `POST …/release`; still capped and refused when nothing is left), `buildOAuthCallbackReturnUrl()` (0.21.1: where the browser
-lands after the consent, default public base URL + `settingsPagePath`; must answer a URL of the application). A class
+lands after the consent, default public base URL + `settingsPagePath`; must answer a URL of the application),
+`buildOAuthCallbackCompletedUrl()` (the return URL of a completed consent: `connected=<id>` and `levelShortfalls`; a
+reconsent not granted in full `connectError=…`). A class
 method of the same name replaces the trait method. The connection detail reads addresses and account links through
 `AgentConnectionsService::findAddressesOfConnection()` / `findAccountLinksOfConnection()` (0.21.3, without rights;
 a host or a route test overrides or replaces the service; the trait's `findRowsOfConnection()` is deprecated). A
@@ -824,7 +852,12 @@ protected function buildShareCeilingsOfCapabilities(AgentConnection $agentConnec
   place; `findMainMarksOfConnection()` over the spaces the reach admits); the drive answer's `mainFilesAgentSpaceIds`.
 - **The account page (connections redesign).** Links the package builds open `<settingsPagePath>/<id>/<tab>`
   (`AgentConnectionsConfiguration::buildConnectionPageUrl()`, tabs `CONNECTION_PAGE_TAB_*`); a refusal link carries
-  `refusal=<REFUSED history id>` (`AgentConnectionOperation::$refusalChangeId`). Routes: `POST connections/purposes/confirm`
+  `refusal=<REFUSED history id>` (`AgentConnectionOperation::$refusalChangeId`). The permission link (the refusal
+  widget's `permissionLink`, the Slack cards' "Why?" / "Choose a level", "view in the admin" of an owner's card,
+  `AgentConnectionPermissionProposalsService::buildProfileLink()`) takes its path from the protected hook
+  `AgentConnectionPermissionProposalsService::buildPermissionPagePath(AgentConnection $agentConnection): string`,
+  default `<settingsPagePath>/<id>/rights`; a host whose permissions page has another route overrides it at the same
+  path (the query `capability`, `place`, `cell`, `refusal` stays). Routes: `POST connections/purposes/confirm`
   (purpose only, no level: `confirmPurpose()`), `GET connections/{id}/actions` (paged log), `POST
   driveRoots/{id}/teamLevel` (a folder's FILES step for a team: `FOLDER_LEVEL` line of that release,
   `AgentConnectionsService::setTeamFolderLevel()`; the gate `requireTeamFolderLevel()`; drive answers `placeLevels`),
@@ -990,7 +1023,11 @@ variable, which stays the fallback: `publicBaseUrl` (else `publicBaseUrlEnvironm
 per stage or dev workspace leave it empty and set the environment variable per stage). Settings only (no environment
 variable, a value per stage in a stage file): `adapters.GOOGLE.clientId` (`AgentConnectionAdapterSettings::$clientId`)
 and the stage allow-list `nonProductionAllowedRecipients` (a list of addresses,
-`AgentConnectionsConfiguration::getNonProductionAllowedRecipients()`). Secrets stay in the environment, each named by
+`AgentConnectionsConfiguration::getNonProductionAllowedRecipients()`) with its switch `nonProductionAllowsEveryRecipient`
+(boolean, default false; `AgentConnectionsConfiguration::isEveryRecipientAllowedOutsideProduction()`, only an explicit
+`true` counts): true lets every recipient through outside production as in production (mail and message addresses,
+shares, chat channels; `listConnections` then says "any address"), for a test workspace in its stage file only. No
+effect in production; the eval guard (`AI.evalOutboundRecipients`) and the FAKE rules are unchanged. Secrets stay in the environment, each named by
 its config key: the encryption key of the credentials (`credentialsKeyEnvironmentVariable`, default
 `AI_AGENT_CONNECTIONS_ENCRYPTION_KEY`, `AgentConnectionsConfiguration::DEFAULT_CREDENTIALS_KEY_ENVIRONMENT_VARIABLE`;
 carried over unchanged from an older name, else every stored credential is unreadable), the Google client secret and the Slack tokens

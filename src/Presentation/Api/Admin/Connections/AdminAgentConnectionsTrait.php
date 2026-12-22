@@ -17,6 +17,8 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionOAuthStart;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionLevelRequest;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionCapabilityCeilings;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionLevelRequests;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionLevelShortfalls;
+use DDD\Domain\AI\Entities\Connections\AgentConnectionOAuthCompletion;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAccountLink;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAddressChoice;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAddressChoices;
@@ -269,8 +271,22 @@ trait AdminAgentConnectionsTrait
         }
         $connectsService = $this->getConnectsServiceOfEndpoints();
         $agentConnectionShareTarget = $this->resolveConnectShareTarget($requestDto, $account);
-        $agentConnectionOAuthStart = $connectsService->startOAuthConnect($provider, $ownership, (int)$account->id, $this->resolveConnectCapabilities($requestDto, $account), $requestDto->displayName, $requestDto->loginHint, $agentSpaceId, $agentConnectionShareTarget->visibility, $agentConnectionShareTarget->targetAgentSpaceId);
+        $connectLevelRequests = $this->resolveConnectLevelRequests($requestDto, $account);
+        $agentConnectionOAuthStart = $connectLevelRequests->count() === 0
+            ? $connectsService->startOAuthConnect($provider, $ownership, (int)$account->id, $this->resolveConnectCapabilities($requestDto, $account), $requestDto->displayName, $requestDto->loginHint, $agentSpaceId, $agentConnectionShareTarget->visibility, $agentConnectionShareTarget->targetAgentSpaceId)
+            : $connectsService->startOAuthConnectWithLevels($provider, $ownership, (int)$account->id, $this->resolveConnectCapabilities($requestDto, $account), $connectLevelRequests, $requestDto->displayName, $requestDto->loginHint, $agentSpaceId, $agentConnectionShareTarget->visibility, $agentConnectionShareTarget->targetAgentSpaceId);
         return $this->buildOAuthStartResponse($agentConnectionOAuthStart, $connectsService->buildRedirectUri($provider));
+    }
+
+    /**
+     * Seam: the levels a new OAuth connect sets per capability once the consent completes (the request's
+     * `requestedLevels` without `connectionId`; empty = the capabilities the grant covers start at READ). The service
+     * asks for their scopes in the one consent and refuses a level above what the application allows. Override to fix
+     * or narrow them per account.
+     */
+    protected function resolveConnectLevelRequests(AdminAgentConnectionOAuthStartPostRequestDto $requestDto, Account $account): AgentConnectionLevelRequests
+    {
+        return $this->buildLevelRequestsOfRequestDto($requestDto);
     }
 
     /**
@@ -328,6 +344,12 @@ trait AdminAgentConnectionsTrait
 
     /** Seam: the levels an incremental consent asks for; each is checked against what the application allows */
     protected function resolveReconsentLevelRequests(AdminAgentConnectionOAuthStartPostRequestDto $requestDto, AgentConnection $agentConnection, Account $account): AgentConnectionLevelRequests
+    {
+        return $this->buildLevelRequestsOfRequestDto($requestDto);
+    }
+
+    /** The request's `requestedLevels` as level requests (objects or `{capability, level}` maps) */
+    protected function buildLevelRequestsOfRequestDto(AdminAgentConnectionOAuthStartPostRequestDto $requestDto): AgentConnectionLevelRequests
     {
         $levelRequests = AgentConnectionLevelRequests::newInstance();
         foreach ($requestDto->requestedLevels as $requestedLevel) {
@@ -390,12 +412,30 @@ trait AdminAgentConnectionsTrait
         if ($requestDto->error !== null || $requestDto->code === null || $requestDto->state === null) {
             return new RedirectResponseDto($settingsUrl . '?connectError=' . rawurlencode(mb_substr((string)($requestDto->error ?? 'cancelled'), 0, 60)));
         }
+        $connectsService = $this->getConnectsServiceOfEndpoints();
         try {
-            $agentConnection = $this->getConnectsServiceOfEndpoints()->completeOAuthConnect(strtoupper($requestDto->provider), $requestDto->state, $requestDto->code, $browserNonce);
+            $agentConnectionOAuthCompletion = $connectsService->completeOAuthConnectWithLevelShortfalls(strtoupper($requestDto->provider), $requestDto->state, $requestDto->code, $browserNonce);
         } catch (AgentConnectionRefusedException $refused) {
             return new RedirectResponseDto($settingsUrl . '?connectError=' . rawurlencode(mb_substr($refused->getMessage(), 0, 200)));
         }
-        return new RedirectResponseDto($settingsUrl . '?connected=' . $agentConnection->id);
+        return new RedirectResponseDto($this->buildOAuthCallbackCompletedUrl($settingsUrl, $agentConnectionOAuthCompletion));
+    }
+
+    /**
+     * Seam: the return URL of a completed consent: `?connected=<id>`; a reconsent not granted in full keeps answering
+     * `?connectError=<the reason>`. Levels not granted in full add `levelShortfalls=<capability>:<requested>:<granted>,…`
+     * ({@see AgentConnectionLevelShortfalls::toQueryParameterValue()}), which the host screen names in its own words.
+     */
+    protected function buildOAuthCallbackCompletedUrl(string $settingsUrl, AgentConnectionOAuthCompletion $agentConnectionOAuthCompletion): string
+    {
+        $levelShortfallsParameter = $agentConnectionOAuthCompletion->hasLevelShortfalls()
+            ? '&' . AgentConnectionLevelShortfalls::QUERY_PARAMETER . '=' . rawurlencode($agentConnectionOAuthCompletion->levelShortfalls->toQueryParameterValue())
+            : '';
+        if ($agentConnectionOAuthCompletion->isReconsent && $agentConnectionOAuthCompletion->hasLevelShortfalls()) {
+            $refusal = $this->getConnectsServiceOfEndpoints()->buildReconsentShortfallsRefusal($agentConnectionOAuthCompletion->levelShortfalls);
+            return $settingsUrl . '?connectError=' . rawurlencode(mb_substr($refusal->getMessage(), 0, 200)) . $levelShortfallsParameter;
+        }
+        return $settingsUrl . '?connected=' . $agentConnectionOAuthCompletion->agentConnection->id . $levelShortfallsParameter;
     }
 
     /**

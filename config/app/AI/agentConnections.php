@@ -25,6 +25,10 @@ return [
     // outside production a send goes only to these addresses (any case) and fails closed; a value per stage goes into
     // a stage file (config/app/@stages/<APP_STAGE>/AI/agentConnections.php)
     'nonProductionAllowedRecipients' => [],
+    // outside production: true lets every recipient through (mail and message addresses, shares, chat channels) as in
+    // production, for a test workspace whose sends may reach anyone; set it in that stage's file only. false (default) =
+    // the allow-list above applies. No effect in production; the eval guard (AI.evalOutboundRecipients) still applies
+    'nonProductionAllowsEveryRecipient' => false,
     // the environment variable of the key the credentials are encrypted with at rest (AES-256-CBC through
     // DDD\Infrastructure\Libs\Encrypt); one key per stage, so a copied row cannot even be decrypted
     'credentialsKeyEnvironmentVariable' => 'AI_AGENT_CONNECTIONS_ENCRYPTION_KEY',

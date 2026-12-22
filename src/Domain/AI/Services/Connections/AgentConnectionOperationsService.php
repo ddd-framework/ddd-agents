@@ -1913,7 +1913,8 @@ class AgentConnectionOperationsService
      * own rule (`posts: …` for chat, `text messages: …` for messaging, `shares: …` in an eval run). Built from the same
      * checks as the send path ({@see requireStageGuard()}, {@see requireEvalOutboundGuard()}): the FAKE provider and
      * production outside eval context reach any address; outside production a real connection reaches only the stage's
-     * allow-list (`nonProductionAllowedRecipients`) and its internal chat channels; in eval context
+     * allow-list (`nonProductionAllowedRecipients`) and its internal chat channels, unless the stage lets every recipient
+     * through (`nonProductionAllowsEveryRecipient`); in eval context
      * only the test inboxes and test numbers of `AI.evalOutboundRecipients` (both lists apply together); an evaluation
      * harness call reaches nobody through a real connection.
      *
@@ -1992,10 +1993,12 @@ class AgentConnectionOperationsService
         return str_contains($allowedRecipient, '@');
     }
 
-    /** Whether the stage allow-list applies to a send through the connection: outside production, never to the FAKE provider */
+    /** Whether the stage allow-list applies to a send through the connection: outside production unless the stage lets every recipient through, never to the FAKE provider */
     protected function isStageRecipientGuardApplied(AgentConnection $agentConnection): bool
     {
-        return $agentConnection->provider !== AgentConnection::PROVIDER_FAKE && !$this->getAgentConnectionsConfiguration()->isProductionStage();
+        $agentConnectionsConfiguration = $this->getAgentConnectionsConfiguration();
+        return $agentConnection->provider !== AgentConnection::PROVIDER_FAKE && !$agentConnectionsConfiguration->isProductionStage()
+            && !$agentConnectionsConfiguration->isEveryRecipientAllowedOutsideProduction();
     }
 
     /** Whether the call belongs to a conversation of an eval run tree (the eval outbound guard's own question) */

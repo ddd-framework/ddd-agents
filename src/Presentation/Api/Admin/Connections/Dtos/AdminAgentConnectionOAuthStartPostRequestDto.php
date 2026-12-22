@@ -31,7 +31,7 @@ class AdminAgentConnectionOAuthStartPostRequestDto extends RequestDto
     /** @var int|null an existing connection: asks the provider for the additional scopes of `requestedLevels` (incremental consent) */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?int $connectionId = null;
-    /** @var AgentConnectionLevelRequest[] with `connectionId`: the levels to set once the provider granted their scopes; empty = the connection's current levels above OFF again */
+    /** @var AgentConnectionLevelRequest[] with `connectionId`: the levels to set once the provider granted their scopes; empty = the connection's current levels above OFF again. Without `connectionId` (a new connect): the level per capability the connection gets, asked for in the one consent and set at the completion capped at what the provider granted (a level above what the application allows refuses the start; the callback names levels not granted in full in `levelShortfalls`); empty = the capabilities the grant covers start at READ */
     #[Parameter(in: Parameter::BODY, required: false)]
     public array $requestedLevels = [];
     /** @var bool with `connectionId` of a Google connection: also ask for the permission to set the Gmail signature (gmail.settings.basic). Since 0.43.0 */

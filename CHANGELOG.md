@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Levels at the OAuth connect.** A new connect may name its level per capability (`POST …/oauth/{provider}/start`
+  with `requestedLevels` and without `connectionId`, seam `AdminAgentConnectionsTrait::resolveConnectLevelRequests()`;
+  `AgentConnectionConnectsService::startOAuthConnectWithLevels()`): the one consent asks for the scopes of every level
+  beside the read scopes of `capabilities` (empty `capabilities` = the capabilities the levels name), and a level that is
+  unknown or above what the application allows (`requireLevelAllowed()`) refuses the start before a row or a consent
+  exists. The levels travel in the signed state (the purpose token of `STATE_JWT_PURPOSE`), never in the callback's
+  query. The completion (`completeOAuthConnectWithLevelShortfalls(): AgentConnectionOAuthCompletion`) sets each level,
+  capped at the highest step whose scopes the provider granted and at the application's ceiling; the connection is
+  connected at what was granted, and each capped level is an `AgentConnectionLevelShortfall` (capability, requested
+  level, granted level) in `AgentConnectionLevelShortfalls`. A connect that continues an existing row of the same
+  external account takes the chosen levels in both directions, capped the same way. The callback redirects with
+  `connected=<id>&levelShortfalls=<capability>:<requested>:<granted>,…` (seam `buildOAuthCallbackCompletedUrl()`).
+  Web: `parseAgentConnectLevelShortfalls()`, `AGENT_CONNECT_LEVEL_SHORTFALLS_PARAMETER` (also in
+  `AGENT_CONNECT_RETURN_PARAMETERS`), the optional `levelShortfalls` of `AgentConnectReturnParameters`, type
+  `AgentConnectionLevelShortfall`. Without levels nothing changes. A reconsent keeps its rule: `completeOAuthConnect()`
+  still throws when a level was not granted in full (`buildReconsentShortfallsRefusal()`), the callback still answers
+  `connectError=…` and now adds `levelShortfalls`.
+- **Every recipient outside production, on request.** `nonProductionAllowsEveryRecipient` in
+  `config/app/AI/agentConnections.php` (default false; `AgentConnectionsConfiguration::isEveryRecipientAllowedOutsideProduction()`):
+  true lets every recipient through outside production as in production (mail and message addresses, shares, chat
+  channels), for a test workspace in its stage file. Production, the eval guard and the FAKE rules are unchanged.
+- **The permission link follows the host's route.** The path of the permission link (the refusal widget's
+  `permissionLink`, the Slack cards' buttons, "view in the admin") comes from the protected hook
+  `AgentConnectionPermissionProposalsService::buildPermissionPagePath()`, default `<settingsPagePath>/<id>/rights` as
+  before.
+
 ## 3.9.0 (2026-12-22)
 
 ### Added
