@@ -449,8 +449,8 @@ scheduleOffer:
   (`AIConversationSchedulesService::RUN_PURPOSE_OFFER_DEFAULT_RHYTHM_LEAD`, then the configured `defaultCron` and its
   words from `ScheduleRunOffer::describeDefaultCron()` with the day names of `ScheduleRunOffer::DAY_OF_WEEK_NAMES`, e.g.
   "Default rhythm: `0 7 * * *` (every day 07:00)."; another cron shape is shown as configured) and, in the tools that
-  set up a task, the rule to leave out `cronSchedule` when the owner names no rhythm or no time of day, never asking
-  for a time the owner did not give (`AIConversationSchedulesService::RUN_PURPOSE_OFFER_DEFAULT_RHYTHM_RULE`; the note
+  set up a task, the rule to leave out `cronSchedule` only when the owner names neither a rhythm nor a time of day (one of them named: set from it, the other part from the default), never asking for a time or rhythm the owner did not
+  give (`AIConversationSchedulesService::RUN_PURPOSE_OFFER_DEFAULT_RHYTHM_RULE`; the note
   over a list of purposes: `AIConversationSchedulesService::buildRunPurposeOfferNoteOfPurposes()`)
   (`AIConversationSchedulesService::findDescriptionSuffixesOfToolArgumentsOfConversation()` →
   `ToolArgumentDescriptionSuffixes` on `AgentOfferedToolsInputs::$toolArgumentDescriptionSuffixes` →

@@ -26,7 +26,7 @@ class AIConversationSchedulesServiceRunPurposeDefaultRhythmTest extends UnitTest
         self::assertStringContainsString(AIConversationSchedulesService::RUN_PURPOSE_OFFER_DEFAULT_RHYTHM_LEAD . ' `30 6 * * 1-5` (Monday to Friday 06:30).', $note);
         self::assertStringContainsString(AIConversationSchedulesService::RUN_PURPOSE_OFFER_DEFAULT_RHYTHM_RULE, $note);
         self::assertStringContainsString('leave out `cronSchedule`', $note);
-        self::assertStringContainsString('Do not ask the owner for a time they did not give', $note);
+        self::assertStringContainsString('Do not ask the owner for a time or rhythm they did not give', $note);
     }
 
     public function testTheNoteFollowsTheConfiguredValueAndKeepsACronWithoutWordsAsItIs(): void
