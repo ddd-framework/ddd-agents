@@ -6,6 +6,7 @@ namespace DDD\Domain\AI\Services\Conversations;
 
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\AIConversations;
+use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Recall\AgentConversationRecallMessage;
@@ -30,6 +31,7 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Infrastructure\Services\DDDService;
+use ReflectionMethod;
 
 /**
  * The agent's recall of what was said: in the owner's earlier conversations (tools `searchConversations` and
@@ -203,20 +205,28 @@ class AgentConversationRecallService extends Service
         $result = new AgentConversationRecallResult();
         $result->query = $query;
         $result->currentConversationIsShared = $currentConversation !== null && $this->isConversationSharedWithOthers($currentConversation);
-        $conversationReadsNanoseconds = 0;
-        $conversationReadCount = 0;
+        // the conversations of hits that are no candidate: read together, one read and one check for all of them
+        $conversationReadStartedAt = hrtime(true);
+        $hitConversationIdsToRead = [];
+        foreach (array_keys($hitsByConversationId) as $conversationId) {
+            if (!isset($conversationsById[$conversationId]) && !$this->isOwnConversation($currentConversation, $conversationId)) {
+                $hitConversationIdsToRead[] = $conversationId;
+            }
+        }
+        /** @var array<int, AIConversation> $hitConversationsById method-local */
+        $hitConversationsById = [];
+        if ($hitConversationIdsToRead !== []) {
+            foreach ($this->findConversationsOfSearchAmong($hitConversationIdsToRead, $account, $searchableAgentSpaceIds)->getElements() as $hitConversation) {
+                $hitConversationsById[(int)$hitConversation->id] = $hitConversation;
+            }
+        }
+        $conversationReadsNanoseconds = hrtime(true) - $conversationReadStartedAt;
+        $conversationReadCount = count($hitConversationIdsToRead);
         foreach ($orderedConversationIds as $conversationId) {
             if ($this->isOwnConversation($currentConversation, $conversationId) || $result->rows->count() >= $limit) {
                 continue;
             }
-            $conversation = $conversationsById[$conversationId] ?? null;
-            if ($conversation === null) {
-                // a conversation of a hit that is no candidate: read alone
-                $conversationReadStartedAt = hrtime(true);
-                $conversation = $this->findConversationOfSearch($conversationId, $account, $searchableAgentSpaceIds);
-                $conversationReadsNanoseconds += hrtime(true) - $conversationReadStartedAt;
-                $conversationReadCount++;
-            }
+            $conversation = $conversationsById[$conversationId] ?? $hitConversationsById[$conversationId] ?? null;
             if (!$conversation instanceof AIConversation) {
                 continue; // not readable under the rights or hidden: as if it did not exist
             }
@@ -546,6 +556,112 @@ class AgentConversationRecallService extends Service
             return null;
         }
         return $this->findIdsOfConversationsTheReaderMaySee([(int)$conversation->id], $account) === [] ? null : $conversation;
+    }
+
+    /**
+     * {@see findConversationOfSearch()} for several conversations at once: of `$conversationIds` (conversations of
+     * hits), those the account may read through the scope of the search — without searchable spaces under the read
+     * rights and visible to a customer ({@see findReadableConversation()}), with them in the scope of the search
+     * (row rights lifted, the reader's rule open, {@see DBAIConversations::findConversationsInSearchScope()}) and checked
+     * by {@see findIdsOfConversationsTheReaderMaySee()} — in one read and one check instead of one each per
+     * conversation. A host that overrides {@see findConversationOfSearch()} or {@see findReadableConversation()} keeps
+     * its override: the conversations are then read through it, one by one. Unordered.
+     *
+     * @param int[] $conversationIds
+     * @param int[] $searchableAgentSpaceIds
+     */
+    protected function findConversationsOfSearchAmong(array $conversationIds, Account $account, array $searchableAgentSpaceIds): AIConversations
+    {
+        $conversations = AIConversations::newInstance();
+        $conversationIds = DBAIConversations::normalizePositiveIds($conversationIds);
+        if ($conversationIds === []) {
+            return $conversations;
+        }
+        if ($this->isOverriddenByASubclass('findConversationOfSearch') || $this->isOverriddenByASubclass('findReadableConversation')) {
+            foreach ($conversationIds as $conversationId) {
+                $conversation = $this->findConversationOfSearch($conversationId, $account, $searchableAgentSpaceIds);
+                if ($conversation instanceof AIConversation) {
+                    $conversations->add($conversation);
+                }
+            }
+            return $conversations;
+        }
+        /** @var DBAIConversations $conversationsRepository */
+        $conversationsRepository = AIConversations::getRepoClassInstance();
+        if ($searchableAgentSpaceIds === []) {
+            return $this->withoutConversationsHiddenFromCustomer($conversationsRepository->findConversationsByIds($conversationIds));
+        }
+        /** @var SemanticSearchService $semanticSearchService */
+        $semanticSearchService = DDDService::instance()->getService(SemanticSearchService::class);
+        $readerRuleOpened = $semanticSearchService->openReaderRuleOfSearchScope($account, $searchableAgentSpaceIds);
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $conversationsInScope = $conversationsRepository->findConversationsInSearchScope($conversationIds, (int)$account->id, $searchableAgentSpaceIds);
+        } finally {
+            $semanticSearchService->closeReaderRuleOfSearchScope($readerRuleOpened);
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        $conversationIdsInScope = [];
+        foreach ($conversationsInScope->getElements() as $conversationInScope) {
+            $conversationIdsInScope[] = (int)$conversationInScope->id;
+        }
+        $readableConversationIds = array_flip($this->findIdsOfConversationsTheReaderMaySee($conversationIdsInScope, $account));
+        foreach ($conversationsInScope->getElements() as $conversationInScope) {
+            if (isset($readableConversationIds[(int)$conversationInScope->id])) {
+                $conversations->add($conversationInScope);
+            }
+        }
+        return $conversations;
+    }
+
+    /**
+     * Of `$conversations`, those a customer sees, as {@see AIConversationsService::findVisibleToCustomer()} decides per
+     * conversation: not deleted by the owner, no customer-hidden purpose, no root of a customer-hidden purpose (one
+     * lookup for all roots).
+     */
+    protected function withoutConversationsHiddenFromCustomer(AIConversations $conversations): AIConversations
+    {
+        $visibleConversations = AIConversations::newInstance();
+        $rootConversationIds = [];
+        foreach ($conversations->getElements() as $conversation) {
+            $rootConversationId = (int)($conversation->rootConversationId ?? 0);
+            if ($rootConversationId > 0 && $rootConversationId !== (int)($conversation->id ?? 0)) {
+                $rootConversationIds[] = $rootConversationId;
+            }
+        }
+        /** @var AIConversationsService $aIConversationsService */
+        $aIConversationsService = DDDService::instance()->getService(AIConversationsService::class);
+        $hiddenRootConversationIds = array_flip($rootConversationIds === [] ? [] : $aIConversationsService->findCustomerHiddenConversationIds($rootConversationIds));
+        foreach ($conversations->getElements() as $conversation) {
+            if ($conversation->isDeletedByOwner()) {
+                continue;
+            }
+            // an application's conversation class that decides hiding itself is asked, as the read per conversation did
+            if ((new ReflectionMethod($conversation, 'isHiddenFromCustomer'))->getDeclaringClass()->getName() !== AIConversation::class) {
+                if ($conversation->isHiddenFromCustomer()) {
+                    continue;
+                }
+                $visibleConversations->add($conversation);
+                continue;
+            }
+            $rootConversationId = (int)($conversation->rootConversationId ?? 0);
+            if (AIConversationPurpose::isCustomerHiddenPurposeName($conversation->purposeName ?? null)
+                || ($rootConversationId > 0 && $rootConversationId !== (int)($conversation->id ?? 0) && isset($hiddenRootConversationIds[$rootConversationId]))
+            ) {
+                continue;
+            }
+            $visibleConversations->add($conversation);
+        }
+        return $visibleConversations;
+    }
+
+    /**
+     * Whether a subclass of this service (an application's) declares `$methodName`: a batched read then goes through
+     * that per-item method as before the batching, so the application's override keeps working.
+     */
+    protected function isOverriddenByASubclass(string $methodName): bool
+    {
+        return (new ReflectionMethod($this, $methodName))->getDeclaringClass()->getName() !== self::class;
     }
 
     /**

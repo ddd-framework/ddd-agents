@@ -26,10 +26,20 @@ The unit of a hit is always a MESSAGE (`SemanticSearchHit`); a compaction summar
 2. Four candidate rankings, each over-fetched (`OVERFETCH_FACTOR` 8 × limit — wide on purpose: a recall question
    such as "what did we discuss about X" is a question about the conversation, so the message that answers it often
    ranks far down by raw vector distance; the wide window keeps it in reach of the rerank, which can only order what
-   it receives):
+   it receives). Each leg reads at most `SemanticSearchService::MAX_CANDIDATES_PER_LEG` (80, twice the rerank window
+   of 40) and never fewer than the limit (`SemanticSearchService::calculateCandidatesPerLeg()`); a host widens or
+   narrows the bound with the setting `AI.conversationRecall.maxCandidatesPerLeg`
+   (`SemanticSearchService::MAX_CANDIDATES_PER_LEG_SETTING`). A larger window only added rows no one ranked: the
+   `searchConversations` tool asks for 4 × its limit, so a leg read 192 rows for a rerank of 40. The reader's rule is
+   part of the legs' queries, so the bounded window holds no rows the reader may not see:
    - dense: cosine distance over the message embedding rows;
    - node expansion: compaction nodes nearest to the query, each resolved to its best `MESSAGES_PER_NODE` (2) messages
-     in its covered range — recalls a compacted topic no raw message matches;
+     in its covered range — recalls a compacted topic no raw message matches. The nodes are resolved together: one
+     range query per `SemanticSearchService::COMPACTION_NODES_PER_RANGE_QUERY` (100) nodes
+     (`DBAIConversationMessages::iterateMessageSearchPositionsInCompactionNodeRanges()`: `AIConversationMessageSearchPosition`s
+     — id, conversation, index, type, role, no text — nearest first)
+     and one load of the kept messages (`DBAIConversationMessages::findWithSearchHitColumnsByIds()`), the same messages
+     one vector query per node kept (`SemanticSearchService::findBestMessagesOfCompactionNodes()`);
    - keyword: full-text match over the message text (needs no embedding, covers un-embedded rows);
    - recency: newest first over the union.
    Equal distances and equal keyword scores are ordered by the higher message id, so the cut at the over-fetch limit
@@ -182,7 +192,7 @@ through a same-path subclass of the service; it builds no recall tool of its own
   (message vector, compaction-node, keyword; also with the history filter of the chat), the candidates of
   `AgentConversationRecallService::findRecallCandidatesInScope()` (`findRecallCandidatesOfAccount()`) and
   `findConversationOfSearch()` (`findConversationInSearchScope()`: the read by id and around a message). So a space
-  where another account owns many more matches than a leg reads (8 × the limit) or the candidate query reads no longer
+  where another account owns many more matches than a leg reads (8 × the limit, at most 80) or the candidate query reads no longer
   pushes the reader's own hits out. While every space authorizes the read (the default) no rule is opened and the
   queries are exactly those without it.
 - The 3.9.0 filter stays as a second check on the results:
@@ -217,11 +227,25 @@ The episodic history segment points the model at `readConversation` by `#convers
 
 ## 6. Cost
 
-One cross-conversation search is two model calls (query embedding, rerank) plus the vector queries over messages and
-nodes, one message query per matched node, and the keyword query (ids ranked first, rows loaded in a second query).
-The node expansion is the part that grows with the number of matched nodes.
+One cross-conversation search is two model calls (query embedding, rerank) plus a fixed number of queries: the message
+vector query, the node vector query, one range query for the matched nodes' messages (one per 100 nodes) and one load
+of the kept messages, and the keyword query (ids ranked first, rows loaded in a second query). The legs run one after
+another; none of them grows with the number of matched nodes or hit conversations.
 
 What keeps the reads small:
+
+- Each leg reads at most `MAX_CANDIDATES_PER_LEG` (80) rows (section 2), so the node leg matches at most 80 nodes.
+- The query embedding of the same text is reused in the process for `SemanticSearchService::QUERY_EMBEDDING_REUSE_SECONDS`
+  (300; at most `SemanticSearchService::MAX_REUSED_QUERY_EMBEDDINGS`, 32 texts, keyed by the active database scope;
+  `SemanticSearchService::forgetReusableQueryEmbeddings()`): a repeated search saves the embedding call. A failed
+  embedding is never kept.
+- `searchConversations` reads the conversations of hits that are no candidate together:
+  `AgentConversationRecallService::findConversationsOfSearchAmong()` — one read (under the read rights and visible to a
+  customer, or through the scope of the search with `DBAIConversations::findConversationsInSearchScope()`) and one
+  readable check for all of them. The grouped search reads the conversations of its groups in one query
+  (`SemanticSearchService::loadConversationsForGroups()`, `DBAIConversations::findConversationsByIds()`). A host that
+  overrides the per-item reads (`findConversationOfSearch()`, `findReadableConversation()`,
+  `loadConversationForGroup()`) keeps them: the batch then goes through them, one by one.
 
 - A message hit is loaded with the partial select `AIConversationMessage::SEARCH_HIT_LOAD_COLUMNS`, a node with
   `DBConversationCompactionNodes::SEARCH_HIT_LOAD_COLUMNS` (id, conversation, covered range): a node row also carries
@@ -242,12 +266,13 @@ What keeps the reads small:
 `SemanticSearchService::getTimingsOfLastSearchAcrossConversations()` (a caller clears the previous one with
 `SemanticSearchService::forgetTimingsOfLastSearchAcrossConversations()` first; null when a host's override skipped the package's search). The
 parts: `embedQuery`, `readerRule`, `messageVectorLeg`, `nodeLeg` (with the details `nodeLeg-vectorQuery`, n = the
-matched nodes, and `nodeLeg-messageQueries`, n = the message queries, one per node), `keywordLeg`, `fusion`,
+matched nodes, and `nodeLeg-messageQueries`, n = the message queries: the range queries and the load, 2 for up to 100
+nodes; `SemanticSearchService::getMessageQueryCountOfLastNodeResolution()`), `keywordLeg`, `fusion`,
 `postFilter` (the eval-run, customer-hidden and reader checks), `rerank` (n = the candidates sent; a cached verdict
-makes it fast), `hits`, `total`; the grouped search adds `groups` (one conversation read per group). A
+makes it fast), `hits`, `total`; the grouped search adds `groups` (n = the groups; their conversations in one read). A
 `searchConversations` call keeps its own parts on the stored result, `AgentConversationRecallResult::$searchTimings`:
 `scope`, `search` with the parts above as `search-…`, `candidates`, `rows` (with `rows-conversationReads`, the
-conversations of hits that are no candidate, read one by one), `output`, `total`. With the setting
+conversations of hits that are no candidate, read together; n = their count), `output`, `total`. With the setting
 `AI.conversationRecall.logSearchTimings` (`SemanticSearchService::LOG_SEARCH_TIMINGS_SETTING`, default false) both
 surfaces log one info line with them (`SemanticSearchService::logTimingsOfSearchAcrossConversations()`), and
 `app:agent:conversation-search-inspect` prints them for its two full searches. A recorded run leaves the key

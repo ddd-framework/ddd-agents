@@ -36,6 +36,7 @@ use DDD\Infrastructure\Cache\Cache;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\Service;
 use Doctrine\DBAL\ArrayParameterType;
+use ReflectionMethod;
 use Throwable;
 
 /**
@@ -71,14 +72,35 @@ class SemanticSearchService extends Service
     /** Over-fetch factor before the rerank/trim — vector recall casts wide, the rerank tightens to `limit`. RECALL
      *  queries are meta ("what did we discuss about X"), so the relevant CONTENT often ranks well outside the top few
      *  by raw vector distance; a wide candidate window is what lets the LLM rerank actually SEE and promote it (a
-     *  small window starves the rerank — it can only order what it receives). FAST_CHEAP reranks short snippets, so a
-     *  wider window is cheap. */
+     *  small window starves the rerank — it can only order what it receives). The conversation searches cut it to
+     *  {@see MAX_CANDIDATES_PER_LEG} per leg ({@see calculateCandidatesPerLeg()}): the rerank sees at most
+     *  {@see MAX_RERANK_CANDIDATES}. */
     public const int OVERFETCH_FACTOR = 8;
 
     /** Hard bound on the LLM rerank INPUT — the wide over-fetch (and the node-expansion fan-out) must NEVER flood the
      *  FAST_CHEAP reranker: at most this many candidates are sent. They arrive best-first (RRF / vector), so the cap
      *  keeps the most-promising ones. Bounds the call to ~MAX_RERANK_CANDIDATES × RERANK_CANDIDATE_CHARS chars. */
     public const int MAX_RERANK_CANDIDATES = 40;
+
+    /** Default upper bound of the candidates ONE leg of a conversation search reads ({@see calculateCandidatesPerLeg()}):
+     *  twice the rerank window. The over-fetch ({@see OVERFETCH_FACTOR} × limit) is cut to it; a larger limit than the
+     *  bound still reads the limit. A host widens or narrows it with the setting {@see MAX_CANDIDATES_PER_LEG_SETTING}. */
+    public const int MAX_CANDIDATES_PER_LEG = 2 * self::MAX_RERANK_CANDIDATES;
+
+    /** The setting that replaces {@see MAX_CANDIDATES_PER_LEG} (`config/app/AI/conversationRecall.php`; a value below 1
+     *  keeps the default) */
+    public const string MAX_CANDIDATES_PER_LEG_SETTING = 'AI.conversationRecall.maxCandidatesPerLeg';
+
+    /** How many compaction nodes share one range query of the node leg
+     *  ({@see findBestMessagesOfCompactionNodes()}): the node leg costs one range query per this many matched nodes and
+     *  one query for the texts, never one query per node. */
+    public const int COMPACTION_NODES_PER_RANGE_QUERY = 100;
+
+    /** How long an embedded query text is reused in this process ({@see embedQueryOrEmptyEmbedding()}) */
+    public const int QUERY_EMBEDDING_REUSE_SECONDS = 300;
+
+    /** How many embedded query texts this process keeps at most ({@see embedQueryOrEmptyEmbedding()}) */
+    public const int MAX_REUSED_QUERY_EMBEDDINGS = 32;
 
     /** Per-candidate char cap fed to the rerank — a single GIGANTIC message/memory (a 20k-char tool result, a long
      *  SOLUTION) is windowed to a snippet around the query hit, NEVER sent whole. The reranker scores relevance, not
@@ -119,10 +141,22 @@ class SemanticSearchService extends Service
      *  {@see forgetTimingsOfLastSearchAcrossConversations()} and when a host's override skipped the package's search. */
     protected ?ConversationSearchTimings $timingsOfLastSearchAcrossConversations = null;
 
+    /** The queries the last {@see findBestMessagesOfCompactionNodes()} ran (range queries and the load of the kept
+     *  messages); before the batching one query per node */
+    protected int $messageQueryCountOfLastNodeResolution = 0;
+
+    /** @var array<string, TextEmbedding> Embeddings of recent query texts by scope and text; process memory of this
+     *  service, never serialised or returned ({@see embedQueryOrEmptyEmbedding()}) */
+    protected array $reusableQueryEmbeddingsByKey = [];
+
+    /** @var array<string, int> When each entry of {@see $reusableQueryEmbeddingsByKey} was stored (seconds) */
+    protected array $reusableQueryEmbeddingStoredAtByKey = [];
+
     /**
      * Where the time of the last search across conversations went ({@see ConversationSearchTimings}): `embedQuery`,
      * `readerRule`, `messageVectorLeg`, `nodeLeg` (with its details `nodeLeg-vectorQuery` and `nodeLeg-messageQueries`,
-     * one vector query per matched node), `keywordLeg`, `fusion`, `postFilter`, `rerank`, `hits`, `total`; after
+     * n = the matched nodes and the queries that resolve them to messages: one range query per
+     * {@see COMPACTION_NODES_PER_RANGE_QUERY} nodes plus one load), `keywordLeg`, `fusion`, `postFilter`, `rerank`, `hits`, `total`; after
      * {@see searchAcrossConversationsGroupedWithHistoryFilter()} also `groups` (the conversations of the groups read).
      * Null when no search ran since {@see forgetTimingsOfLastSearchAcrossConversations()}.
      */
@@ -135,6 +169,19 @@ class SemanticSearchService extends Service
     public function forgetTimingsOfLastSearchAcrossConversations(): void
     {
         $this->timingsOfLastSearchAcrossConversations = null;
+    }
+
+    /** The queries the last node→messages resolution of a node leg ran ({@see findBestMessagesOfCompactionNodes()}) */
+    public function getMessageQueryCountOfLastNodeResolution(): int
+    {
+        return $this->messageQueryCountOfLastNodeResolution;
+    }
+
+    /** Forgets the query embeddings this process keeps for reuse ({@see embedQueryOrEmptyEmbedding()}) */
+    public function forgetReusableQueryEmbeddings(): void
+    {
+        $this->reusableQueryEmbeddingsByKey = [];
+        $this->reusableQueryEmbeddingStoredAtByKey = [];
     }
 
     /**
@@ -152,6 +199,27 @@ class SemanticSearchService extends Service
             DDDService::instance()->getLogger()->info('[AgentSearch] ' . $surfaceName . ' timings', ['timings' => $conversationSearchTimings->searchTimings] + $context);
         } catch (Throwable) {
         }
+    }
+
+    /**
+     * How many candidates each leg of a conversation search reads for `$limit` hits: the over-fetch
+     * ({@see OVERFETCH_FACTOR} × `$limit`), at most {@see MAX_CANDIDATES_PER_LEG} (or the setting
+     * {@see MAX_CANDIDATES_PER_LEG_SETTING}), never fewer than `$limit`. The rerank sees at most
+     * {@see MAX_RERANK_CANDIDATES} of the fused candidates; a leg that reads far more only adds rows no one ranks. The
+     * reader's rule is part of the legs' queries, so a bounded window holds no rows the reader may not see.
+     */
+    public function calculateCandidatesPerLeg(int $limit): int
+    {
+        $limit = max(1, $limit);
+        $maxCandidatesPerLeg = static::MAX_CANDIDATES_PER_LEG;
+        try {
+            $configuredMaxCandidatesPerLeg = Config::getSetting(static::MAX_CANDIDATES_PER_LEG_SETTING);
+            if (is_numeric($configuredMaxCandidatesPerLeg) && (int)$configuredMaxCandidatesPerLeg > 0) {
+                $maxCandidatesPerLeg = (int)$configuredMaxCandidatesPerLeg;
+            }
+        } catch (Throwable) {
+        }
+        return max($limit, min($limit * self::OVERFETCH_FACTOR, $maxCandidatesPerLeg));
     }
 
     /**
@@ -175,7 +243,7 @@ class SemanticSearchService extends Service
         $conversationId = (int)$conversation->id;
         // no query embedding → the vector legs find nothing, the keyword leg still answers
         $queryEmbedding = $this->embedQueryOrEmptyEmbedding($query);
-        $overFetch = max($limit * self::OVERFETCH_FACTOR, $limit);
+        $overFetch = $this->calculateCandidatesPerLeg($limit);
 
         // (a) direct message hits. A failing vector query (a bad row, the index) degrades to the other legs.
         [$turnFrom, $turnTo] = [$turnRange[0] ?? null, $turnRange[1] ?? null];
@@ -531,7 +599,7 @@ class SemanticSearchService extends Service
         // no query embedding → the vector legs find nothing, the keyword leg still answers
         $queryEmbedding = $this->embedQueryOrEmptyEmbedding($query);
         $stageStartedAt = $searchTimings->addStage('embedQuery', $searchStartedAt);
-        $overFetch = max($limit * self::OVERFETCH_FACTOR, $limit);
+        $overFetch = $this->calculateCandidatesPerLeg($limit);
 
         // the reader's rule inside the three legs' queries where a space does not authorize the read: a conversation of
         // another account the reader cannot read never takes a candidate slot of the reader's own hits
@@ -1053,6 +1121,19 @@ class SemanticSearchService extends Service
             );
         $groupsStartedAt = hrtime(true);
 
+        // the conversations of the groups shown (the first `$limit` conversations of the hits), read in one query
+        $groupConversationIds = [];
+        foreach ($hits as $hit) {
+            if ($hit->conversationId !== null && !isset($groupConversationIds[$hit->conversationId]) && count($groupConversationIds) < $limit) {
+                $groupConversationIds[$hit->conversationId] = $hit->conversationId;
+            }
+        }
+        /** @var array<int, AIConversation> $groupConversationsById method-local */
+        $groupConversationsById = [];
+        foreach ($this->loadConversationsForGroups(array_values($groupConversationIds))->getElements() as $groupConversation) {
+            $groupConversationsById[(int)$groupConversation->id] = $groupConversation;
+        }
+
         /** @var AIConversationSearchGroup[] $groupsByConversationId */
         $groupsByConversationId = [];
         foreach ($hits as $hit) {
@@ -1067,7 +1148,7 @@ class SemanticSearchService extends Service
                 $group = new AIConversationSearchGroup();
                 $group->conversationId = $conversationId;
                 $group->relevance = $hit->relevance;       // first hit = best (hits are best-first)
-                $conversation = $this->loadConversationForGroup($conversationId);
+                $conversation = $groupConversationsById[$conversationId] ?? null;
                 // The conversation's own created/modified timestamps (its changeHistory) — modifiedTime is its
                 // most-recent activity. The FE needs both for each result it lists, hence they ride on the group.
                 $group->created = $this->formatChangeTime($conversation?->getCreatedTime());
@@ -1083,7 +1164,7 @@ class SemanticSearchService extends Service
             $group = $groupsByConversationId[$conversationId];
             $group->hits[] = $hit;
         }
-        // one conversation read per group
+        // the conversations of the groups: one read for all of them
         $this->timingsOfLastSearchAcrossConversations?->addStage('groups', $groupsStartedAt, count($groupsByConversationId));
         $this->logTimingsOfSearchAcrossConversations('searchGrouped', $this->timingsOfLastSearchAcrossConversations, [
             'accountId' => isset($account->id) ? (int)$account->id : null,
@@ -1127,6 +1208,47 @@ class SemanticSearchService extends Service
         } catch (Throwable) {
             return null;
         }
+    }
+
+    /**
+     * The conversations behind the search-result groups `$conversationIds`, read in ONE query under the read rights
+     * ({@see DBAIConversations::findConversationsByIds()}); an id that cannot be read is left out, a failing read leaves
+     * every group without its conversation (as {@see loadConversationForGroup()} does per group). A host that overrides
+     * {@see loadConversationForGroup()} keeps its override: the groups are then read through it, one by one.
+     *
+     * @param int[] $conversationIds
+     */
+    public function loadConversationsForGroups(array $conversationIds): AIConversations
+    {
+        $conversations = AIConversations::newInstance();
+        if ($conversationIds === []) {
+            return $conversations;
+        }
+        if ($this->isOverriddenByASubclass('loadConversationForGroup')) {
+            foreach ($conversationIds as $conversationId) {
+                $conversation = $this->loadConversationForGroup((int)$conversationId);
+                if ($conversation instanceof AIConversation) {
+                    $conversations->add($conversation);
+                }
+            }
+            return $conversations;
+        }
+        try {
+            /** @var DBAIConversations $conversationsRepository */
+            $conversationsRepository = AIConversations::getRepoClassInstance();
+            return $conversationsRepository->findConversationsByIds($conversationIds);
+        } catch (Throwable) {
+            return $conversations;
+        }
+    }
+
+    /**
+     * Whether a subclass of this service (an application's) declares `$methodName`: a batched read then goes through
+     * that per-item method as before the batching, so the application's override keeps working.
+     */
+    protected function isOverriddenByASubclass(string $methodName): bool
+    {
+        return (new ReflectionMethod($this, $methodName))->getDeclaringClass()->getName() !== self::class;
     }
 
     /**
@@ -1174,25 +1296,116 @@ class SemanticSearchService extends Service
      */
     protected function expandNodeRegionsToMessages(TextEmbedding $queryEmbedding, int $conversationId, int $overFetch): array
     {
-        $nodes = $this->getCompactionNodesRepoClassInstance()
-            ->findSimilarByEmbedding($queryEmbedding, $conversationId, $overFetch)?->getElements() ?? [];
-        $messageRepo = $this->getMessagesRepoClassInstance();
-        $expanded = [];
-        foreach ($nodes as $node) {
-            if ($node->coveredFromMessageIndex === null || $node->coveredToMessageIndex === null) {
+        $nodes = $this->getCompactionNodesRepoClassInstance()->findSimilarByEmbedding($queryEmbedding, $conversationId, $overFetch)
+            ?? AIConversationCompactionNodes::newInstance();
+        // the nodes of this query are the conversation's: its id is the node's conversation
+        return $this->findBestMessagesOfCompactionNodes($queryEmbedding, $nodes, []);
+    }
+
+    /**
+     * The node→messages resolution of a node leg, batched: for each node of `$compactionNodes` (in their order, the
+     * nearest first) its best {@see MESSAGES_PER_NODE} messages inside its covered range of its own conversation, nearest
+     * to the query first — the messages one vector query per node gave
+     * ({@see DBAIConversationMessages::findSimilarByEmbedding()} with the node's range), from one range query per
+     * {@see COMPACTION_NODES_PER_RANGE_QUERY} nodes
+     * ({@see DBAIConversationMessages::iterateMessageSearchPositionsInCompactionNodeRanges()}) and one query that loads
+     * the kept messages ({@see DBAIConversationMessages::findWithSearchHitColumnsByIds()}). A node of a conversation in
+     * `$conversationIdsOfDialogueOnly` (another account's) keeps only dialogue, picked among the nearest
+     * {@see MESSAGES_PER_NODE} × {@see OVERFETCH_FACTOR} rows of its range. A message two nodes keep is listed for each.
+     * Nodes without a conversation or a range are skipped. The read rights (or their lifting) of the caller apply.
+     * The number of queries it ran is {@see $messageQueryCountOfLastNodeResolution} afterwards.
+     *
+     * @param int[] $conversationIdsOfDialogueOnly
+     * @return AIConversationMessage[]
+     */
+    protected function findBestMessagesOfCompactionNodes(TextEmbedding $queryEmbedding, AIConversationCompactionNodes $compactionNodes, array $conversationIdsOfDialogueOnly): array
+    {
+        $messageQueryCount = 0;
+        $dialogueOnlyConversationIds = array_flip(DBAIConversations::normalizePositiveIds($conversationIdsOfDialogueOnly));
+        /** @var AIConversationCompactionNode[] $servedNodes method-local: the nodes with a conversation and a range */
+        $servedNodes = [];
+        foreach ($compactionNodes->getElements() as $compactionNode) {
+            if (($compactionNode->aiConversationId ?? null) === null
+                || ($compactionNode->coveredFromMessageIndex ?? null) === null
+                || ($compactionNode->coveredToMessageIndex ?? null) === null
+            ) {
                 continue;
             }
-            $inRange = $messageRepo->findSimilarByEmbedding(
-                $queryEmbedding,
-                $conversationId,
-                self::MESSAGES_PER_NODE,
-                $node->coveredFromMessageIndex,
-                $node->coveredToMessageIndex
-            )?->getElements() ?? [];
-            foreach ($inRange as $message) {
-                $expanded[] = $message;
+            $servedNodes[] = $compactionNode;
+        }
+        $messagesRepository = $this->getMessagesRepoClassInstance();
+        /** @var array<int, int[]> $keptMessageIdsByNodeNumber method-local: the ids each node keeps, nearest first */
+        $keptMessageIdsByNodeNumber = [];
+        foreach (array_chunk(array_keys($servedNodes), max(1, static::COMPACTION_NODES_PER_RANGE_QUERY)) as $nodeNumbersOfRangeQuery) {
+            $rangeQueryNodes = AIConversationCompactionNodes::newInstance();
+            /** @var array<int, int[]> $nodeNumbersByConversationId method-local */
+            $nodeNumbersByConversationId = [];
+            /** @var int[] $rowsLeftInWindowByNodeNumber method-local: rows of its range a node still looks at */
+            $rowsLeftInWindowByNodeNumber = [];
+            $dialogueOnlyByNodeNumber = [];
+            foreach ($nodeNumbersOfRangeQuery as $nodeNumber) {
+                $compactionNode = $servedNodes[$nodeNumber];
+                $rangeQueryNodes->add($compactionNode);
+                $conversationId = (int)($compactionNode->aiConversationId ?? 0);
+                $nodeNumbersByConversationId[$conversationId][] = $nodeNumber;
+                $dialogueOnlyByNodeNumber[$nodeNumber] = isset($dialogueOnlyConversationIds[$conversationId]);
+                // of another account's conversation only the dialogue counts: look at more of the range, so its tool
+                // and platform rows do not take the places of the dialogue
+                $rowsLeftInWindowByNodeNumber[$nodeNumber] = $dialogueOnlyByNodeNumber[$nodeNumber]
+                    ? self::MESSAGES_PER_NODE * self::OVERFETCH_FACTOR
+                    : self::MESSAGES_PER_NODE;
+                $keptMessageIdsByNodeNumber[$nodeNumber] = [];
+            }
+            $nodesStillLooking = count($nodeNumbersOfRangeQuery);
+            $messageQueryCount++;
+            foreach ($messagesRepository->iterateMessageSearchPositionsInCompactionNodeRanges($queryEmbedding, $rangeQueryNodes) as $messageSearchPosition) {
+                foreach ($nodeNumbersByConversationId[$messageSearchPosition->aiConversationId] ?? [] as $nodeNumber) {
+                    $compactionNode = $servedNodes[$nodeNumber];
+                    if ($rowsLeftInWindowByNodeNumber[$nodeNumber] < 1
+                        || $messageSearchPosition->indexInConversation < (int)$compactionNode->coveredFromMessageIndex
+                        || $messageSearchPosition->indexInConversation > (int)$compactionNode->coveredToMessageIndex
+                    ) {
+                        continue;
+                    }
+                    $rowsLeftInWindowByNodeNumber[$nodeNumber]--;
+                    if (!$dialogueOnlyByNodeNumber[$nodeNumber] || $messageSearchPosition->isDialogueText()) {
+                        $keptMessageIdsByNodeNumber[$nodeNumber][] = $messageSearchPosition->messageId;
+                    }
+                    if (count($keptMessageIdsByNodeNumber[$nodeNumber]) >= self::MESSAGES_PER_NODE) {
+                        $rowsLeftInWindowByNodeNumber[$nodeNumber] = 0;
+                    }
+                    if ($rowsLeftInWindowByNodeNumber[$nodeNumber] < 1) {
+                        $nodesStillLooking--;
+                    }
+                }
+                if ($nodesStillLooking < 1) {
+                    break; // every node has its messages: the rest of the ranges is not read
+                }
             }
         }
+        $keptMessageIds = [];
+        foreach ($keptMessageIdsByNodeNumber as $keptMessageIdsOfNode) {
+            foreach ($keptMessageIdsOfNode as $keptMessageId) {
+                $keptMessageIds[$keptMessageId] = $keptMessageId;
+            }
+        }
+        /** @var array<int, AIConversationMessage> $keptMessagesById method-local */
+        $keptMessagesById = [];
+        if ($keptMessageIds !== []) {
+            $messageQueryCount++;
+            foreach ($messagesRepository->findWithSearchHitColumnsByIds(array_values($keptMessageIds))->getElements() as $keptMessage) {
+                $keptMessagesById[(int)$keptMessage->id] = $keptMessage;
+            }
+        }
+        $expanded = [];
+        foreach ($keptMessageIdsByNodeNumber as $keptMessageIdsOfNode) {
+            foreach ($keptMessageIdsOfNode as $keptMessageId) {
+                if (isset($keptMessagesById[$keptMessageId])) {
+                    $expanded[] = $keptMessagesById[$keptMessageId];
+                }
+            }
+        }
+        $this->messageQueryCountOfLastNodeResolution = $messageQueryCount;
         return $expanded;
     }
 
@@ -1274,45 +1487,23 @@ class SemanticSearchService extends Service
     ): array {
         $nodeQueryStartedAt = hrtime(true);
         $nodes = $this->getCompactionNodesRepoClassInstance()
-            ->findSimilarAcrossConversationsByEmbeddingWithHistoryFilter($account, $queryEmbedding, $overFetch, $searchableAgentSpaceIds, $agentSpaceConversationsFilter)?->getElements() ?? [];
-        // details inside the node leg of the search's timings: the nodes' vector query, then one message query per node
-        $messageQueriesStartedAt = $this->timingsOfLastSearchAcrossConversations?->addStage('nodeLeg-vectorQuery', $nodeQueryStartedAt, count($nodes)) ?? hrtime(true);
-        $messageQueryCount = 0;
-        $messageRepo = $this->getMessagesRepoClassInstance();
-        $conversationIdsOfAccount = $searchableAgentSpaceIds === [] ? [] : $this->findIdsOfConversationsOfAccountAmongNodes($nodes, $account);
-        $expanded = [];
-        foreach ($nodes as $node) {
-            if ($node->aiConversationId === null
-                || $node->coveredFromMessageIndex === null
-                || $node->coveredToMessageIndex === null
-            ) {
-                continue;
-            }
-            $isConversationOfAnotherAccount = $searchableAgentSpaceIds !== []
-                && !in_array((int)$node->aiConversationId, $conversationIdsOfAccount, true);
-            // of another account's conversation only the dialogue counts: read more of the range, so its tool and
-            // platform rows do not take the places of the dialogue
-            $messageQueryCount++;
-            $inRange = $messageRepo->findSimilarByEmbedding(
-                $queryEmbedding,
-                (int)$node->aiConversationId,
-                $isConversationOfAnotherAccount ? self::MESSAGES_PER_NODE * self::OVERFETCH_FACTOR : self::MESSAGES_PER_NODE,
-                $node->coveredFromMessageIndex,
-                $node->coveredToMessageIndex
-            )?->getElements() ?? [];
-            $expandedOfNodeCount = 0;
-            foreach ($inRange as $message) {
-                if ($isConversationOfAnotherAccount && !$message->isDialogueText()) {
-                    continue;
+            ->findSimilarAcrossConversationsByEmbeddingWithHistoryFilter($account, $queryEmbedding, $overFetch, $searchableAgentSpaceIds, $agentSpaceConversationsFilter)
+            ?? AIConversationCompactionNodes::newInstance();
+        // details inside the node leg of the search's timings: the nodes' vector query, then the batched message queries
+        $this->timingsOfLastSearchAcrossConversations?->addStage('nodeLeg-vectorQuery', $nodeQueryStartedAt, $nodes->count());
+        $conversationIdsOfOtherAccounts = [];
+        if ($searchableAgentSpaceIds !== []) {
+            $conversationIdsOfAccount = array_flip($this->findIdsOfConversationsOfAccountAmongNodes(array_values($nodes->getElements()), $account));
+            foreach ($nodes->getElements() as $node) {
+                $nodeConversationId = (int)($node->aiConversationId ?? 0);
+                if ($nodeConversationId > 0 && !isset($conversationIdsOfAccount[$nodeConversationId])) {
+                    $conversationIdsOfOtherAccounts[] = $nodeConversationId;
                 }
-                if ($expandedOfNodeCount >= self::MESSAGES_PER_NODE) {
-                    break;
-                }
-                $expanded[] = $message;
-                $expandedOfNodeCount++;
             }
         }
-        $this->timingsOfLastSearchAcrossConversations?->addStage('nodeLeg-messageQueries', $messageQueriesStartedAt, $messageQueryCount);
+        $messageQueriesStartedAt = hrtime(true);
+        $expanded = $this->findBestMessagesOfCompactionNodes($queryEmbedding, $nodes, $conversationIdsOfOtherAccounts);
+        $this->timingsOfLastSearchAcrossConversations?->addStage('nodeLeg-messageQueries', $messageQueriesStartedAt, $this->messageQueryCountOfLastNodeResolution);
         return $expanded;
     }
 
@@ -1492,12 +1683,34 @@ class SemanticSearchService extends Service
 
     /**
      * The query's embedding, or an EMPTY one when the embedding call yields no vector (logged): the vector legs then
-     * return nothing and the keyword leg answers alone.
+     * return nothing and the keyword leg answers alone. The embedding of the same query text in the same database scope
+     * is reused for {@see QUERY_EMBEDDING_REUSE_SECONDS} (at most {@see MAX_REUSED_QUERY_EMBEDDINGS} texts, the oldest
+     * dropped first; {@see forgetReusableQueryEmbeddings()}): a vector of the query text alone, no row of any
+     * conversation. A failed embedding is never kept.
      */
     protected function embedQueryOrEmptyEmbedding(string $query): TextEmbedding
     {
+        $reuseKey = (EntityManagerFactory::getActiveScopeKey() ?? '') . "\n" . trim($query);
+        $now = time();
+        foreach ($this->reusableQueryEmbeddingStoredAtByKey as $storedKey => $storedAt) {
+            if ($now - $storedAt >= static::QUERY_EMBEDDING_REUSE_SECONDS) {
+                unset($this->reusableQueryEmbeddingStoredAtByKey[$storedKey], $this->reusableQueryEmbeddingsByKey[$storedKey]);
+            }
+        }
+        if (isset($this->reusableQueryEmbeddingsByKey[$reuseKey])) {
+            return $this->reusableQueryEmbeddingsByKey[$reuseKey];
+        }
         try {
-            return $this->embedQuery($query);
+            $queryEmbedding = $this->embedQuery($query);
+            if (!$queryEmbedding->isEmpty()) {
+                while (count($this->reusableQueryEmbeddingsByKey) >= max(1, static::MAX_REUSED_QUERY_EMBEDDINGS)) {
+                    $oldestKey = array_key_first($this->reusableQueryEmbeddingsByKey);
+                    unset($this->reusableQueryEmbeddingsByKey[$oldestKey], $this->reusableQueryEmbeddingStoredAtByKey[$oldestKey]);
+                }
+                $this->reusableQueryEmbeddingsByKey[$reuseKey] = $queryEmbedding;
+                $this->reusableQueryEmbeddingStoredAtByKey[$reuseKey] = $now;
+            }
+            return $queryEmbedding;
         } catch (TextEmbeddingNotGeneratedException $embeddingNotGenerated) {
             $this->logVectorSearchFailure($embeddingNotGenerated, 'search runs on keywords only (no query embedding)');
             return TextEmbedding::newInstance();

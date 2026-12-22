@@ -10,6 +10,8 @@ use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSources;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessagePosition;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessageSearchPosition;
+use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNodes;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Texts\Embeddings\TextEmbedding;
 use DDD\Domain\Common\Entities\Accounts\Account;
@@ -83,6 +85,107 @@ class DBAIConversationMessages extends DBEntitySet
                 ->setParameter('toIndex', $toIndexInConversation);
         }
         return $this->findWithSearchHitColumns($queryBuilder);
+    }
+
+    /**
+     * The messages inside the covered ranges of `$compactionNodes` (each node: its conversation, `coveredFromMessageIndex`
+     * to `coveredToMessageIndex`), in ONE query, nearest to the query embedding first — exactly the rows and the order
+     * {@see findSimilarByEmbedding()} gives for one node's range (embedded, not truncated, no zero vector, the read
+     * rights of the single-entity repo applied, equal distances by the higher id), over all ranges at once. Yields
+     * positions only (id, conversation, index, type, role; no text, no entity hydration), each message once, so the
+     * caller picks the best messages per node in that order and stops once every node has its messages, then
+     * loads the text of the kept ones ({@see findWithSearchHitColumnsByIds()}). Nodes without a conversation or a range
+     * are skipped; no node, or an empty embedding, yields nothing.
+     *
+     * @return iterable<AIConversationMessageSearchPosition>
+     */
+    public function iterateMessageSearchPositionsInCompactionNodeRanges(TextEmbedding $queryEmbedding, AIConversationCompactionNodes $compactionNodes): iterable
+    {
+        if ($queryEmbedding->isEmpty()) {
+            return;
+        }
+        $alias = self::getBaseModelAlias();
+        $queryBuilder = $this->buildVectorSearchQueryBuilder($queryEmbedding, 1);
+        $rangeConditions = [];
+        foreach (array_values($compactionNodes->getElements()) as $nodeNumber => $compactionNode) {
+            $conversationId = $compactionNode->aiConversationId ?? null;
+            $coveredFromMessageIndex = $compactionNode->coveredFromMessageIndex ?? null;
+            $coveredToMessageIndex = $compactionNode->coveredToMessageIndex ?? null;
+            if ($conversationId === null || $coveredFromMessageIndex === null || $coveredToMessageIndex === null) {
+                continue;
+            }
+            $rangeConditions[] = "($alias.aiConversationId = :nodeRangeConversationId$nodeNumber"
+                . " AND $alias.indexInConversation >= :nodeRangeFromIndex$nodeNumber"
+                . " AND $alias.indexInConversation <= :nodeRangeToIndex$nodeNumber)";
+            $queryBuilder
+                ->setParameter("nodeRangeConversationId$nodeNumber", (int)$conversationId)
+                ->setParameter("nodeRangeFromIndex$nodeNumber", (int)$coveredFromMessageIndex)
+                ->setParameter("nodeRangeToIndex$nodeNumber", (int)$coveredToMessageIndex);
+        }
+        if ($rangeConditions === []) {
+            return;
+        }
+        $queryBuilder
+            ->select(
+                "$alias.id AS searchPositionMessageId",
+                "$alias.aiConversationId AS searchPositionConversationId",
+                "$alias.indexInConversation AS searchPositionIndexInConversation",
+                "$alias.messageType AS searchPositionMessageType",
+                "$alias.role AS searchPositionRole"
+            )
+            ->andWhere('(' . implode(' OR ', $rangeConditions) . ')')
+            // every row of the ranges: the caller stops reading when its nodes are served
+            ->setMaxResults(null);
+        // the read rights find() applies to the per-node query of findSimilarByEmbedding()
+        /** @var class-string<DBAIConversationMessage> $baseRepoClass */
+        $baseRepoClass = static::BASE_REPO_CLASS;
+        $baseRepoClass::applyReadRightsQuery($queryBuilder);
+
+        $yieldedMessageIds = [];
+        // scalar rows (no entity hydration); Doctrine refuses toIterable() over the to-many join of the embedding row
+        foreach ($queryBuilder->getQuery()->getScalarResult() as $positionRow) {
+            $messageId = (int)($positionRow['searchPositionMessageId'] ?? 0);
+            // a join of the read rights may repeat a row
+            if ($messageId < 1 || isset($yieldedMessageIds[$messageId])) {
+                continue;
+            }
+            $yieldedMessageIds[$messageId] = true;
+            yield AIConversationMessageSearchPosition::forMessage(
+                $messageId,
+                (int)$positionRow['searchPositionConversationId'],
+                (int)$positionRow['searchPositionIndexInConversation'],
+                isset($positionRow['searchPositionMessageType']) ? (string)$positionRow['searchPositionMessageType'] : null,
+                isset($positionRow['searchPositionRole']) ? (string)$positionRow['searchPositionRole'] : null
+            );
+        }
+    }
+
+    /**
+     * The messages `$messageIds` with the search-hit columns ({@see findWithSearchHitColumns()}), in the order of the
+     * ids, under the read rights; an id that cannot be read is left out. One query.
+     *
+     * @param int[] $messageIds
+     */
+    public function findWithSearchHitColumnsByIds(array $messageIds): AIConversationMessages
+    {
+        $orderedMessageIds = [];
+        foreach ($messageIds as $messageId) {
+            if ((int)$messageId > 0) {
+                $orderedMessageIds[(int)$messageId] = (int)$messageId;
+            }
+        }
+        $messageIds = array_values($orderedMessageIds);
+        if ($messageIds === []) {
+            return AIConversationMessages::newInstance();
+        }
+        $alias = self::getBaseModelAlias();
+        $messagesQueryBuilder = self::createQueryBuilder();
+        $messagesQueryBuilder
+            ->andWhere("$alias.id IN (:searchHitMessageIds)")
+            ->setParameter('searchHitMessageIds', $messageIds)
+            // every row: without an own limit the default page size of the query options cuts the set
+            ->setMaxResults(count($messageIds));
+        return $this->findWithSearchHitColumns($messagesQueryBuilder)?->buildMessagesInOrderOfIds($messageIds) ?? AIConversationMessages::newInstance();
     }
 
     /**

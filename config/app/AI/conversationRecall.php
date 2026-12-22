@@ -19,8 +19,13 @@ declare(strict_types=1);
  *   of the chat) logs where its time went at level info, one line with its stages
  *   ({@see \DDD\Domain\AI\Services\Conversations\SemanticSearchService::logTimingsOfSearchAcrossConversations()}).
  *   Default false; the stages of a `searchConversations` call are kept with the call either way.
+ * - `maxCandidatesPerLeg`: the most candidates one leg of a conversation search reads (message vector, compaction
+ *   nodes, keyword), whatever the limit asks for (8 × the limit, never fewer than the limit;
+ *   {@see \DDD\Domain\AI\Services\Conversations\SemanticSearchService::calculateCandidatesPerLeg()}). Default 80, twice the
+ *   rerank window of 40: a leg that reads more only adds rows no one ranks. Raise it for a wider window.
  */
 return [
     'agentSpaceAuthorizesReading' => true,
     'logSearchTimings' => false,
+    'maxCandidatesPerLeg' => 80,
 ];

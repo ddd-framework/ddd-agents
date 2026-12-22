@@ -1062,6 +1062,63 @@ class DBAIConversations extends DBEntitySet
     }
 
     /**
+     * {@see findConversationInSearchScope()} for several conversations in ONE query: of `$conversationIds`, the
+     * conversations in the scope of the search across conversations (the account's own or one of `$agentSpaceIds`,
+     * visible to a customer, one the search answers from). The caller lifts the row rights, the scope is the
+     * authorization (and opens the reader's rule where a space does not authorize the read). Unordered.
+     *
+     * @param int[] $conversationIds
+     * @param int[] $agentSpaceIds
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function findConversationsInSearchScope(array $conversationIds, int $accountId, array $agentSpaceIds): AIConversations
+    {
+        $conversationIds = static::normalizePositiveIds($conversationIds);
+        if ($conversationIds === []) {
+            return AIConversations::newInstance();
+        }
+        $alias = static::getBaseModelAlias();
+        $queryBuilder = self::createQueryBuilder(true);
+        $queryBuilder->andWhere("$alias.id IN (:scopeConversationIds)")->setParameter('scopeConversationIds', $conversationIds);
+        static::restrictToConversationsOfAccountOrAgentSpaces($queryBuilder, $alias, $accountId, $agentSpaceIds, 'readScope');
+        static::restrictToCustomerVisibleConversations($queryBuilder);
+        static::restrictToConversationsTheSearchAcrossConversationsAnswersFrom($queryBuilder, $alias);
+        // every row: without an own limit the default page size of the query options cuts the set
+        $queryBuilder->setMaxResults(count($conversationIds));
+        return $this->find($queryBuilder);
+    }
+
+    /**
+     * The conversations `$conversationIds` in ONE query under the read rights of the caller (what
+     * `AIConversation::getService()->find()` reads per id; no visibility filter); an id that cannot be read is left out.
+     * Unordered.
+     *
+     * @param int[] $conversationIds
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function findConversationsByIds(array $conversationIds): AIConversations
+    {
+        $conversationIds = static::normalizePositiveIds($conversationIds);
+        if ($conversationIds === []) {
+            return AIConversations::newInstance();
+        }
+        $alias = static::getBaseModelAlias();
+        $queryBuilder = self::createQueryBuilder(true);
+        $queryBuilder
+            ->andWhere("$alias.id IN (:conversationIdsToRead)")
+            ->setParameter('conversationIdsToRead', $conversationIds)
+            // every row: without an own limit the default page size of the query options cuts the set
+            ->setMaxResults(count($conversationIds));
+        return $this->find($queryBuilder);
+    }
+
+    /**
      * The conversations of account `$accountId` the agent's conversation recall answers from
      * ({@see \DDD\Domain\AI\Services\Conversations\AgentConversationRecallService}), newest activity first: under the
      * read rights of the caller, visible to a customer, and only the owner's dialogue

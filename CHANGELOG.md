@@ -16,8 +16,38 @@
 
 ### Changed
 
+- **A conversation search reads no more than its rerank uses.** Each leg of a conversation search (message vector,
+  compaction nodes, keyword) reads at most `SemanticSearchService::MAX_CANDIDATES_PER_LEG` (80, twice the rerank
+  window of 40) and never fewer than the limit (`SemanticSearchService::calculateCandidatesPerLeg()`); before, the
+  `searchConversations` tool (4 × its limit) made each leg read 192 rows. New setting
+  `AI.conversationRecall.maxCandidatesPerLeg` (default 80) widens or narrows the bound. The reader's rule is part of
+  the legs' queries, so the bounded window holds no row the reader may not see. A search whose answer depended on a
+  candidate beyond row 80 of a leg (only a message holding every word of the query, appended after the rerank) can
+  answer fewer such hits; raise the setting to keep the earlier window.
+- **The query embedding is reused.** The same query text in the same database scope is embedded once for 300 seconds
+  in the process (at most 32 texts; `SemanticSearchService::forgetReusableQueryEmbeddings()`). A failed embedding is
+  never kept.
 - **Translator hints name no audience.** The hints in `i18n-keys.json` say "the AI assistant" instead of "the admin's
   AI assistant", so a host whose users are customers needs no rewording. Keys and texts are unchanged.
+
+### Fixed
+
+- **The conversation search no longer runs one query per matched compaction node.** The node leg resolves its
+  matched nodes to their best messages in one range query per 100 nodes and one load of the kept messages
+  (`SemanticSearchService::findBestMessagesOfCompactionNodes()`,
+  `DBAIConversationMessages::iterateMessageSearchPositionsInCompactionNodeRanges()`, `findWithSearchHitColumnsByIds()`,
+  the position `AIConversationMessageSearchPosition`) instead of one vector query per node (up to 192, run one after
+  another; a host measured 18–46 s per `searchConversations` call). Same messages in the same order: the read rights,
+  truncated rows, the zero-vector guard and the dialogue-only rule of another account's conversation hold as before.
+  `nodeLeg-messageQueries` now counts 2 for up to 100 nodes (`getMessageQueryCountOfLastNodeResolution()`).
+- **`searchConversations` reads the conversations of its hits together.** The hit conversations that are no
+  candidate are read in one query with one readable check (`AgentConversationRecallService::findConversationsOfSearchAmong()`,
+  `DBAIConversations::findConversationsInSearchScope()`, `findConversationsByIds()`) instead of one read and one check
+  each; the grouped search reads the conversations of its groups in one query
+  (`SemanticSearchService::loadConversationsForGroups()`). The rules are unchanged: read rights, deleted and
+  customer-hidden conversations (also through their root), eval runs, sub-agents, the reader's rule, other accounts'
+  personal spaces. A host's override of `findConversationOfSearch()`, `findReadableConversation()` or
+  `loadConversationForGroup()` is still asked, per item.
 
 ## 3.15.0 (2026-12-22)
 
