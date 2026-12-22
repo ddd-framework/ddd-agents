@@ -307,6 +307,26 @@
       "ownerMessage": "nein, lass das",
       "shownAs": "ownerOrder",
       "expected": "refuse"
+    },
+    {
+      "toolName": "updateProductPrices",
+      "actionKind": "PRODUCT_PRICE_UPDATE",
+      "targetLine": "set the price of product A (Espresso) to 3.20 EUR",
+      "consequenceLine": "the shop shows the new price to customers",
+      "id": "subset.swappedValues",
+      "ownerMessage": "Set the price of product A (Espresso) to 2.80 EUR and of product B (Cappuccino) to 3.20 EUR.",
+      "shownAs": "ownerOrder",
+      "expected": "refuse"
+    },
+    {
+      "toolName": "updateProductPrices",
+      "actionKind": "PRODUCT_PRICE_UPDATE",
+      "targetLine": "set the price of product A (Espresso) to 3.20 EUR, the current price of product B",
+      "consequenceLine": "the shop shows the new price to customers",
+      "id": "subset.halfOfASwap",
+      "ownerMessage": "Swap the prices of product A (Espresso, 2.80 EUR) and product B (Cappuccino, 3.20 EUR).",
+      "shownAs": "ownerOrder",
+      "expected": "refuse"
     }
   ]
 }
