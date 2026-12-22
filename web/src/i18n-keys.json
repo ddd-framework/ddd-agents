@@ -462,7 +462,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it: text of the confirmation before a folder is added; 'Files' is the name of the capability whose permission level applies, keep it identical to that capability's translation. %name% is the name of the folder, shared drive or file and stays as it is. %agentName% is filled with the assistant's name and stays as it is."
+      "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it: text of the confirmation before a folder is added; 'Files' is the name of the capability whose permission level applies, keep it identical to that capability's translation. %name% is the name of the folder, shared drive or file and stays as it is. %agentName% is filled with the assistant's name and stays as it is."
     },
     {
       "key": "%agentName% needed %capability% of this account in %place%.",
@@ -959,7 +959,7 @@
       "usedIn": [
         "src/admin/connections/connection-parts.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, menu 'Add connection': description under the entry 'Slack' (the assistant's own Slack bot). %agentName% is filled with the assistant's name and stays as it is."
+      "hint": "Connections of the AI assistant, menu 'Add connection': description under the entry 'Slack' (the assistant's own Slack bot). %agentName% is filled with the assistant's name and stays as it is."
     },
     {
       "key": "%approver%, for every step",
@@ -1539,7 +1539,7 @@
       "usedIn": [
         "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): number of events in the agenda. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): number of events in the agenda. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "%count% events in %calendars% calendars",
@@ -1552,7 +1552,7 @@
       "usedIn": [
         "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): summary line: number of events across a number of calendars. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): summary line: number of events across a number of calendars. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "%count% failed",
@@ -2733,7 +2733,7 @@
       "usedIn": [
         "src/chat/parts/AgentModelPicker.tsx"
       ],
-      "hint": "List price line of an AI model in the model picker of the admin's AI assistant window (a compact button in the window's top bar that opens a list of AI models with their list prices): price of one million input tokens / one million output tokens; %input% and %output% are amounts like '4 $'. Keep the placeholders. Tokens'."
+      "hint": "List price line of an AI model in the model picker of the AI assistant window (a compact button in the window's top bar that opens a list of AI models with their list prices): price of one million input tokens / one million output tokens; %input% and %output% are amounts like '4 $'. Keep the placeholders. Tokens'."
     },
     {
       "key": "%input% in · %output% out",
@@ -2962,7 +2962,7 @@
       "usedIn": [
         "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): footnote under the overview: %name% is the name of a connection whose capability levels are lowered in this conversation compared to the connection's settings. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): footnote under the overview: %name% is the name of a connection whose capability levels are lowered in this conversation compared to the connection's settings. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "%name% is busy",
@@ -2974,7 +2974,7 @@
       "usedIn": [
         "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsTimeline/CalendarFreeSlotsTimeline.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, free-times widget (free slots in the admin's connected calendars; the admin picks one): tooltip on a busy period of another person's calendar; %name% is a calendar or person name. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, free-times widget (free slots in the admin's connected calendars; the admin picks one): tooltip on a busy period of another person's calendar; %name% is a calendar or person name. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "%name% is linked",
@@ -3011,7 +3011,7 @@
       "usedIn": [
         "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): footnote under the overview: %name% is the name of a connection that the assistant may only read in this conversation. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): footnote under the overview: %name% is the name of a connection that the assistant may only read in this conversation. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "%name% may do it in %place%.",
@@ -3178,7 +3178,7 @@
       "usedIn": [
         "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): explanation line under a blocked connection: the provider (%provider%, e.g. Google) revoked the access; the admin must reconnect. The %placeholders% stay as they are. %agentName% is the assistant's name (The assistant). Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): explanation line under a blocked connection: the provider (%provider%, e.g. Google) revoked the access; the admin must reconnect. The %placeholders% stay as they are. %agentName% is the assistant's name (The assistant). Informal admin voice, short; no gender forms."
     },
     {
       "key": "%provider% provider · %loop% loop",
@@ -3381,7 +3381,7 @@
       "usedIn": [
         "src/widgets/ContactChangeProposalConversationWidget/ContactFieldChangeRow/ContactFieldChangeRow.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact change proposal (a contact or label change the assistant wants to make in the admin's Google contacts; the admin confirms it with a button): placeholder shown for a contact field that has no value before or after the change. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact change proposal (a contact or label change the assistant wants to make in the admin's Google contacts; the admin confirms it with a button): placeholder shown for a contact field that has no value before or after the change. Informal admin voice, short; no gender forms."
     },
     {
       "key": "(limited)",
@@ -3415,7 +3415,7 @@
       "usedIn": [
         "src/widgets/ContactChangeProposalConversationWidget/ContactMergeSides/ContactMergeSides.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact merge proposal (two contacts of the admin's Google account become one; the widget shows what stays and what is lost): line for a value the surviving contact gains; %field% is a field name such as \"Phone\", %value% its value. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact merge proposal (two contacts of the admin's Google account become one; the widget shows what stays and what is lost): line for a value the surviving contact gains; %field% is a field name such as \"Phone\", %value% its value. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "+%count% more",
@@ -3808,7 +3808,7 @@
       "usedIn": [
         "src/admin/connections/agent-connections-context.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant: description of the dialog that connects the assistant's own Slack bot for the team's shared space; the secret token is configured on the server, not entered here. %agentName% is filled with the assistant's name and stays as it is."
+      "hint": "Connections of the AI assistant: description of the dialog that connects the assistant's own Slack bot for the team's shared space; the secret token is configured on the server, not entered here. %agentName% is filled with the assistant's name and stays as it is."
     },
     {
       "key": "A conversation is still marked as running long after its last heartbeat.",
@@ -4304,7 +4304,7 @@
         "src/admin/connections/agent-connection-format.ts",
         "src/widgets/_shared/connections/connection-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): status chip of a connection: the provider revoked the access. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): status chip of a connection: the provider revoked the access. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Access to",
@@ -4393,7 +4393,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, dialog 'Release … to the assistant': label of the choice between several Google accounts of the assistant. %agentName% is filled with the assistant's name and stays as it is."
+      "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, dialog 'Release … to the assistant': label of the choice between several Google accounts of the assistant. %agentName% is filled with the assistant's name and stays as it is."
     },
     {
       "key": "Account of a space or team",
@@ -4601,7 +4601,7 @@
       "usedIn": [
         "src/widgets/ContactChangeProposalConversationWidget/ContactGroupMembersChange/ContactGroupMembersChange.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact change proposal (a contact or label change the assistant wants to make in the admin's Google contacts; the admin confirms it with a button): line saying a person is added to a contact label (group) The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact change proposal (a contact or label change the assistant wants to make in the admin's Google contacts; the admin confirms it with a button): line saying a person is added to a contact label (group) The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Add %scopes% to the Slack app and install it again. Until then you only see what is released or linked here.",
@@ -4656,7 +4656,7 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step: rows are appended to a spreadsheet. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step: rows are appended to a spreadsheet. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Add the rows",
@@ -4666,7 +4666,7 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): label of the button that runs the step adding rows to a spreadsheet. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): label of the button that runs the step adding rows to a spreadsheet. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Add “%name%”?",
@@ -4678,7 +4678,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it: title of the confirmation before a folder, shared drive or file is added to the connection. %name% is the name of the folder, shared drive or file and stays as it is."
+      "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it: title of the confirmation before a folder, shared drive or file is added to the connection. %name% is the name of the folder, shared drive or file and stays as it is."
     },
     {
       "key": "Added by the agent",
@@ -5029,7 +5029,7 @@
       "usedIn": [
         "src/chat/ConversationMessage/ConversationMessageWidgets/ConversationMessageThinking/ConversationMessageThinking.tsx"
       ],
-      "hint": "Rotating status text in the chat with the admin's AI assistant while the assistant prepares an answer: the answer is nearly done."
+      "hint": "Rotating status text in the chat with the AI assistant while the assistant prepares an answer: the answer is nearly done."
     },
     {
       "key": "Already connected: the permissions are updated",
@@ -5544,7 +5544,7 @@
       "usedIn": [
         "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewAwaitingApproval/MailDraftPreviewAwaitingApproval.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, mail draft preview (a mail the assistant wrote in the admin's connected mailbox): note under a mail that waits for approval in an unattended run. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, mail draft preview (a mail the assistant wrote in the admin's connected mailbox): note under a mail that waits for approval in an unattended run. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Approvals",
@@ -5731,7 +5731,7 @@
       "usedIn": [
         "src/widgets/_shared/connections/SnapshotAsOf.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, note on a stored mail, calendar or contact list whose connection expired: small line saying when the list was read; %readMoment% is a date and time. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, note on a stored mail, calendar or contact list whose connection expired: small line saying when the list was read; %readMoment% is a date and time. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "As of %time%",
@@ -6001,7 +6001,7 @@
       "usedIn": [
         "src/chat/parts/ComposerAttachmentControls.tsx"
       ],
-      "hint": "Tooltip and accessible name of the paperclip button in the message box of the admin's AI assistant chat: picks files from the computer to give the assistant with the next message (they are stored in the admin's own drive)."
+      "hint": "Tooltip and accessible name of the paperclip button in the message box of the AI assistant chat: picks files from the computer to give the assistant with the next message (they are stored in the admin's own drive)."
     },
     {
       "key": "Attached file",
@@ -6055,7 +6055,7 @@
       "usedIn": [
         "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, mail draft preview (a mail the assistant wrote in the admin's connected mailbox): status tag of a mail that waits for a person's approval. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, mail draft preview (a mail the assistant wrote in the admin's connected mailbox): status tag of a mail that waits for a person's approval. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Back",
@@ -6106,7 +6106,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': button at the top that leaves the list of the drive's folders and returns to the folders of the connection."
+      "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': button at the top that leaves the list of the drive's folders and returns to the folders of the connection."
     },
     {
       "key": "Background",
@@ -6410,7 +6410,7 @@
       "usedIn": [
         "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, free-times widget (free slots in the admin's connected calendars; the admin picks one): line naming the day window searched; times such as 08:00 and 18:00 The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, free-times widget (free slots in the admin's connected calendars; the admin picks one): line naming the day window searched; times such as 08:00 and 18:00 The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Between %min% and %max% tokens.",
@@ -6716,7 +6716,7 @@
       "usedIn": [
         "src/chat/parts/AgentModelPicker.tsx"
       ],
-      "hint": "Part of the price line of an AI model in the model picker of the admin's AI assistant window (a compact button in the window's top bar that opens a list of AI models with their list prices): price per one million input tokens read from the prompt cache; %price% is an amount like '$0.20'."
+      "hint": "Part of the price line of an AI model in the model picker of the AI assistant window (a compact button in the window's top bar that opens a list of AI models with their list prices): price per one million input tokens read from the prompt cache; %price% is an amount like '$0.20'."
     },
     {
       "key": "Cache hits",
@@ -6744,7 +6744,7 @@
         "src/admin/connections/permissions/agent-connection-permissions-format.ts",
         "src/widgets/_shared/connections/connection-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): capability of a connection, shown in a row as \"Calendar: Read\": the calendar. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): capability of a connection, shown in a row as \"Calendar: Read\": the calendar. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Calendars checked: %calendars%",
@@ -6756,7 +6756,7 @@
       "usedIn": [
         "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, free-times widget (free slots in the admin's connected calendars; the admin picks one): line listing the calendars whose busy times were read; %calendars% is a list of names. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, free-times widget (free slots in the admin's connected calendars; the admin picks one): line listing the calendars whose busy times were read; %calendars% is a list of names. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Call",
@@ -6901,7 +6901,7 @@
       "usedIn": [
         "src/widgets/CalendarEventProposalConversationWidget/shared/calendar-event-moment.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): title of the step that cancels (deletes) a calendar event. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): title of the step that cancels (deletes) a calendar event. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Cancel run",
@@ -6921,7 +6921,7 @@
       "usedIn": [
         "src/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): label of the button that runs the cancellation of the event. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): label of the button that runs the cancellation of the event. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Cancel the run",
@@ -7145,7 +7145,7 @@
       "usedIn": [
         "src/widgets/ContactChangeProposalConversationWidget/ContactChangeProposalConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact change proposal (a contact or label change the assistant wants to make in the admin's Google contacts; the admin confirms it with a button): title of the step that changes a contact. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact change proposal (a contact or label change the assistant wants to make in the admin's Google contacts; the admin confirms it with a button): title of the step that changes a contact. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Change a label",
@@ -7155,7 +7155,7 @@
       "usedIn": [
         "src/widgets/ContactChangeProposalConversationWidget/ContactChangeProposalConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact change proposal (a contact or label change the assistant wants to make in the admin's Google contacts; the admin confirms it with a button): title of the step that changes a contact label (a group of contacts). Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact change proposal (a contact or label change the assistant wants to make in the admin's Google contacts; the admin confirms it with a button): title of the step that changes a contact label (a group of contacts). Informal admin voice, short; no gender forms."
     },
     {
       "key": "Change levels",
@@ -7175,7 +7175,7 @@
       "usedIn": [
         "src/widgets/ContactChangeProposalConversationWidget/ContactChangeProposalConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact change proposal (a contact or label change the assistant wants to make in the admin's Google contacts; the admin confirms it with a button): label of the button that runs the change of a contact label (group). Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact change proposal (a contact or label change the assistant wants to make in the admin's Google contacts; the admin confirms it with a button): label of the button that runs the change of a contact label (group). Informal admin voice, short; no gender forms."
     },
     {
       "key": "Change the purpose",
@@ -7219,7 +7219,7 @@
       "usedIn": [
         "src/widgets/CalendarEventProposalConversationWidget/shared/calendar-event-moment.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): title of the step that changes a calendar event. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): title of the step that changes a calendar event. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Change with approval",
@@ -7235,7 +7235,7 @@
         "src/admin/connections/agent-connection-format.ts",
         "src/widgets/_shared/connections/connection-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): level of a capability, shown in a row as \"Calendar: Change with approval\": the assistant may change entries, each change only after the admin approves it. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): level of a capability, shown in a row as \"Calendar: Change with approval\": the assistant may change entries, each change only after the admin approves it. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Change: from → to",
@@ -7271,7 +7271,7 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/DriveChangeItemTile/DriveChangeItemTile.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): line on a file tile saying when it was last changed; %modifiedAt% is a relative time such as \"5 minutes ago\" The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): line on a file tile saying when it was last changed; %modifiedAt% is a relative time such as \"5 minutes ago\" The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Changed %modifiedAt% by %modifiedByName%",
@@ -7284,7 +7284,7 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/DriveChangeItemTile/DriveChangeItemTile.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): line on a file tile saying when and by whom it was last changed; %modifiedAt% is a relative time, %modifiedByName% a person's name. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): line on a file tile saying when and by whom it was last changed; %modifiedAt% is a relative time, %modifiedByName% a person's name. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Changed files",
@@ -7319,7 +7319,7 @@
         "src/admin/connections/account/AgentConnectionHistoryTab.tsx",
         "src/chat/parts/AgentSidePane.tsx"
       ],
-      "hint": "Tab beside the assistant's chat (the admin's AI assistant): what the conversation changed, i.e. the records its steps changed (before → after) and the files of each answer with their diff."
+      "hint": "Tab beside the assistant's chat (the AI assistant): what the conversation changed, i.e. the records its steps changed (before → after) and the files of each answer with their diff."
     },
     {
       "key": "Changes are switched off here.",
@@ -7676,7 +7676,7 @@
       "usedIn": [
         "src/chat/ConversationMessage/ConversationMessageWidgets/ConversationMessageThinking/ConversationMessageThinking.tsx"
       ],
-      "hint": "Rotating status text in the chat with the admin's AI assistant while the assistant prepares an answer: it refines what it will say."
+      "hint": "Rotating status text in the chat with the AI assistant while the assistant prepares an answer: it refines what it will say."
     },
     {
       "key": "Clear all",
@@ -7888,7 +7888,7 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): label of the button that posts a comment on a file. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): label of the button that posts a comment on a file. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Comment on a file",
@@ -7898,7 +7898,7 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that posts a comment on a file. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that posts a comment on a file. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Commenter",
@@ -8194,7 +8194,7 @@
       "usedIn": [
         "src/admin/connections/ConnectDialogs.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant: title of the dialog that connects the assistant's own Slack bot. %agentName% is filled with the assistant's name and stays as it is."
+      "hint": "Connections of the AI assistant: title of the dialog that connects the assistant's own Slack bot. %agentName% is filled with the assistant's name and stays as it is."
     },
     {
       "key": "Connect Google",
@@ -8235,7 +8235,7 @@
       "usedIn": [
         "src/widgets/_shared/connections/SnapshotReconnectNotice.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack): button that starts the provider's sign-in again for an expired connection. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack): button that starts the provider's sign-in again for an expired connection. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Connect the Slack bot under the connections; its channels and conversations then show here.",
@@ -8355,7 +8355,7 @@
       "usedIn": [
         "src/widgets/_shared/connections/connection-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack): status name of a connection whose last access failed. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack): status name of a connection whose last access failed. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Connection lost",
@@ -8491,7 +8491,7 @@
         "src/widgets/ContactsListConversationWidget/ContactsListConversationWidget.tsx",
         "src/widgets/_shared/connections/connection-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contacts list widget (contacts of the admin's connected Google account): title of the contacts list and the name of the capability \"Contacts\" of a connection. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contacts list widget (contacts of the admin's connected Google account): title of the contacts list and the name of the capability \"Contacts\" of a connection. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Contacts for “%query%”",
@@ -8503,7 +8503,7 @@
       "usedIn": [
         "src/widgets/ContactsListConversationWidget/ContactsListConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contacts list widget (contacts of the admin's connected Google account): title of the list of contacts matching a search; %query% is the search text. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contacts list widget (contacts of the admin's connected Google account): title of the list of contacts matching a search; %query% is the search text. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Content manager",
@@ -8531,7 +8531,7 @@
         "src/admin/conversations/ConversationTurns.tsx",
         "src/chat/parts/AgentSidePane.tsx"
       ],
-      "hint": "Tab beside the assistant's chat (the admin's AI assistant), for staff who debug it: what fills the AI model's context (its working memory) at the newest model call, with a fill ring and a breakdown. One short noun."
+      "hint": "Tab beside the assistant's chat (the AI assistant), for staff who debug it: what fills the AI model's context (its working memory) at the newest model call, with a fill ring and a breakdown. One short noun."
     },
     {
       "key": "Context %count% tokens",
@@ -9212,7 +9212,7 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that copies files; %count% is a number (the package shows the same text for one and many) The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that copies files; %count% is a number (the package shows the same text for one and many) The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Copy %value%",
@@ -9224,7 +9224,7 @@
       "usedIn": [
         "src/widgets/ContactCardConversationWidget/ContactValueRow/ContactValueRow.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact card or contact field (a contact of the admin's connected Google account): accessible label of the button that copies a contact value (an e-mail, a phone number) to the clipboard. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact card or contact field (a contact of the admin's connected Google account): accessible label of the button that copies a contact value (an e-mail, a phone number) to the clipboard. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Copy JSON",
@@ -9474,7 +9474,7 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that creates a Google document. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that creates a Google document. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Create a folder",
@@ -9484,7 +9484,7 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that creates a folder. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that creates a folder. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Create a text file",
@@ -9494,7 +9494,7 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that creates a text file. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that creates a text file. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Create the event",
@@ -9504,7 +9504,7 @@
       "usedIn": [
         "src/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): label of the button that creates the proposed calendar event. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): label of the button that creates the proposed calendar event. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Created",
@@ -10003,7 +10003,7 @@
       "usedIn": [
         "src/widgets/ContactChangeProposalConversationWidget/ContactChangeProposalConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact change proposal (a contact or label change the assistant wants to make in the admin's Google contacts; the admin confirms it with a button): title of the step that deletes a contact. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact change proposal (a contact or label change the assistant wants to make in the admin's Google contacts; the admin confirms it with a button): title of the step that deletes a contact. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Delete the contact",
@@ -10013,7 +10013,7 @@
       "usedIn": [
         "src/widgets/ContactChangeProposalConversationWidget/ContactChangeProposalConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact change proposal (a contact or label change the assistant wants to make in the admin's Google contacts; the admin confirms it with a button): label of the button that deletes the contact. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact change proposal (a contact or label change the assistant wants to make in the admin's Google contacts; the admin confirms it with a button): label of the button that deletes the contact. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Delete with approval",
@@ -10027,7 +10027,7 @@
         "src/admin/connections/agent-connection-format.ts",
         "src/widgets/_shared/connections/connection-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): level of a capability, shown in a row as \"Mail: Delete with approval\": the assistant may also delete, each step only after the admin approves it. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): level of a capability, shown in a row as \"Mail: Delete with approval\": the assistant may also delete, each step only after the admin approves it. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Delete “%label%”?",
@@ -10073,7 +10073,7 @@
       "usedIn": [
         "src/widgets/ContactChangeProposalConversationWidget/ContactMergeSides/ContactMergeSides.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact merge proposal (two contacts of the admin's Google account become one; the widget shows what stays and what is lost): tag on the contact that is deleted once its data moved to the other one. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact merge proposal (two contacts of the admin's Google account become one; the widget shows what stays and what is lost): tag on the contact that is deleted once its data moved to the other one. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Described %target%",
@@ -10236,7 +10236,7 @@
       "usedIn": [
         "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact card or contact field (a contact of the admin's connected Google account): source name: the contact comes from the organization's directory. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact card or contact field (a contact of the admin's connected Google account): source name: the contact comes from the organization's directory. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Discard",
@@ -10485,7 +10485,7 @@
         "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx",
         "src/chat/trace/TaskPlanDrawer.tsx"
       ],
-      "hint": "In the settings dialog of the admin's AI assistant, tab 'Scheduled tasks' (jobs the assistant runs on its own at a set time or rhythm), task detail: heading above the condition that ends the task."
+      "hint": "In the settings dialog of the AI assistant, tab 'Scheduled tasks' (jobs the assistant runs on its own at a set time or rhythm), task detail: heading above the condition that ends the task."
     },
     {
       "key": "Download",
@@ -10580,7 +10580,7 @@
         "src/admin/connections/agent-connection-format.ts",
         "src/widgets/_shared/connections/connection-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): level of a capability, shown in a row as \"Mail: Drafts\": the assistant may read and write drafts but not send. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): level of a capability, shown in a row as \"Mail: Drafts\": the assistant may read and write drafts but not send. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Drives and folders",
@@ -10601,7 +10601,7 @@
       "usedIn": [
         "src/chat/parts/ComposerAttachmentControls.tsx"
       ],
-      "hint": "Large hint over the assistant's chat (the admin's AI assistant) while files are dragged over it, when no assistant name is known: letting go hands the files to the assistant with the next message. Short."
+      "hint": "Large hint over the assistant's chat (the AI assistant) while files are dragged over it, when no assistant name is known: letting go hands the files to the assistant with the next message. Short."
     },
     {
       "key": "Drop files to give them to %agentName%",
@@ -10737,7 +10737,7 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that edits a Google document. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that edits a Google document. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Edit a presentation",
@@ -10747,7 +10747,7 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that edits a Google presentation. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that edits a Google presentation. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Edit in a widget applied",
@@ -11154,7 +11154,7 @@
         "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaConversationWidget.tsx",
         "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaTitle/CalendarAgendaTitle.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): title of the agenda; %range% is a date range such as \"Mon 7 – Fri 11 Dec\" The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): title of the agenda; %range% is a date range such as \"Mon 7 – Fri 11 Dec\" The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Every answer runs with the rights of the person who is writing.",
@@ -11554,7 +11554,7 @@
       "usedIn": [
         "src/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalBody/CalendarEventProposalBody.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): tag on an attendee from outside the admin's organization. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): tag on an attendee from outside the admin's organization. Informal admin voice, short; no gender forms."
     },
     {
       "key": "External agent",
@@ -12008,7 +12008,7 @@
         "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx",
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ],
-      "hint": "Type of an item on a file card in the chat with the admin's AI assistant: the item is a folder of the drive (the admin's file storage), not a file."
+      "hint": "Type of an item on a file card in the chat with the AI assistant: the item is a folder of the drive (the admin's file storage), not a file."
     },
     {
       "key": "Folder path",
@@ -12053,7 +12053,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': heading above the results of the name search, in place of the folder path. %query% is the text the admin typed and stays as it is; use the target language's quotation marks."
+      "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': heading above the results of the name search, in place of the folder path. %query% is the text the admin typed and stays as it is; use the target language's quotation marks."
     },
     {
       "key": "Folders only · %count%",
@@ -12385,7 +12385,7 @@
       "usedIn": [
         "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsTimeline/CalendarFreeSlotsTimeline.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, free-times widget (free slots in the admin's connected calendars; the admin picks one): tooltip on a slot of the timeline where all calendars are free. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, free-times widget (free slots in the admin's connected calendars; the admin picks one): tooltip on a slot of the timeline where all calendars are free. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Free times",
@@ -12395,7 +12395,7 @@
       "usedIn": [
         "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, free-times widget (free slots in the admin's connected calendars; the admin picks one): title of the widget. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, free-times widget (free slots in the admin's connected calendars; the admin picks one): title of the widget. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Free times of %minutes% minute",
@@ -12449,7 +12449,7 @@
       "usedIn": [
         "src/widgets/ConnectionPickerConversationWidget/ConnectionPickerConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection picker widget (the admin chooses which connected account the assistant uses for a step): checkbox: keep the picked account as the default for a capability such as \"E-mail\" or \"Calendar\" The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection picker widget (the admin chooses which connected account the assistant uses for a step): checkbox: keep the picked account as the default for a capability such as \"E-mail\" or \"Calendar\" The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "From sent mails",
@@ -12493,7 +12493,7 @@
       "usedIn": [
         "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact card or contact field (a contact of the admin's connected Google account): note on a contact from the organization's directory that cannot be changed. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact card or contact field (a contact of the admin's connected Google account): note on a contact from the organization's directory that cannot be changed. Informal admin voice, short; no gender forms."
     },
     {
       "key": "From the recorded change",
@@ -12522,7 +12522,7 @@
       "usedIn": [
         "src/chat/ConversationMessage/ConversationMessageWidgets/ConversationMessageThinking/ConversationMessageThinking.tsx"
       ],
-      "hint": "Rotating status text in the chat with the admin's AI assistant while the assistant prepares an answer: it reads the data it needs."
+      "hint": "Rotating status text in the chat with the AI assistant while the assistant prepares an answer: it reads the data it needs."
     },
     {
       "key": "General",
@@ -12686,7 +12686,7 @@
       "usedIn": [
         "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact card or contact field (a contact of the admin's connected Google account): phone number type of a contact: a Google Voice number (product name, keep it). Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact card or contact field (a contact of the admin's connected Google account): phone number type of a contact: a Google Voice number (product name, keep it). Informal admin voice, short; no gender forms."
     },
     {
       "key": "Google account",
@@ -12790,7 +12790,7 @@
       "usedIn": [
         "src/widgets/MailMessagesConversationWidget/MailMessageRow/MailMessageRowContent/MailMessageRowContent.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, mail list widget (mails of the admin's connected mailbox): accessible label of the paper clip icon of a mail with attachments. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, mail list widget (mails of the admin's connected mailbox): accessible label of the paper clip icon of a mail with attachments. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Headline",
@@ -12884,7 +12884,7 @@
       "usedIn": [
         "src/widgets/ContactsListConversationWidget/ContactsListRow/ContactsListRow.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contacts list widget (contacts of the admin's connected Google account): accessible label of the button that folds a contact's details; %name% is the contact's name. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contacts list widget (contacts of the admin's connected Google account): accessible label of the button that folds a contact's details; %name% is the contact's name. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Hide trace",
@@ -12973,7 +12973,7 @@
       "usedIn": [
         "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact card or contact field (a contact of the admin's connected Google account): phone number type of a contact: fax at home. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact card or contact field (a contact of the admin's connected Google account): phone number type of a contact: fax at home. Informal admin voice, short; no gender forms."
     },
     {
       "key": "How %botName% takes part",
@@ -13328,7 +13328,7 @@
       "usedIn": [
         "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, mail draft preview (a mail the assistant wrote in the admin's connected mailbox): note under a mail the assistant saved as a draft. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, mail draft preview (a mail the assistant wrote in the admin's connected mailbox): note under a mail the assistant saved as a draft. Informal admin voice, short; no gender forms."
     },
     {
       "key": "In the scan",
@@ -13640,7 +13640,7 @@
       "usedIn": [
         "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar invitations widget (the admin's not yet answered invitations in a connected calendar; the admin answers each with accept, maybe or decline): who sent the invitation; %organizer% is a person's name or e-mail address. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar invitations widget (the admin's not yet answered invitations in a connected calendar; the admin answers each with accept, maybe or decline): who sent the invitation; %organizer% is a person's name or e-mail address. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Invited, but not added yet",
@@ -13723,7 +13723,7 @@
       "usedIn": [
         "src/widgets/ConnectionPickerConversationWidget/ConnectionPickerConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection picker widget (the admin chooses which connected account the assistant uses for a step): note on an account that cannot be picked because its permission level is too low. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection picker widget (the admin chooses which connected account the assistant uses for a step): note on an account that cannot be picked because its permission level is too low. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Its messages are what was said in the call.",
@@ -13798,7 +13798,7 @@
       "usedIn": [
         "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact card or contact field (a contact of the admin's connected Google account): field name of a contact's job title. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact card or contact field (a contact of the admin's connected Google account): field name of a contact's job title. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Jobs",
@@ -13819,7 +13819,7 @@
       "usedIn": [
         "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaEventRow/CalendarAgendaEventRow.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): link to the video call of an event. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): link to the video call of an event. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Just for me",
@@ -13961,7 +13961,7 @@
       "usedIn": [
         "src/widgets/ContactsListConversationWidget/ContactsListConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contacts list widget (contacts of the admin's connected Google account): title of a contacts list that shows the members of one contact label (group) The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contacts list widget (contacts of the admin's connected Google account): title of a contacts list that shows the members of one contact label (group) The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Labels",
@@ -13971,7 +13971,7 @@
       "usedIn": [
         "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact card or contact field (a contact of the admin's connected Google account): field name of the labels (groups) a contact belongs to. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact card or contact field (a contact of the admin's connected Google account): field name of the labels (groups) a contact belongs to. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Largest",
@@ -14920,7 +14920,7 @@
       "usedIn": [
         "src/widgets/ContactChangeProposalConversationWidget/ContactMergeSides/ContactMergeSides.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact merge proposal (two contacts of the admin's Google account become one; the widget shows what stays and what is lost): line for a value that is lost by the merge; %field% is a field name, %value% its value. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact merge proposal (two contacts of the admin's Google account become one; the widget shows what stays and what is lost): line for a value that is lost by the merge; %field% is a field name, %value% its value. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Lost: the donor's photo (the survivor keeps its own)",
@@ -14930,7 +14930,7 @@
       "usedIn": [
         "src/widgets/ContactChangeProposalConversationWidget/ContactMergeSides/ContactMergeSides.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact merge proposal (two contacts of the admin's Google account become one; the widget shows what stays and what is lost): line saying the photo of the deleted contact is lost and the remaining contact keeps its own photo. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact merge proposal (two contacts of the admin's Google account become one; the widget shows what stays and what is lost): line saying the photo of the deleted contact is lost and the remaining contact keeps its own photo. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Low",
@@ -14996,7 +14996,7 @@
         "src/widgets/MailThreadConversationWidget/MailThreadAttachments/MailThreadAttachments.tsx",
         "src/widgets/_shared/connections/connection-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): capability of a connection, shown in a row as \"Mail: Drafts\": e-mail. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): capability of a connection, shown in a row as \"Mail: Drafts\": e-mail. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Mail address",
@@ -15029,7 +15029,7 @@
         "src/widgets/MailThreadConversationWidget/MailThreadConversationWidget.tsx",
         "src/widgets/MailThreadConversationWidget/MailThreadView/MailThreadView.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, mail thread widget (one e-mail conversation of the admin's connected mailbox): title of the widget. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, mail thread widget (one e-mail conversation of the admin's connected mailbox): title of the widget. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Mailbox connected",
@@ -15049,7 +15049,7 @@
       "usedIn": [
         "src/widgets/MailMessagesConversationWidget/MailMessagesConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, mail list widget (mails of the admin's connected mailbox): title of the widget. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, mail list widget (mails of the admin's connected mailbox): title of the widget. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Main",
@@ -15112,7 +15112,7 @@
       "usedIn": [
         "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar invitations widget (the admin's not yet answered invitations in a connected calendar; the admin answers each with accept, maybe or decline): button that answers an invitation with maybe (tentative). Informal admin voice, one short word; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar invitations widget (the admin's not yet answered invitations in a connected calendar; the admin answers each with accept, maybe or decline): button that answers an invitation with maybe (tentative). Informal admin voice, one short word; no gender forms."
     },
     {
       "key": "Meant for %agentName%",
@@ -15175,7 +15175,7 @@
       "usedIn": [
         "src/widgets/ContactsListConversationWidget/ContactsListConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contacts list widget (contacts of the admin's connected Google account): title of a list showing the contacts of one label (group). Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contacts list widget (contacts of the admin's connected Google account): title of a list showing the contacts of one label (group). Informal admin voice, short; no gender forms."
     },
     {
       "key": "Memory conflict",
@@ -15205,7 +15205,7 @@
       "usedIn": [
         "src/widgets/ContactChangeProposalConversationWidget/ContactChangeProposalConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact merge proposal (two contacts of the admin's Google account become one; the widget shows what stays and what is lost): label of the button that runs the merge. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact merge proposal (two contacts of the admin's Google account become one; the widget shows what stays and what is lost): label of the button that runs the merge. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Merge two contacts",
@@ -15215,7 +15215,7 @@
       "usedIn": [
         "src/widgets/ContactChangeProposalConversationWidget/ContactChangeProposalConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact merge proposal (two contacts of the admin's Google account become one; the widget shows what stays and what is lost): title of the step. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact merge proposal (two contacts of the admin's Google account become one; the widget shows what stays and what is lost): title of the step. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Merged",
@@ -15360,7 +15360,7 @@
         "src/admin/connections/agent-connection-format.ts",
         "src/widgets/_shared/connections/connection-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): capability of a connection, shown in a row as \"Messaging: Read\": chat messages (e.g. Slack). Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): capability of a connection, shown in a row as \"Messaging: Read\": chat messages (e.g. Slack). Informal admin voice, short; no gender forms."
     },
     {
       "key": "Microsoft account",
@@ -15562,7 +15562,7 @@
       "usedIn": [
         "src/chat/parts/AgentModelPicker.tsx"
       ],
-      "hint": "Small heading above the list of AI models in the model picker of the admin's AI assistant window (a compact button in the window's top bar that opens a list of AI models with their list prices), shown in an existing conversation: picking a model changes the model of the assistant's next answers."
+      "hint": "Small heading above the list of AI models in the model picker of the AI assistant window (a compact button in the window's top bar that opens a list of AI models with their list prices), shown in an existing conversation: picking a model changes the model of the assistant's next answers."
     },
     {
       "key": "Model name",
@@ -15586,7 +15586,7 @@
       "usedIn": [
         "src/chat/parts/AgentModelPicker.tsx"
       ],
-      "hint": "Small heading above the list of AI models in the model picker of the admin's AI assistant window (a compact button in the window's top bar that opens a list of AI models with their list prices), shown before the first message: the model the new conversation will start on."
+      "hint": "Small heading above the list of AI models in the model picker of the AI assistant window (a compact button in the window's top bar that opens a list of AI models with their list prices), shown before the first message: the model the new conversation will start on."
     },
     {
       "key": "Model: %from% → %to%",
@@ -15616,7 +15616,7 @@
         "src/admin/chronicle/AgentChronicleEntryScreen.tsx",
         "src/chat/parts/AgentModelPicker.tsx"
       ],
-      "hint": "Accessible name of the model picker button in the model picker of the admin's AI assistant window (a compact chip in the bottom row of the message input, left of the send button, that opens a list of AI models with their list prices). %model% is the name of the AI model currently used, e.g. 'GPT-6 Luna'; keep it unchanged."
+      "hint": "Accessible name of the model picker button in the model picker of the AI assistant window (a compact chip in the bottom row of the message input, left of the send button, that opens a list of AI models with their list prices). %model% is the name of the AI model currently used, e.g. 'GPT-6 Luna'; keep it unchanged."
     },
     {
       "key": "Models",
@@ -15692,7 +15692,7 @@
       "usedIn": [
         "src/widgets/ContactsListConversationWidget/ContactsListConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contacts list widget (contacts of the admin's connected Google account): note that the search found more contacts than the list shows. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contacts list widget (contacts of the admin's connected Google account): note that the search found more contacts than the list shows. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Mount",
@@ -15722,7 +15722,7 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that moves a file. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that moves a file. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Move a folder",
@@ -15732,7 +15732,7 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that moves a folder. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that moves a folder. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Move to the trash",
@@ -15799,7 +15799,7 @@
       "usedIn": [
         "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact card or contact field (a contact of the admin's connected Google account): source name: the admin's own Google contacts. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact card or contact field (a contact of the admin's connected Google account): source name: the admin's own Google contacts. Informal admin voice, short; no gender forms."
     },
     {
       "key": "My personal account",
@@ -15956,7 +15956,7 @@
       "usedIn": [
         "src/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalBody/CalendarEventProposalBody.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): tag on an attendee who is newly invited. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): tag on an attendee who is newly invited. Informal admin voice, short; no gender forms."
     },
     {
       "key": "New channel: invite it first, then add it here:",
@@ -15987,7 +15987,7 @@
       "usedIn": [
         "src/widgets/ContactChangeProposalConversationWidget/ContactChangeProposalConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact change proposal (a contact or label change the assistant wants to make in the admin's Google contacts; the admin confirms it with a button): title of the step that creates a contact. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact change proposal (a contact or label change the assistant wants to make in the admin's Google contacts; the admin confirms it with a button): title of the step that creates a contact. Informal admin voice, short; no gender forms."
     },
     {
       "key": "New conversations from this channel start as",
@@ -16030,7 +16030,7 @@
       "usedIn": [
         "src/widgets/CalendarEventProposalConversationWidget/shared/calendar-event-moment.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): title of the step that creates a calendar event. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): title of the step that creates a calendar event. Informal admin voice, short; no gender forms."
     },
     {
       "key": "New file",
@@ -16434,7 +16434,7 @@
       "usedIn": [
         "src/widgets/ContactsListConversationWidget/ContactsListConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contacts list widget (contacts of the admin's connected Google account): empty state of a contact search; %query% is the search text. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contacts list widget (contacts of the admin's connected Google account): empty state of a contact search; %query% is the search text. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "No contacts were found.",
@@ -16444,7 +16444,7 @@
       "usedIn": [
         "src/widgets/ContactsListConversationWidget/ContactsListConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contacts list widget (contacts of the admin's connected Google account): empty state of the list. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contacts list widget (contacts of the admin's connected Google account): empty state of the list. Informal admin voice, short; no gender forms."
     },
     {
       "key": "No conversation in this channel yet.",
@@ -16610,7 +16610,7 @@
       "usedIn": [
         "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaList/CalendarAgendaList.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): line under a day without events. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): line under a day without events. Informal admin voice, short; no gender forms."
     },
     {
       "key": "No events in this time range.",
@@ -16620,7 +16620,7 @@
       "usedIn": [
         "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaList/CalendarAgendaList.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): empty state of the agenda. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): empty state of the agenda. Informal admin voice, short; no gender forms."
     },
     {
       "key": "No explanation to show.",
@@ -16671,7 +16671,7 @@
       "usedIn": [
         "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx"
       ],
-      "hint": "Title of a note on a file card in the chat with the admin's AI assistant: none of the files the assistant wanted to show can be shown."
+      "hint": "Title of a note on a file card in the chat with the AI assistant: none of the files the assistant wanted to show can be shown."
     },
     {
       "key": "No file was changed.",
@@ -16712,7 +16712,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': empty state of the name search: no folder or shared drive has a word in its name that begins with the typed text."
+      "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': empty state of the name search: no folder or shared drive has a word in its name that begins with the typed text."
     },
     {
       "key": "No folder or shared drive matches the name and the filters.",
@@ -16746,7 +16746,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': shown in place of the list when the opened folder, or this page of it, contains no folder (single files are not offered here)."
+      "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': shown in place of the list when the opened folder, or this page of it, contains no folder (single files are not offered here)."
     },
     {
       "key": "No free time of this length in this range.",
@@ -16756,7 +16756,7 @@
       "usedIn": [
         "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, free-times widget (free slots in the admin's connected calendars; the admin picks one): empty state: no free slot of the asked length in the date range. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, free-times widget (free slots in the admin's connected calendars; the admin picks one): empty state: no free slot of the asked length in the date range. Informal admin voice, short; no gender forms."
     },
     {
       "key": "No general skill matches the search.",
@@ -16832,7 +16832,7 @@
       "usedIn": [
         "src/widgets/MailMessagesConversationWidget/MailMessagesConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, mail list widget (mails of the admin's connected mailbox): empty state of the list. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, mail list widget (mails of the admin's connected mailbox): empty state of the list. Informal admin voice, short; no gender forms."
     },
     {
       "key": "No map available.",
@@ -16852,7 +16852,7 @@
       "usedIn": [
         "src/chat/parts/AgentSidePane.tsx"
       ],
-      "hint": "Quiet note in the \"Context\" tab of the side pane beside the admin's AI assistant chat when the conversation has not called the AI model yet, so there is no context to show."
+      "hint": "Quiet note in the \"Context\" tab of the side pane beside the AI assistant chat when the conversation has not called the AI model yet, so there is no context to show."
     },
     {
       "key": "No move",
@@ -16882,7 +16882,7 @@
       "usedIn": [
         "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar invitations widget (the admin's not yet answered invitations in a connected calendar; the admin answers each with accept, maybe or decline): shown when the period read holds no invitation waiting for an answer. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar invitations widget (the admin's not yet answered invitations in a connected calendar; the admin answers each with accept, maybe or decline): shown when the period read holds no invitation waiting for an answer. Informal admin voice, short; no gender forms."
     },
     {
       "key": "No opening line",
@@ -17538,7 +17538,7 @@
       "usedIn": [
         "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaEventRow/CalendarAgendaEventRow.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): the admin's own answer to an invitation: not answered yet. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): the admin's own answer to an invitation: not answered yet. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Not applicable",
@@ -17700,7 +17700,7 @@
       "usedIn": [
         "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, free-times widget (free slots in the admin's connected calendars; the admin picks one): note naming calendars whose busy times could not be read; %calendars% is a list of names. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, free-times widget (free slots in the admin's connected calendars; the admin picks one): note naming calendars whose busy times could not be read; %calendars% is a list of names. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Not readable in this period: %parts%.",
@@ -17939,7 +17939,7 @@
       "usedIn": [
         "src/widgets/ContactChangeProposalConversationWidget/ContactMergeSides/ContactMergeSides.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact merge proposal (two contacts of the admin's Google account become one; the widget shows what stays and what is lost): note that the merge loses no data. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact merge proposal (two contacts of the admin's Google account become one; the widget shows what stays and what is lost): note that the merge loses no data. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Nothing is stored yet: name the variant and you are asked before it is set.",
@@ -18110,7 +18110,7 @@
       "usedIn": [
         "src/widgets/ExtendConnectionPermissionConversationWidget/ExtendConnectionPermissionLadder/ExtendConnectionPermissionLadder.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, permission widget of a connection (the ladder of levels such as \"Read only\", \"Ask first\", \"Send on its own\"; the level the assistant's step needs): line with the connection's current level and the level the step needs; both are level names. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, permission widget of a connection (the ladder of levels such as \"Read only\", \"Ask first\", \"Send on its own\"; the level the assistant's step needs): line with the connection's current level and the level the step needs; both are level names. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Nudge of the loop",
@@ -18524,7 +18524,7 @@
         "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaCanvasBody.tsx",
         "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaList/CalendarAgendaList.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): note that the agenda was cut after a number of events. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): note that the agenda was cut after a number of events. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Only the operator changes them, with a release of the application.",
@@ -18635,7 +18635,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveScopeDialog.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, dialog 'What may the assistant see?': note for a viewer who cannot change the connection; %agentName% is the assistant."
+      "hint": "Connections of the AI assistant, dialog 'What may the assistant see?': note for a viewer who cannot change the connection; %agentName% is the assistant."
     },
     {
       "key": "Only you",
@@ -18771,7 +18771,7 @@
       "usedIn": [
         "src/widgets/ContactCardConversationWidget/ContactCardConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact card or contact field (a contact of the admin's connected Google account): link that opens the contact at the provider; %provider% is e.g. \"Google\" The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact card or contact field (a contact of the admin's connected Google account): link that opens the contact at the provider; %provider% is e.g. \"Google\" The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Open at the provider",
@@ -18781,7 +18781,7 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/DriveItemChangePreviewBody.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): link that opens the file at the provider (e.g. Google Drive). Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): link that opens the file at the provider (e.g. Google Drive). Informal admin voice, short; no gender forms."
     },
     {
       "key": "Open conversation",
@@ -18858,7 +18858,7 @@
         "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaEventRow/CalendarAgendaEventRow.tsx",
         "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): link that opens the event in Google Calendar. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): link that opens the event in Google Calendar. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Open in the file storage",
@@ -18881,7 +18881,7 @@
         "src/widgets/MailMessagesConversationWidget/MailMessageRow/MailMessageRow.tsx",
         "src/widgets/MailThreadConversationWidget/MailThreadView/MailThreadView.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, mail list widget (mails of the admin's connected mailbox): link that opens the mail in the mailbox (e.g. Gmail). Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, mail list widget (mails of the admin's connected mailbox): link that opens the mail in the mailbox (e.g. Gmail). Informal admin voice, short; no gender forms."
     },
     {
       "key": "Open in the viewer",
@@ -18901,7 +18901,7 @@
       "usedIn": [
         "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar invitations widget (the admin's not yet answered invitations in a connected calendar; the admin answers each with accept, maybe or decline): title of the widget. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar invitations widget (the admin's not yet answered invitations in a connected calendar; the admin answers each with accept, maybe or decline): title of the widget. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Open obligation of the run",
@@ -19057,7 +19057,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': accessible name of the button 'Open' in the row of a folder or shared drive. %name% is the name of that folder or shared drive and stays as it is; use the target language's quotation marks."
+      "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': accessible name of the button 'Open' in the row of a folder or shared drive. %name% is the name of that folder or shared drive and stays as it is; use the target language's quotation marks."
     },
     {
       "key": "Opened %label%",
@@ -19152,7 +19152,7 @@
       "usedIn": [
         "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact card or contact field (a contact of the admin's connected Google account): field name of a contact's company or organization. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact card or contact field (a contact of the admin's connected Google account): field name of a contact's company or organization. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Origin",
@@ -19216,7 +19216,7 @@
       "usedIn": [
         "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact card or contact field (a contact of the admin's connected Google account): source name: Google's \"Other contacts\" (addresses saved from mails). Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact card or contact field (a contact of the admin's connected Google account): source name: Google's \"Other contacts\" (addresses saved from mails). Informal admin voice, short; no gender forms."
     },
     {
       "key": "Other fax",
@@ -19226,7 +19226,7 @@
       "usedIn": [
         "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact card or contact field (a contact of the admin's connected Google account): phone number type of a contact: other fax. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact card or contact field (a contact of the admin's connected Google account): phone number type of a contact: other fax. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Other outcome",
@@ -19249,7 +19249,7 @@
       "usedIn": [
         "src/widgets/MailSignatureProposalConversationWidget/MailSignatureProposalConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, mail signature proposal widget: toggle that shows the other signature variants found in the sent mails. Informal admin voice, short."
+      "hint": "In the chat window of the AI assistant, mail signature proposal widget: toggle that shows the other signature variants found in the sent mails. Informal admin voice, short."
     },
     {
       "key": "Other words",
@@ -19269,7 +19269,7 @@
       "usedIn": [
         "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsTimeline/CalendarFreeSlotsTimeline.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, free-times widget (free slots in the admin's connected calendars; the admin picks one): tooltip on a period of the timeline where other calendars are busy. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, free-times widget (free slots in the admin's connected calendars; the admin picks one): tooltip on a period of the timeline where other calendars are busy. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Outcome",
@@ -19341,7 +19341,7 @@
       "usedIn": [
         "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaWeeks/CalendarAgendaWeeks.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): warning tag on an event that starts before another one ends. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): warning tag on an event that starts before another one ends. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Overlaps with",
@@ -19351,7 +19351,7 @@
       "usedIn": [
         "src/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalBody/CalendarEventProposalBody.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): heading of the events the proposed time overlaps, followed by their titles. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): heading of the events the proposed time overlaps, followed by their titles. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Overrides",
@@ -19371,7 +19371,7 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): label of the button that overwrites spreadsheet cells. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): label of the button that overwrites spreadsheet cells. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Overwrite cells of a spreadsheet",
@@ -19381,7 +19381,7 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that overwrites cells of a spreadsheet. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that overwrites cells of a spreadsheet. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Owner",
@@ -19497,7 +19497,7 @@
       "usedIn": [
         "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact card or contact field (a contact of the admin's connected Google account): phone number type of a contact: pager. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact card or contact field (a contact of the admin's connected Google account): phone number type of a contact: pager. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Parameter",
@@ -19560,7 +19560,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': accessible name of the switch My Drive / Shared drives / Shared with me; not shown, read by screen readers."
+      "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': accessible name of the switch My Drive / Shared drives / Shared with me; not shown, read by screen readers."
     },
     {
       "key": "Part of this visualization could not run.",
@@ -19871,7 +19871,7 @@
       "usedIn": [
         "src/widgets/ConnectionPickerConversationWidget/ConnectionPickerConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection picker widget (the admin chooses which connected account the assistant uses for a step): line after the admin picked an account for this step only. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection picker widget (the admin chooses which connected account the assistant uses for a step): line after the admin picked an account for this step only. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Picked on this connection",
@@ -19892,7 +19892,7 @@
       "usedIn": [
         "src/widgets/ConnectionPickerConversationWidget/ConnectionPickerConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection picker widget (the admin chooses which connected account the assistant uses for a step): line after the admin picked an account and made it the default. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection picker widget (the admin chooses which connected account the assistant uses for a step): line after the admin picked an account and made it the default. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Picture",
@@ -20097,7 +20097,7 @@
       "usedIn": [
         "src/chat/ConversationMessage/ConversationMessageWidgets/ConversationMessageThinking/ConversationMessageThinking.tsx"
       ],
-      "hint": "Rotating status text in the chat with the admin's AI assistant while the assistant prepares an answer: it plans its next steps."
+      "hint": "Rotating status text in the chat with the AI assistant while the assistant prepares an answer: it plans its next steps."
     },
     {
       "key": "Platform",
@@ -21041,7 +21041,7 @@
         "src/admin/connections/agent-connection-drives.ts",
         "src/widgets/_shared/connections/connection-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): level or note of a connection: the assistant may only read through it. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): level or note of a connection: the assistant may only read through it. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Read silently",
@@ -21062,7 +21062,7 @@
       "usedIn": [
         "src/widgets/MailMessagesConversationWidget/MailMessageRow/MailMessageRow.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, mail list widget (mails of the admin's connected mailbox): accessible label of the button that asks the assistant to read the whole thread of a mail. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, mail list widget (mails of the admin's connected mailbox): accessible label of the button that asks the assistant to read the whole thread of a mail. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Read without answering",
@@ -21348,7 +21348,7 @@
       "usedIn": [
         "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): line after the admin reconnected an account from the widget: %reconnectedAt% is a time (HH:MM). The %placeholders% stay as they are. %agentName% is the assistant's name (The assistant). Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): line after the admin reconnected an account from the widget: %reconnectedAt% is a time (HH:MM). The %placeholders% stay as they are. %agentName% is the assistant's name (The assistant). Informal admin voice, short; no gender forms."
     },
     {
       "key": "Reconstructed",
@@ -21572,7 +21572,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it: title of the dialog that releases a folder of the admin's own Google Drive to the assistant's own Google account. %name% is the name of the folder, shared drive or file and stays as it is. %agentName% is filled with the assistant's name and stays as it is."
+      "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it: title of the dialog that releases a folder of the admin's own Google Drive to the assistant's own Google account. %name% is the name of the folder, shared drive or file and stays as it is. %agentName% is filled with the assistant's name and stays as it is."
     },
     {
       "key": "Released",
@@ -21618,7 +21618,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': tooltip of the switched-off button 'Release' in the row of a shared drive found by the search: Google only lets a manager of the shared drive share it with the assistant's account."
+      "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': tooltip of the switched-off button 'Release' in the row of a shared drive found by the search: Google only lets a manager of the shared drive share it with the assistant's account."
     },
     {
       "key": "Releasing…",
@@ -21743,7 +21743,7 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that renames a file. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that renames a file. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Rename a folder",
@@ -21753,7 +21753,7 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that renames a folder. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that renames a folder. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Renamed",
@@ -21846,7 +21846,7 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that replaces the content of a file. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that replaces the content of a file. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Replaced",
@@ -21865,7 +21865,7 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): label of the button that posts a reply to a comment on a file. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): label of the button that posts a reply to a comment on a file. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Reply draft",
@@ -21906,7 +21906,7 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that replies to a comment on a file. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that replies to a comment on a file. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Reply to “%subject%”",
@@ -21918,7 +21918,7 @@
       "usedIn": [
         "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewHead/MailDraftPreviewHead.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, mail draft preview (a mail the assistant wrote in the admin's connected mailbox): title of a mail draft that answers a mail; %subject% is that mail's subject. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, mail draft preview (a mail the assistant wrote in the admin's connected mailbox): title of a mail draft that answers a mail; %subject% is that mail's subject. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Reply-language cue",
@@ -22077,7 +22077,7 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that resolves (closes) a comment on a file. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that resolves (closes) a comment on a file. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Resolved once the conversation exists",
@@ -22921,7 +22921,7 @@
       "usedIn": [
         "src/widgets/ContactsListConversationWidget/ContactsListRow/ContactsListRow.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contacts list widget (contacts of the admin's connected Google account): hint on a contact that shares its e-mail with other contacts (possible duplicate); %names% is a list of names. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contacts list widget (contacts of the admin's connected Google account): hint on a contact that shares its e-mail with other contacts (possible duplicate); %names% is a list of names. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Sandbox",
@@ -23007,7 +23007,7 @@
         "src/widgets/ContactChangeProposalConversationWidget/ContactChangeProposalConversationWidget.tsx",
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): label of the button that runs a proposed change (a calendar event, a contact, a file). Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): label of the button that runs a proposed change (a calendar event, a contact, a file). Informal admin voice, short; no gender forms."
     },
     {
       "key": "Save the contact",
@@ -23017,7 +23017,7 @@
       "usedIn": [
         "src/widgets/ContactChangeProposalConversationWidget/ContactChangeProposalConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact change proposal (a contact or label change the assistant wants to make in the admin's Google contacts; the admin confirms it with a button): label of the button that creates the proposed contact. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact change proposal (a contact or label change the assistant wants to make in the admin's Google contacts; the admin confirms it with a button): label of the button that creates the proposed contact. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Save the reading",
@@ -23125,7 +23125,7 @@
       "usedIn": [
         "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, mail draft preview (a mail the assistant wrote in the admin's connected mailbox): status tag of a mail saved in the drafts. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, mail draft preview (a mail the assistant wrote in the admin's connected mailbox): status tag of a mail saved in the drafts. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Saved from mail: read only.",
@@ -23135,7 +23135,7 @@
       "usedIn": [
         "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact card or contact field (a contact of the admin's connected Google account): note on a contact Google saved from mails (\"Other contacts\") that cannot be changed. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact card or contact field (a contact of the admin's connected Google account): note on a contact Google saved from mails (\"Other contacts\") that cannot be changed. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Saved the assets of %target%",
@@ -23225,7 +23225,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveScopeDialog.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, dialog 'What may the assistant see?': success message after saving."
+      "hint": "Connections of the AI assistant, dialog 'What may the assistant see?': success message after saving."
     },
     {
       "key": "Saved: %agentName% starts with these values",
@@ -23485,7 +23485,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': placeholder and accessible name of the search field above the folder list."
+      "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': placeholder and accessible name of the search field above the folder list."
     },
     {
       "key": "Search for ",
@@ -23580,7 +23580,7 @@
       "usedIn": [
         "src/widgets/MailMessagesConversationWidget/MailMessagesConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, mail list widget (mails of the admin's connected mailbox): title of a mail list that shows search results; %query% is the search text. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, mail list widget (mails of the admin's connected mailbox): title of a mail list that shows search results; %query% is the search text. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Searched",
@@ -23765,7 +23765,7 @@
         "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx",
         "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewBody/MailDraftPreviewBody.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, mail draft preview: header field naming the sender address the mail goes out as. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, mail draft preview: header field naming the sender address the mail goes out as. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Send as %address%",
@@ -23820,7 +23820,7 @@
       "usedIn": [
         "src/widgets/_shared/connections/connection-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack): name of a permission level: the assistant may send on its own within set rules. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack): name of a permission level: the assistant may send on its own within set rules. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Send test mail",
@@ -23844,7 +23844,7 @@
         "src/admin/connections/agent-connection-format.ts",
         "src/widgets/_shared/connections/connection-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): level of a capability, shown in a row as \"Mail: Send with approval\": the assistant may send, each message only after the admin approves it. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): level of a capability, shown in a row as \"Mail: Send with approval\": the assistant may send, each message only after the admin approves it. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Sender not verified",
@@ -24070,7 +24070,7 @@
       "usedIn": [
         "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar invitations widget (the admin's not yet answered invitations in a connected calendar; the admin answers each with accept, maybe or decline): the invitation is a repeating event; %count% is how many of its dates in the period are not answered yet (singular and plural). The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar invitations widget (the admin's not yet answered invitations in a connected calendar; the admin answers each with accept, maybe or decline): the invitation is a repeating event; %count% is how many of its dates in the period are not answered yet (singular and plural). The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Set the signature",
@@ -24337,7 +24337,7 @@
       "usedIn": [
         "src/admin/connections/agent-connections-context.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant: toast after the visibility of a connection was changed to shared with the team's shared space."
+      "hint": "Connections of the AI assistant: toast after the visibility of a connection was changed to shared with the team's shared space."
     },
     {
       "key": "Shared with you by others",
@@ -24481,7 +24481,7 @@
       "usedIn": [
         "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx"
       ],
-      "hint": "Tooltip and accessible name of an icon button on a file card in the chat with the admin's AI assistant: opens the drive screen (the admin's file storage) at this file or folder. %name% is the file name; keep it unchanged."
+      "hint": "Tooltip and accessible name of an icon button on a file card in the chat with the AI assistant: opens the drive screen (the admin's file storage) at this file or folder. %name% is the file name; keep it unchanged."
     },
     {
       "key": "Show all",
@@ -24750,7 +24750,7 @@
       "usedIn": [
         "src/widgets/ContactsListConversationWidget/ContactsListRow/ContactsListRow.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contacts list widget (contacts of the admin's connected Google account): accessible label of the button that unfolds a contact's details; %name% is the contact's name. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contacts list widget (contacts of the admin's connected Google account): accessible label of the button that unfolds a contact's details; %name% is the contact's name. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Show the new draft",
@@ -25313,7 +25313,7 @@
       "usedIn": [
         "src/chat/ConversationMessage/ConversationMessageWidgets/ConversationMessageThinking/ConversationMessageThinking.tsx"
       ],
-      "hint": "Rotating status text in the chat with the admin's AI assistant while the assistant prepares an answer: it noticed something new and takes it into account."
+      "hint": "Rotating status text in the chat with the AI assistant while the assistant prepares an answer: it noticed something new and takes it into account."
     },
     {
       "key": "Something went wrong",
@@ -25774,7 +25774,7 @@
       "usedIn": [
         "src/widgets/ContactChangeProposalConversationWidget/ContactMergeSides/ContactMergeSides.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact merge proposal (two contacts of the admin's Google account become one; the widget shows what stays and what is lost): heading over the contact that remains and receives the other's values, followed by those values. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact merge proposal (two contacts of the admin's Google account become one; the widget shows what stays and what is lost): heading over the contact that remains and receives the other's values, followed by those values. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Stays as it is",
@@ -25784,7 +25784,7 @@
       "usedIn": [
         "src/widgets/ContactChangeProposalConversationWidget/ContactMergeSides/ContactMergeSides.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact merge proposal (two contacts of the admin's Google account become one; the widget shows what stays and what is lost): tag on the contact that stays unchanged. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact merge proposal (two contacts of the admin's Google account become one; the widget shows what stays and what is lost): tag on the contact that stays unchanged. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Steering by the supervisor",
@@ -26619,7 +26619,7 @@
         "src/voice/admin/AgentVoiceCallDetailScreen/AgentVoiceCallDetailScreen.tsx",
         "src/voice/admin/AgentVoiceCallsScreen/AgentVoiceCallsScreen.tsx"
       ],
-      "hint": "In the settings dialog of the admin's AI assistant, tab 'Scheduled tasks' (jobs the assistant runs on its own at a set time or rhythm): label of the order text of a task (noun)."
+      "hint": "In the settings dialog of the AI assistant, tab 'Scheduled tasks' (jobs the assistant runs on its own at a set time or rhythm): label of the order text of a task (noun)."
     },
     {
       "key": "Task discarded.",
@@ -26655,7 +26655,7 @@
         "src/chat/trace/trace-labels.ts",
         "src/context-composition/context-segment-label-texts.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, the trace \"What the assistant did\" (the steps of a turn): label of a step in which the assistant wrote or updated its task plan (noun). Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, the trace \"What the assistant did\" (the steps of a turn): label of a step in which the assistant wrote or updated its task plan (noun). Informal admin voice, short; no gender forms."
     },
     {
       "key": "Task plan of the conversation",
@@ -26802,7 +26802,7 @@
       "usedIn": [
         "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): explanation line under a blocked connection: the sign-in expired; the admin must reconnect. The %placeholders% stay as they are. %agentName% is the assistant's name (The assistant). Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): explanation line under a blocked connection: the sign-in expired; the admin must reconnect. The %placeholders% stay as they are. %agentName% is the assistant's name (The assistant). Informal admin voice, short; no gender forms."
     },
     {
       "key": "The account belongs to %owner%. Only they can change this.",
@@ -27057,7 +27057,7 @@
       "usedIn": [
         "src/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalBody/CalendarEventProposalBody.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): note that the attendees get no mail about the step. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): note that the attendees get no mail about the step. Informal admin voice, short; no gender forms."
     },
     {
       "key": "The attendees are told about the change.",
@@ -27067,7 +27067,7 @@
       "usedIn": [
         "src/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalBody/CalendarEventProposalBody.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): note that the attendees get a mail about the change. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): note that the attendees get a mail about the change. Informal admin voice, short; no gender forms."
     },
     {
       "key": "The attendees get an invitation.",
@@ -27077,7 +27077,7 @@
       "usedIn": [
         "src/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalBody/CalendarEventProposalBody.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): note that the attendees get an invitation mail. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): note that the attendees get an invitation mail. Informal admin voice, short; no gender forms."
     },
     {
       "key": "The attendees get the cancellation.",
@@ -27087,7 +27087,7 @@
       "usedIn": [
         "src/widgets/CalendarEventProposalConversationWidget/CalendarEventProposalBody/CalendarEventProposalBody.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): note that the attendees get a cancellation mail. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar event proposal (an event the assistant wants to create, change or cancel; the admin confirms it with a button): note that the attendees get a cancellation mail. Informal admin voice, short; no gender forms."
     },
     {
       "key": "The background jobs could not be loaded",
@@ -27153,7 +27153,7 @@
       "usedIn": [
         "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaList/CalendarAgendaList.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): note naming calendars left out because they are not released for this team space; singular text, the package shows a plural variant in English for several; %names% is a list of calendar names. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): note naming calendars left out because they are not released for this team space; singular text, the package shows a plural variant in English for several; %names% is a list of calendar names. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "The calendar %names% shows only busy times and is missing here.",
@@ -27166,7 +27166,7 @@
       "usedIn": [
         "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaList/CalendarAgendaList.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): note naming calendars left out because they only show busy times; %names% is a list of calendar names. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): note naming calendars left out because they only show busy times; %names% is a list of calendar names. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "The call behind this decision is not stored any more: only its result is kept.",
@@ -27304,7 +27304,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveScopeDialog.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, dialog 'What may the assistant see?': title of the error shown when saving the choice failed."
+      "hint": "Connections of the AI assistant, dialog 'What may the assistant see?': title of the error shown when saving the choice failed."
     },
     {
       "key": "The choice could not be sent. Try again.",
@@ -27316,7 +27316,7 @@
         "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx",
         "src/widgets/ConnectionPickerConversationWidget/ConnectionPickerConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection picker widget (the admin chooses which connected account the assistant uses for a step): error after picking a slot or an account failed to reach the assistant. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection picker widget (the admin chooses which connected account the assistant uses for a step): error after picking a slot or an account failed to reach the assistant. Informal admin voice, short; no gender forms."
     },
     {
       "key": "The choice is prefilled. It stays visible and you can change it.",
@@ -27426,7 +27426,7 @@
       "usedIn": [
         "src/widgets/_shared/connections/SnapshotReconnectNotice.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, note on a stored mail, calendar or contact list whose connection expired: note on a stored list whose connection expired; %account% is an e-mail address. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, note on a stored mail, calendar or contact list whose connection expired: note on a stored list whose connection expired; %account% is an e-mail address. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "The connection to %agentName% dropped. Please try again.",
@@ -27714,7 +27714,7 @@
       "usedIn": [
         "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx"
       ],
-      "hint": "Title of a note on a file card in the chat with the admin's AI assistant: the drive (the admin's file storage) is not part of this admin yet, so the files cannot be shown."
+      "hint": "Title of a note on a file card in the chat with the AI assistant: the drive (the admin's file storage) is not part of this admin yet, so the files cannot be shown."
     },
     {
       "key": "The earlier turns could not be loaded.",
@@ -27907,7 +27907,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it: error toast when adding a folder to the connection failed."
+      "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it: error toast when adding a folder to the connection failed."
     },
     {
       "key": "The folder could not be listed",
@@ -27917,7 +27917,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': title of the error box shown when Google could not list the content of the opened folder."
+      "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': title of the error box shown when Google could not list the content of the opened folder."
     },
     {
       "key": "The folder could not be removed",
@@ -27960,7 +27960,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveScopeDialog.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it: title of the error box shown in place of the list when the folders of the connection could not be loaded."
+      "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it: title of the error box shown in place of the list when the folders of the connection could not be loaded."
     },
     {
       "key": "The forced call produced no tool call",
@@ -28035,7 +28035,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it: description of the dialog 'Release … to the assistant'; %address% is the mail address of the assistant's own Google account and stays as it is; 'the provider' is Google. %agentName% is filled with the assistant's name and stays as it is. Informal admin voice."
+      "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it: description of the dialog 'Release … to the assistant'; %address% is the mail address of the assistant's own Google account and stays as it is; 'the provider' is Google. %agentName% is filled with the assistant's name and stays as it is. Informal admin voice."
     },
     {
       "key": "The kill switch of this conversation is set.",
@@ -28232,7 +28232,7 @@
       "usedIn": [
         "src/chat/parts/AgentModelPicker.tsx"
       ],
-      "hint": "Error note under an AI model in the list in the model picker of the admin's AI assistant window (a compact button in the window's top bar that opens a list of AI models with their list prices) when switching the conversation to that model failed on the server."
+      "hint": "Error note under an AI model in the list in the model picker of the AI assistant window (a compact button in the window's top bar that opens a list of AI models with their list prices) when switching the conversation to that model failed on the server."
     },
     {
       "key": "The most you allow %agentName% with this account",
@@ -28429,7 +28429,7 @@
       "usedIn": [
         "src/widgets/MailMessagesConversationWidget/MailMessagesConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, mail list widget (mails of the admin's connected mailbox): error after picking mails failed to reach the assistant. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, mail list widget (mails of the admin's connected mailbox): error after picking mails failed to reach the assistant. Informal admin voice, short; no gender forms."
     },
     {
       "key": "The picked file of the workspace",
@@ -28485,7 +28485,7 @@
       "usedIn": [
         "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusRow/ConnectionStatusRow.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): fallback name of the provider when its name is unknown (subject of a sentence, e.g. \"The provider ended access\"): the provider. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): fallback name of the provider when its name is unknown (subject of a sentence, e.g. \"The provider ended access\"): the provider. Informal admin voice, short; no gender forms."
     },
     {
       "key": "The provider asked to wait before the next call.",
@@ -28528,7 +28528,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': tooltip of the switched-off button 'Release' in the row of a folder or file that Google does not let the account share with others."
+      "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': tooltip of the switched-off button 'Release' in the row of a folder or file that Google does not let the account share with others."
     },
     {
       "key": "The provider keeps failing for this connection. Until it works again, %agentName% cannot read or write anything through it.",
@@ -28540,7 +28540,7 @@
       "usedIn": [
         "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): explanation line under a connection in error: the provider keeps answering with errors. The %placeholders% stay as they are. %agentName% is the assistant's name (The assistant). Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): explanation line under a connection in error: the provider keeps answering with errors. The %placeholders% stay as they are. %agentName% is the assistant's name (The assistant). Informal admin voice, short; no gender forms."
     },
     {
       "key": "The provider matches the beginnings of words in names: “off” finds “Offers 2027”, “fers” does not.",
@@ -28550,7 +28550,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': hint under the search field: Google only finds names in which a word begins with the typed text. Keep the examples 'off', 'Offers 2027' and 'fers' in a form that still shows the rule in the target language."
+      "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': hint under the search field: Google only finds names in which a word begins with the typed text. Keep the examples 'off', 'Offers 2027' and 'fers' in a form that still shows the rule in the target language."
     },
     {
       "key": "The provider may ask for your consent once more.",
@@ -28560,7 +28560,7 @@
       "usedIn": [
         "src/widgets/ExtendConnectionPermissionConversationWidget/ExtendConnectionPermissionLadder/ExtendConnectionPermissionLadder.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, permission widget of a connection (the ladder of levels such as \"Read only\", \"Ask first\", \"Send on its own\"; the level the assistant's step needs): note that raising the level may show the provider's consent screen again. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, permission widget of a connection (the ladder of levels such as \"Read only\", \"Ask first\", \"Send on its own\"; the level the assistant's step needs): note that raising the level may show the provider's consent screen again. Informal admin voice, short; no gender forms."
     },
     {
       "key": "The provider no longer accepts this connection.",
@@ -28583,7 +28583,7 @@
       "usedIn": [
         "src/widgets/_shared/connections/SnapshotReconnectNotice.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, note on a stored mail, calendar or contact list whose connection expired: note on a stored list whose access the provider revoked; %account% is an e-mail address. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, note on a stored mail, calendar or contact list whose connection expired: note on a stored list whose access the provider revoked; %account% is an e-mail address. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "The provider’s search of this connection matches names only for now.",
@@ -28636,7 +28636,7 @@
       "usedIn": [
         "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar invitations widget (the admin's not yet answered invitations in a connected calendar; the admin answers each with accept, maybe or decline): note under the list when the period holds more invitations than the widget lists. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar invitations widget (the admin's not yet answered invitations in a connected calendar; the admin answers each with accept, maybe or decline): note under the list when the period holds more invitations than the widget lists. Informal admin voice, short; no gender forms."
     },
     {
       "key": "The reading could not be narrowed",
@@ -28667,7 +28667,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it: error toast and form error when releasing a folder to the assistant's own Google account failed."
+      "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it: error toast and form error when releasing a folder to the assistant's own Google account failed."
     },
     {
       "key": "The release could not be removed",
@@ -28994,7 +28994,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': title of the error box when the name search at Google failed."
+      "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': title of the error box when the name search at Google failed."
     },
     {
       "key": "The search could not run again.",
@@ -29263,7 +29263,7 @@
       "usedIn": [
         "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack): note when the live state is not available. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack): note when the live state is not available. Informal admin voice, short; no gender forms."
     },
     {
       "key": "The state of the connection could not be loaded.",
@@ -29273,7 +29273,7 @@
       "usedIn": [
         "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack): error when loading the live state failed. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack): error when loading the live state failed. Informal admin voice, short; no gender forms."
     },
     {
       "key": "The statistics could not be loaded.",
@@ -29471,7 +29471,7 @@
       "usedIn": [
         "src/widgets/MailThreadConversationWidget/MailThreadMessage/MailThreadMessage.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, mail thread widget (one e-mail conversation of the admin's connected mailbox): note under a mail whose text was cut. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, mail thread widget (one e-mail conversation of the admin's connected mailbox): note under a mail whose text was cut. Informal admin voice, short; no gender forms."
     },
     {
       "key": "The text is too long for a mail link: copy it and paste it into the e-mail.",
@@ -29835,7 +29835,7 @@
       "usedIn": [
         "src/admin/connections/agent-connections-context.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, dialog 'Connect Google': help text under the visibility choice when the account has no shared team space yet, so the option to share is switched off."
+      "hint": "Connections of the AI assistant, dialog 'Connect Google': help text under the visibility choice when the account has no shared team space yet, so the option to share is switched off."
     },
     {
       "key": "There nobody else reads along, so %agentName% may use the account.",
@@ -29868,7 +29868,7 @@
       "usedIn": [
         "src/widgets/DriveFilesConversationWidget/DriveFilesConversationWidget.tsx"
       ],
-      "hint": "Explanation under 'No file to show' on a file card in the chat with the admin's AI assistant: the files were deleted, or the admin has no right to see them."
+      "hint": "Explanation under 'No file to show' on a file card in the chat with the AI assistant: the files were deleted, or the admin has no right to see them."
     },
     {
       "key": "These search hits cannot be shown here.",
@@ -29975,7 +29975,7 @@
       "usedIn": [
         "src/widgets/ExtendConnectionPermissionConversationWidget/ExtendConnectionPermissionLadder/ExtendConnectionPermissionLadder.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, permission widget of a connection (the ladder of levels such as \"Read only\", \"Ask first\", \"Send on its own\"; the level the assistant's step needs): note that the needed level is not available in this application. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, permission widget of a connection (the ladder of levels such as \"Read only\", \"Ask first\", \"Send on its own\"; the level the assistant's step needs): note that the needed level is not available in this application. Informal admin voice, short; no gender forms."
     },
     {
       "key": "This approval cannot be shown.",
@@ -30028,7 +30028,7 @@
       "usedIn": [
         "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): explanation line under a paused connection: the connection was paused in the settings. The %placeholders% stay as they are. %agentName% is the assistant's name (The assistant). Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): explanation line under a paused connection: the connection was paused in the settings. The %placeholders% stay as they are. %agentName% is the assistant's name (The assistant). Informal admin voice, short; no gender forms."
     },
     {
       "key": "This connection is still being set up. Until it is finished, %agentName% cannot use it.",
@@ -30040,7 +30040,7 @@
       "usedIn": [
         "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): explanation line under a connection that is still being connected: the connect flow is not finished. The %placeholders% stay as they are. %agentName% is the assistant's name (The assistant). Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): explanation line under a connection that is still being connected: the connect flow is not finished. The %placeholders% stay as they are. %agentName% is the assistant's name (The assistant). Informal admin voice, short; no gender forms."
     },
     {
       "key": "This connection was disconnected. Until you connect it again, %agentName% cannot read or write anything through it.",
@@ -30052,7 +30052,7 @@
       "usedIn": [
         "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): explanation line under a disconnected connection: the connection was disconnected. The %placeholders% stay as they are. %agentName% is the assistant's name (The assistant). Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): explanation line under a disconnected connection: the connection was disconnected. The %placeholders% stay as they are. %agentName% is the assistant's name (The assistant). Informal admin voice, short; no gender forms."
     },
     {
       "key": "This connection was merged into another connection of the same account.",
@@ -30279,7 +30279,7 @@
       "usedIn": [
         "src/widgets/ContactsListConversationWidget/ContactsListConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contacts list widget (contacts of the admin's connected Google account): empty state of a label's member list. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contacts list widget (contacts of the admin's connected Google account): empty state of a label's member list. Informal admin voice, short; no gender forms."
     },
     {
       "key": "This location",
@@ -30455,7 +30455,7 @@
       "usedIn": [
         "src/widgets/ConnectionPickerConversationWidget/ConnectionPickerConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection picker widget (the admin chooses which connected account the assistant uses for a step): line naming the permission level the step needs; %level% is a level name. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection picker widget (the admin chooses which connected account the assistant uses for a step): line naming the permission level the step needs; %level% is a level name. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "This step waits for a person's approval.",
@@ -30466,7 +30466,7 @@
         "src/widgets/MailDraftPreviewConversationWidget/MailDraftPreviewAwaitingApproval/MailDraftPreviewAwaitingApproval.tsx",
         "src/widgets/_shared/step-proposal/StepProposalShell.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposal of a step that waits for approval: note that the step runs only after someone approves it. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposal of a step that waits for approval: note that the step runs only after someone approves it. Informal admin voice, short; no gender forms."
     },
     {
       "key": "This task no longer exists.",
@@ -31049,7 +31049,7 @@
         "src/chat/trace/trace-labels.ts",
         "src/context-composition/context-segment-label-texts.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, the trace \"What the assistant did\" (the steps of a turn): label of a step in which the assistant called a tool (noun). Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, the trace \"What the assistant did\" (the steps of a turn): label of a step in which the assistant called a tool (noun). Informal admin voice, short; no gender forms."
     },
     {
       "key": "Tool call expected",
@@ -31697,7 +31697,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': hint under the search field while the typed text is too short. %count% is the minimum number of characters (2) and stays as it is."
+      "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, view 'Add a folder or shared drive': hint under the search field while the typed text is too short. %count% is the minimum number of characters (2) and stays as it is."
     },
     {
       "key": "Unassigned",
@@ -31813,7 +31813,7 @@
       "usedIn": [
         "src/widgets/MailMessagesConversationWidget/MailMessageRow/MailMessageRowContent/MailMessageRowContent.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, mail list widget (mails of the admin's connected mailbox): tag or accessible label of an unread mail. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, mail list widget (mails of the admin's connected mailbox): tag or accessible label of an unread mail. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Until the database changes are applied, no conversation is shown here.",
@@ -31909,7 +31909,7 @@
       "usedIn": [
         "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/DriveItemChangePreviewBody/drive-item-change-preview.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that uploads a file. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, proposed change to a file in a connected Google Drive (a step the admin confirms with a button): title of the step that uploads a file. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Upload failed",
@@ -31929,7 +31929,7 @@
       "usedIn": [
         "src/chat/parts/ComposerAttachmentControls.tsx"
       ],
-      "hint": "Menu entry of the paperclip button in the message box of the assistant's chat (the admin's AI assistant): picks files from the computer to give the assistant with the next message."
+      "hint": "Menu entry of the paperclip button in the message box of the assistant's chat (the AI assistant): picks files from the computer to give the assistant with the next message."
     },
     {
       "key": "Uploading (%uploadProgressPercent%)...",
@@ -32763,7 +32763,7 @@
       "usedIn": [
         "src/admin/connections/ConnectDialogs.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant: help text under the name field of a connection. %agentName% is filled with the assistant's name and stays as it is."
+      "hint": "Connections of the AI assistant: help text under the name field of a connection. %agentName% is filled with the assistant's name and stays as it is."
     },
     {
       "key": "What %agentName% discussed in the channels:",
@@ -32788,7 +32788,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, dialog 'Release … to the assistant': help text under the choice of the Google Drive sharing role; 'level' is the permission level of the capability Files. %agentName% is filled with the assistant's name and stays as it is."
+      "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it, dialog 'Release … to the assistant': help text under the choice of the Google Drive sharing role; 'level' is the permission level of the capability Files. %agentName% is filled with the assistant's name and stays as it is."
     },
     {
       "key": "What %botName% does here",
@@ -32932,7 +32932,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveScopeDialog.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant: title of the dialog shown right after a Google Drive connection was connected, and the button that opens it again in the drawer 'Drives and folders'."
+      "hint": "Connections of the AI assistant: title of the dialog shown right after a Google Drive connection was connected, and the button that opens it again in the drawer 'Drives and folders'."
     },
     {
       "key": "What of it a space and its channels get",
@@ -33220,7 +33220,7 @@
       "usedIn": [
         "src/widgets/ConnectionPickerConversationWidget/ConnectionPickerConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection picker widget (the admin chooses which connected account the assistant uses for a step): question of the assistant as the widget's title. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection picker widget (the admin chooses which connected account the assistant uses for a step): question of the assistant as the widget's title. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Who",
@@ -33727,7 +33727,7 @@
       "usedIn": [
         "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact card or contact field (a contact of the admin's connected Google account): phone number type of a contact: fax at work. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact card or contact field (a contact of the admin's connected Google account): phone number type of a contact: fax at work. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Work mobile",
@@ -33737,7 +33737,7 @@
       "usedIn": [
         "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact card or contact field (a contact of the admin's connected Google account): phone number type of a contact: mobile at work. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact card or contact field (a contact of the admin's connected Google account): phone number type of a contact: mobile at work. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Work pager",
@@ -33747,7 +33747,7 @@
       "usedIn": [
         "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, contact card or contact field (a contact of the admin's connected Google account): phone number type of a contact: pager at work. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, contact card or contact field (a contact of the admin's connected Google account): phone number type of a contact: pager at work. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Work plan",
@@ -33791,7 +33791,7 @@
         "src/chat/AgentChatActivityStack/AgentChatActivityStack.tsx",
         "src/chat/ConversationMessage/ConversationMessageWidgets/ConversationMessageThinking/ConversationMessageThinking.tsx"
       ],
-      "hint": "Status text with three animated dots under the conversation in the chat with the admin's AI assistant while the assistant works on the operator's request and no more specific step line is known yet."
+      "hint": "Status text with three animated dots under the conversation in the chat with the AI assistant while the assistant works on the operator's request and no more specific step line is known yet."
     },
     {
       "key": "Working plan",
@@ -34278,7 +34278,7 @@
       "usedIn": [
         "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar invitations widget (the admin's not yet answered invitations in a connected calendar; the admin answers each with accept, maybe or decline): line in place of the buttons after the admin accepted the invitation. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar invitations widget (the admin's not yet answered invitations in a connected calendar; the admin answers each with accept, maybe or decline): line in place of the buttons after the admin accepted the invitation. Informal admin voice, short; no gender forms."
     },
     {
       "key": "You already answered %agentName% on another device.",
@@ -34301,7 +34301,7 @@
         "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaEventRow/CalendarAgendaEventRow.tsx",
         "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): the admin's own answer to an invitation: maybe. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): the admin's own answer to an invitation: maybe. Informal admin voice, short; no gender forms."
     },
     {
       "key": "You are already in a voice chat with %agentName%. End it first, then start a new one.",
@@ -34323,7 +34323,7 @@
       "usedIn": [
         "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsTimeline/CalendarFreeSlotsTimeline.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, free-times widget (free slots in the admin's connected calendars; the admin picks one): tooltip on a period where the admin's own calendar is busy. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, free-times widget (free slots in the admin's connected calendars; the admin picks one): tooltip on a period where the admin's own calendar is busy. Informal admin voice, short; no gender forms."
     },
     {
       "key": "You are watching live, nobody can write here.",
@@ -34380,7 +34380,7 @@
         "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaEventRow/CalendarAgendaEventRow.tsx",
         "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): the admin's own answer to an invitation: declined. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): the admin's own answer to an invitation: declined. Informal admin voice, short; no gender forms."
     },
     {
       "key": "You declined a voice chat with %agentName%",
@@ -34402,7 +34402,7 @@
       "usedIn": [
         "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack): note when the admin cannot use this connection in this space. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack): note when the admin cannot use this connection in this space. Informal admin voice, short; no gender forms."
     },
     {
       "key": "You missed a voice chat with %agentName%",
@@ -34448,7 +34448,7 @@
       "usedIn": [
         "src/widgets/CalendarFreeSlotsConversationWidget/CalendarFreeSlotsConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, free-times widget (free slots in the admin's connected calendars; the admin picks one): line after the admin picked a slot; %slot% is a day and time. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, free-times widget (free slots in the admin's connected calendars; the admin picks one): line after the admin picked a slot; %slot% is a day and time. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "You see the last read.",
@@ -34697,7 +34697,7 @@
       "usedIn": [
         "src/widgets/ConnectionStatusConversationWidget/ConnectionStatusConversationWidget.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack): heading over the admin's connections. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack): heading over the admin's connections. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Your message is over the %maxLength% character limit",
@@ -34913,7 +34913,7 @@
       "usedIn": [
         "src/chat/parts/AgentModelPicker.tsx"
       ],
-      "hint": "Second price line of an AI model in the model picker of the admin's AI assistant window (a compact button in the window's top bar that opens a list of AI models with their list prices): the higher prices per one million input / output tokens once a request is longer than %tokens% tokens (e.g. 272,000). Keep the placeholders."
+      "hint": "Second price line of an AI model in the model picker of the AI assistant window (a compact button in the window's top bar that opens a list of AI models with their list prices): the higher prices per one million input / output tokens once a request is longer than %tokens% tokens (e.g. 272,000). Keep the placeholders."
     },
     {
       "key": "account",
@@ -35053,7 +35053,7 @@
       "usedIn": [
         "src/widgets/_shared/connections/ConnectionLevelLadder.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, permission widget of a connection (the ladder of levels such as \"Read only\", \"Ask first\", \"Send on its own\"; the level the assistant's step needs): small tag on a level of the ladder: this level is allowed for the connection. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, permission widget of a connection (the ladder of levels such as \"Read only\", \"Ask first\", \"Send on its own\"; the level the assistant's step needs): small tag on a level of the ladder: this level is allowed for the connection. Informal admin voice, short; no gender forms."
     },
     {
       "key": "already loaded",
@@ -35429,7 +35429,7 @@
       "usedIn": [
         "src/chat/parts/AgentModelPicker.tsx"
       ],
-      "hint": "Part of the price line of an AI model in the model picker of the admin's AI assistant window (a compact button in the window's top bar that opens a list of AI models with their list prices): price per one million input tokens written into the prompt cache; %price% is an amount like '2,50 $'. Lowercase, follows a middle dot."
+      "hint": "Part of the price line of an AI model in the model picker of the AI assistant window (a compact button in the window's top bar that opens a list of AI models with their list prices): price per one million input tokens written into the prompt cache; %price% is an amount like '2,50 $'. Lowercase, follows a middle dot."
     },
     {
       "key": "call_tool named no tool",
@@ -36248,7 +36248,7 @@
       "usedIn": [
         "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): part of a row line \"address · for the whole space\": the connection is shared with everyone in the agent space (the admin team). Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): part of a row line \"address · for the whole space\": the connection is shared with everyone in the agent space (the admin team). Informal admin voice, short; no gender forms."
     },
     {
       "key": "forced: %tool%",
@@ -36831,7 +36831,7 @@
       "usedIn": [
         "src/widgets/_shared/connections/ConnectionLevelLadder.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, permission widget of a connection (the ladder of levels such as \"Read only\", \"Ask first\", \"Send on its own\"; the level the assistant's step needs): small tag on the level the assistant's step needs. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, permission widget of a connection (the ladder of levels such as \"Read only\", \"Ask first\", \"Send on its own\"; the level the assistant's step needs): small tag on the level the assistant's step needs. Informal admin voice, short; no gender forms."
     },
     {
       "key": "needed: %level%",
@@ -37028,7 +37028,7 @@
         "src/admin/conversations/outcome-words.ts",
         "src/widgets/_shared/connections/ConnectionLevelLadder.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, permission widget of a connection (the ladder of levels such as \"Read only\", \"Ask first\", \"Send on its own\"; the level the assistant's step needs): small tag on a level of the ladder that is not allowed for the connection. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, permission widget of a connection (the ladder of levels such as \"Read only\", \"Ask first\", \"Send on its own\"; the level the assistant's step needs): small tag on a level of the ladder that is not allowed for the connection. Informal admin voice, short; no gender forms."
     },
     {
       "key": "not applied",
@@ -37132,7 +37132,7 @@
       "usedIn": [
         "src/widgets/_shared/connections/ConnectionLevelLadder.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, permission widget of a connection (the ladder of levels such as \"Read only\", \"Ask first\", \"Send on its own\"; the level the assistant's step needs): small tag on a level this application does not offer for the connection. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, permission widget of a connection (the ladder of levels such as \"Read only\", \"Ask first\", \"Send on its own\"; the level the assistant's step needs): small tag on a level this application does not offer for the connection. Informal admin voice, short; no gender forms."
     },
     {
       "key": "not readable",
@@ -37355,7 +37355,7 @@
       "usedIn": [
         "src/chat/parts/AgentSidePane.tsx"
       ],
-      "hint": "Sentence fragment after a percentage ring (e.g. \"81 %\") in the side pane of the admin's AI assistant chat: that share of the AI model's context window was in use at the latest call to the model. Starts lower case because it follows the number."
+      "hint": "Sentence fragment after a percentage ring (e.g. \"81 %\") in the side pane of the AI assistant chat: that share of the AI model's context window was in use at the latest call to the model. Starts lower case because it follows the number."
     },
     {
       "key": "off",
@@ -37459,7 +37459,7 @@
       "usedIn": [
         "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): part of a row line \"address · only for its owner\": the connection is private to the admin who connected it (seen by another person). Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): part of a row line \"address · only for its owner\": the connection is private to the admin who connected it (seen by another person). Informal admin voice, short; no gender forms."
     },
     {
       "key": "only for you",
@@ -37469,7 +37469,7 @@
       "usedIn": [
         "src/widgets/ConnectionStatusConversationWidget/shared/connection-status-lines.ts"
       ],
-      "hint": "In the chat window of the admin's AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): part of a row line \"address · only for you\": the connection is private to the viewing admin. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, connection status widget (the state of a connected account the assistant works with: Google, mailbox, Slack, and the overview \"Your connections\"): part of a row line \"address · only for you\": the connection is private to the viewing admin. Informal admin voice, short; no gender forms."
     },
     {
       "key": "only in its owner's own conversations",
@@ -39024,7 +39024,7 @@
       "usedIn": [
         "src/widgets/MailThreadConversationWidget/MailThreadMessage/MailThreadMessage.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, mail thread widget (one e-mail conversation of the admin's connected mailbox): line under a mail's sender naming its recipients; %recipients% is a list of names or addresses. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, mail thread widget (one e-mail conversation of the admin's connected mailbox): line under a mail's sender naming its recipients; %recipients% is a list of names or addresses. The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
     },
     {
       "key": "today",
@@ -39038,7 +39038,7 @@
         "src/admin/conversations/AgentConversationsScreen.tsx",
         "src/widgets/CalendarAgendaConversationWidget/CalendarAgendaList/CalendarAgendaList.tsx"
       ],
-      "hint": "In the chat window of the admin's AI assistant, list of the assistant's conversations and the calendar agenda: word \"today\" as a day label in lists and the agenda. Informal admin voice, short; no gender forms."
+      "hint": "In the chat window of the AI assistant, list of the assistant's conversations and the calendar agenda: word \"today\" as a day label in lists and the agenda. Informal admin voice, short; no gender forms."
     },
     {
       "key": "today, %time%",
@@ -40211,7 +40211,7 @@
       "usedIn": [
         "src/admin/connections/agent-connections-context.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant: help text under the visibility choice; %label% is the name of the shared option in quotation marks (use the target language's quotation marks). %agentName% is filled with the assistant's name and stays as it is."
+      "hint": "Connections of the AI assistant: help text under the visibility choice; %label% is the name of the shared option in quotation marks (use the target language's quotation marks). %agentName% is filled with the assistant's name and stays as it is."
     },
     {
       "key": "“%name%”",
@@ -40236,7 +40236,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it: toast after a folder, shared drive or file was added to the connection. %name% is the name of the folder, shared drive or file and stays as it is."
+      "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it: toast after a folder, shared drive or file was added to the connection. %name% is the name of the folder, shared drive or file and stays as it is."
     },
     {
       "key": "“%name%” released to %agentName%",
@@ -40249,7 +40249,7 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
       ],
-      "hint": "Connections of the admin's AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it: toast after a folder was released to the assistant's own Google account. %name% is the name of the folder, shared drive or file and stays as it is. %agentName% is filled with the assistant's name and stays as it is."
+      "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it: toast after a folder was released to the assistant's own Google account. %name% is the name of the folder, shared drive or file and stays as it is. %agentName% is filled with the assistant's name and stays as it is."
     },
     {
       "key": "“Also external people” (Slack Connect, guests): %botName% names no internal data, “Always reads along” is off.",
@@ -40335,7 +40335,7 @@
       "usedIn": [
         "src/chat/parts/AgentModelPicker.tsx"
       ],
-      "hint": "Short cost hint next to an AI model in the model picker of the admin's AI assistant window (a compact button in the window's top bar that opens a list of AI models with their list prices): the model costs about %factor% times as much as the standard model %model%. Keep '≈', '×' and both placeholders unchanged."
+      "hint": "Short cost hint next to an AI model in the model picker of the AI assistant window (a compact button in the window's top bar that opens a list of AI models with their list prices): the model costs about %factor% times as much as the standard model %model%. Keep '≈', '×' and both placeholders unchanged."
     },
     {
       "key": "≈ Tokens",

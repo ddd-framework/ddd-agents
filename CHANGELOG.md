@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Translator hints name no audience.** The hints in `i18n-keys.json` say "the AI assistant" instead of "the admin's
+  AI assistant", so a host whose users are customers needs no rewording. Keys and texts are unchanged.
+
 ## 3.15.0 (2026-12-22)
 
 ### Added
