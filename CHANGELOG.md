@@ -1,5 +1,64 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Space memories are shared by everyone who may use the space (visible change).** A BUSINESS memory belongs to its
+  space, not to the account that stated it: reading and listing, the similarity search, the duplicate check and
+  superseding work per space (`DBAgentMemories::applyScope()`, `findCurrentMemoryByContentHash()`). In a shared space
+  (team space) the members now see, search, correct and forget each other's BUSINESS memories; USER memories stay per
+  account (they hold in every space of the account and still stay out of a shared conversation). A personal space is
+  unchanged (one member). Read rights follow the space (`DBAgentMemory` → new
+  `AgentAccountRightsService::applyAgentMemoryReadRights()`): account-level rows by the account rule as before; a space
+  row when the reader may read the space — the read rights of the space repository (an application's override of
+  `DBAgentSpace::applyReadRightsQuery()` included) embedded as a subquery, asked fresh; never a row of another
+  account's personal space, never one of a shared space the reader is no member of (unlike a conversation, also not by
+  its author after leaving the audience). Readers of every row read all (new per-table predicate
+  `isAccountReaderOfAllAgentMemories()`). An application whose `applyNonAdminAccountCondition()` joins tables gets its
+  condition on every memory row (narrower, never wider) and overrides `applyAgentMemoryReadRights()` to open its space
+  memories. No signature of the port changed.
+- **`AgentMemory::$accountId` is provenance on a space memory and may be empty.** It is never a filter of a read, the
+  dedup or the curation; rows without an author are read, listed, searched, deduplicated, superseded, forgotten and
+  shown (the memory line names no author). `#[NotNull]` is gone from the property (the generated model:
+  `?int $accountId`); every write path still sets it.
+- **A new memory is written with a strict insert** (`AgentMemoryStoreService::persistMemory()`; an edit stays an
+  update). A collision on the unique dedup key returns the current row of that key instead of throwing (new
+  `DBAgentMemories::findCurrentMemoryByScopeKeyAndContentHashIgnoringRights()`).
+- The skill text of `Agent.Memory` says that a BUSINESS memory of a space several people work in is read, corrected
+  and forgotten by all of them.
+
+### Fixed
+
+- **Two members stating the same sentence in one space no longer hit the unique key.** The duplicate lookup was
+  filtered by account, so the second member's write ran into the unique `virtualCurrentDedupKey`
+  (`s:<agentSpaceId>|<contentHash>`). The lookup now works per space and finds the first member's row (`remember`
+  answers "Already remembered.", the curation skips its ADD); a write that misses it anyway gets that row back.
+
+### Adoption
+
+- **DDL:** `AgentMemories.accountId` becomes nullable — MariaDB
+  `ALTER TABLE AgentMemories MODIFY accountId INT UNSIGNED NULL DEFAULT NULL`, PostgreSQL
+  `ALTER TABLE "AgentMemories" ALTER COLUMN "accountId" DROP NOT NULL` (the schema diff shows it as a MODIFY
+  `allowsNull`; the foreign key stays). The code runs before it: every write path sets the column; only rows that
+  already have no author need it (a table that already allows NULL needs nothing). Regenerate the models
+  (`app:generate-doctrine-models-for-entities`).
+- **A mapped memory table (`Base.Repo.database.tableNames`) works on every path.** Nothing in the package names the
+  memory table: the raw closing and forgetting of the store use `DBAgentMemoryModel::getTableName()`, the reads, the
+  writes, the embedding repair (`app:agent:repair-zero-embeddings`, DQL over the model class) and the evaluation
+  purge's column list take the model; no backfill touches the table. After the regenerated models every path uses the
+  mapped name (tested with the table under another name on both engines).
+- **A host's `virtualCurrentDedupKey` written as `IF(validTo IS NULL AND invalidatedAt IS NULL, CONCAT_WS('|',
+  scopeKey, contentHash), NULL) STORED`** computes the same key as the package's `CASE WHEN … END` and works with this
+  code. `app:agent:check-installation` checks tables only and does not flag it. The framework's schema diff (MariaDB)
+  does: `AgentMemories` ALTER_TABLE DESTRUCTIVE, a virtual-column MODIFY of `virtualCurrentDedupKey` with
+  `changedAttributes: ["generationExpression"]` (live `if(`validTo` is null and …,NULL)` vs. the package's
+  `CASE WHEN … ELSE NULL END`), executed as `DROP COLUMN` + `ADD COLUMN … GENERATED ALWAYS AS (CASE …) STORED`; it is
+  copy-forcing, so on a table above 100 MB or 100,000 rows the direct apply is blocked. On MariaDB the DROP also drops
+  the unique index `uniq_virtualCurrentDedupKey`, which that apply does not add back: the next diff shows
+  `CREATE UNIQUE INDEX … uniq_virtualCurrentDedupKey` (ADDITIVE) — apply it right after, or keep the host's
+  expression and ignore the MODIFY.
+
 ## 3.20.1 (2026-12-23)
 
 ### Fixed

@@ -26,7 +26,7 @@ class DBAgentMemoryModel extends DoctrineModel
 	public static array $virtualColumns = ['virtualCurrentDedupKey' => [ 'createIndex' => false, 'stored' => true, 'as' => '(CASE WHEN validTo IS NULL AND invalidatedAt IS NULL THEN CONCAT_WS(\'|\', scopeKey, contentHash) ELSE NULL END)', 'referenceColumn' => 'currentDedupKey', 'referenceColumnStored' => false, ]];
 
 	#[ORM\Column(type: 'integer')]
-	public int $accountId;
+	public ?int $accountId;
 
 	#[ORM\Column(type: 'integer')]
 	public ?int $agentSpaceId;
@@ -89,7 +89,7 @@ class DBAgentMemoryModel extends DoctrineModel
 
 	#[ORM\ManyToOne(targetEntity: DBAccountModel::class)]
 	#[ORM\JoinColumn(name: 'accountId', referencedColumnName: 'id')]
-	public DBAccountModel $account;
+	public ?DBAccountModel $account;
 
 	#[ORM\ManyToOne(targetEntity: DBAgentSpaceModel::class)]
 	#[ORM\JoinColumn(name: 'agentSpaceId', referencedColumnName: 'id')]

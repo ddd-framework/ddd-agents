@@ -35,7 +35,8 @@ when they said the earlier value and ask which is right; do not decide yourself.
     personal fact the owner shared);
   - SOLUTION: the owner's own approach or a learned outcome worth repeating.
   A memory about the owner as a person (their name, family, how to address them) is `subject: USER` and holds in every
-  space; a memory about the business is `subject: BUSINESS` (the default) and belongs to this space.
+  space; a memory about the business is `subject: BUSINESS` (the default) and belongs to this space — in a space
+  several people work in, all of them read, correct and forget it.
   **Not a memory:** a decision about a record another skill manages — a topic the owner turns down, an entry of a
   shared list or catalog, a setting. When the owner states such a decision, load the skill that owns the record
   (`loadSkills`) and record it with that skill's tool instead of a memory, so it reaches everyone who works from that

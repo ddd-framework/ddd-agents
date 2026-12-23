@@ -29,12 +29,13 @@ use DDD\Infrastructure\Traits\Serializer\Attributes\HideProperty;
 use DDD\Infrastructure\Validation\Constraints\Choice;
 use DateTimeZone;
 use Symfony\Component\Validator\Constraints\Length;
-use Symfony\Component\Validator\Constraints\NotNull;
 
 /**
- * A durable memory of the owner that holds across conversations: a standing directive for the agent, a soft fact about
- * the owner or the business, or a reusable approach. It belongs to an account; a memory about the business of one space
- * also names that space, a memory about the owner as a person names none (it holds in every space of the account).
+ * A durable memory that holds across conversations: a standing directive for the agent, a soft fact about the owner or
+ * the business, or a reusable approach. A memory about the owner as a person (subject USER) belongs to the account and
+ * holds in every space of the account; a memory about the business (subject BUSINESS) belongs to the space of the
+ * conversation it was said in and is shared by everyone who may use that space — in a shared space the members read,
+ * search, confirm and supersede each other's memories. Its `accountId` then only records who stated it.
  *
  * Bitemporal: a newer value closes the old row ({@see $validTo}, {@see $invalidatedAt}, {@see $supersededByMemoryId})
  * instead of overwriting it, so the history stays readable; the agent's paths never delete a row.
@@ -99,18 +100,21 @@ class AgentMemory extends Entity implements LlmMarkdownRenderable
     /** @var int The longest content stored; a longer one is cut (the hash, the embedding and every prompt see the cut text) */
     public const int MAX_CONTENT_CHARS = 1000;
 
-    /** @var int|null The owning account: the read-rights anchor; set on every row */
-    #[NotNull]
-    public ?int $accountId;
+    /**
+     * @var int|null The account of a memory of the account level (its owner and read-rights anchor). On a memory of a
+     * space it is provenance only — who stated it —, never a filter: the space's memories are shared by everyone who
+     * may use the space. Every write path sets it; a stored space memory may hold none (unknown author).
+     */
+    public ?int $accountId = null;
 
-    /** @var Account|null The owning account */
+    /** @var Account|null The account of {@see $accountId} */
     #[LazyLoad(addAsParent: true)]
     public ?Account $account;
 
     /**
      * @var int|null The space a memory about the business belongs to; empty = account level (a memory about the owner,
-     * or a memory said in a conversation without a space). Read "for a space" means this space's rows plus the
-     * account-level rows.
+     * or a memory said in a conversation without a space). Read "for a space" means every row of this space plus
+     * the account-level rows of the reading account.
      */
     public ?int $agentSpaceId = null;
 
@@ -223,7 +227,8 @@ class AgentMemory extends Entity implements LlmMarkdownRenderable
     }
 
     /**
-     * Binds the memory to the account and, for a memory of a space, to that space.
+     * Binds the memory to the account that states it and, for a memory of a space, to that space (where the account is
+     * then the author only).
      *
      * @param int $accountId
      * @param int|null $agentSpaceId Empty = account level

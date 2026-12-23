@@ -114,7 +114,7 @@ search falls back to a text match, and the embedding repair re-embeds the rows o
 
 | Column | Meaning |
 |---|---|
-| `accountId` | the owning account, set on every row; the read-rights anchor (`AgentAccountRightsService`) |
+| `accountId` | account level: the owning account and its read-rights anchor; a memory of a space: who stated it (provenance only, never a filter; may be empty = author unknown) |
 | `agentSpaceId` | the space of a memory about the business; empty = account level (a memory about the owner as a person, or one said without a space) |
 | `memoryType` | `DIRECTIVE` (injected into every conversation of its scope), `FACT`, `SOLUTION` (searched on demand) |
 | `subject` | `USER` (about the owner as a person → account level) or `BUSINESS` (→ the conversation's space) |
@@ -128,7 +128,33 @@ Memories outlive the conversation they came from: the owner's delete is soft (`A
 `sourceMessageId` keeps pointing at a message row that exists; a link "open the source conversation" gets 404 from
 `findVisibleToCustomer()` and says "conversation deleted".
 
-A read "for a space" returns the account-level rows and that space's rows, never those of the account's other spaces.
+A read "for a space" returns the reading account's account-level rows and EVERY row of that space, never those of
+another space.
+
+**Space memories are shared.** A memory of a space (subject `BUSINESS`) belongs to the space, not to the account that
+stated it: everyone who may use the space lists, searches, finds as a duplicate, supersedes and forgets it. In a
+personal space that is its owner alone (nothing changes); in a shared space (a team space) every member of its audience;
+in an application's own space whoever the application lets read it. A memory of the account level (subject `USER`)
+stays its account's and holds in every space of the account (in a shared conversation it stays out, see the data-flow
+rule of `keepOnlyMemoriesFitForConversationSpaceId()`).
+
+- **Read rights** (`DBAgentMemory` → `AgentAccountRightsService::applyAgentMemoryReadRights()`): an account-level row by
+  the account rule (`applyNonAdminAccountCondition()`, an application's hierarchy included); a space row when the
+  reader may read the space — the read rights of the space repository (`DBAgentSpace::applyReadRightsQuery()`, an
+  application's override included) embedded as a subquery, asked fresh on every read; never a row of another account's
+  personal space, never one of a shared space whose audience the reader does not belong to — the author included once
+  it left the audience. A reader of every memory (`AgentAccountRightsService::isAccountReaderOfAllAgentMemories()`, default: a reader of every
+  agent row) reads all. An application whose account condition joins tables of its own gets that condition on every
+  row (narrower, never wider) and overrides `applyAgentMemoryReadRights()` to open its space memories.
+- **Provenance:** `accountId` of a space memory says who stated it. It is never compared by a read, the dedup or the
+  curation, and it may be empty: rows without an author are read, searched, deduplicated, superseded, forgotten and
+  shown (the memory line names no author) like any other.
+- **Dedup per space:** the unique dedup key of a space memory is its scope key (`s:` and the space id) with the
+  content hash. `findCurrentDuplicateOfContent()`
+  looks the space up without the account, so two members stating the same sentence find one row; a new memory that
+  still collides (two writes at the same moment, or a row the caller's rights hide) gets the current row of the key
+  back from `persistMemory()` instead of a unique violation (`DBAgentMemories::findCurrentMemoryByScopeKeyAndContentHashIgnoringRights()`).
+  A new memory is written with a strict insert, an edit with an update.
 
 **Curation** (`AgentMemoryCurationService`, model calls in `AgentMemoryCurationModelCallsService`): after an owner turn
 of a conversation where the owner was present (never a scheduled, background, delegated, supervisor or evaluation run),
@@ -198,7 +224,16 @@ whose `skillPackages.php` replaces the package's file lists `AISkill::AGENT_MEMO
 
 **Adopting the store with an existing memory table.** A host that already keeps memories in its own table maps the
 store onto it through `tableNames` (its database config, `Base.Repo.database.tableNames`) only when the columns match the table above;
-otherwise it keeps its own component.
+otherwise it keeps its own component. Every statement on the memory table takes the name from the model
+(`DBAgentMemoryModel::getTableName()` for the raw closing and forgetting of the store, the model class in the DQL of the
+repositories, the embedding repair and the purge's column list): after the models are regenerated
+(`app:generate-doctrine-models-for-entities`) every path uses the mapped table, no hardcoded name remains. A host's
+generated column `virtualCurrentDedupKey` written as `IF(validTo IS NULL AND invalidatedAt IS NULL, CONCAT_WS('|',
+scopeKey, contentHash), NULL) STORED` computes the same key; `app:agent:check-installation` compares tables only and
+says nothing about it, while the framework's schema diff (MariaDB) reports it as a MODIFY of the virtual column
+(`generationExpression`, DESTRUCTIVE: a DROP and an ADD of the column). Applying it is optional; on MariaDB the DROP takes
+the unique index on the column with it, and the next diff adds it back (`uniq_virtualCurrentDedupKey`) — apply that one
+too, or keep the host's expression.
 
 ## 8. The memory store as the host port
 
@@ -211,7 +246,7 @@ A host whose memories live in rows of its own puts a same-path subclass of the s
 switches memory on. It answers the port from its rows and fills `AgentMemory` as the carrier: `id` = the host row's
 id, `accountId` / `agentSpaceId` the scope, `memoryType`, `content`, `validFrom` / `validTo`. The scope arguments stay
 `(int $accountId, ?int $agentSpaceId)`; an empty space means account level, and a read for a space returns the
-account-level rows plus that space's.
+account-level rows of the account plus every row of that space (whoever stated it).
 
 | Port method | Answers |
 |---|---|

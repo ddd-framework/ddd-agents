@@ -12,13 +12,16 @@ use DDD\Domain\Base\Repo\DB\DBEntitySet;
 use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
+use DDD\Infrastructure\Services\DDDService;
 use Psr\Cache\InvalidArgumentException;
 use ReflectionException;
 
 /**
  * The set repository of {@see AgentMemory}. Every read takes the scope as an account id plus an optional space id:
- * with a space it reads the account-level memories of the account and the memories of that space, without one the
- * account-level memories only (never those of the account's spaces).
+ * with a space it reads the account-level memories of the account and ALL memories of that space — whoever stated them
+ * (a space memory is shared by everyone who may use the space; its `accountId` is provenance only and may be empty) —,
+ * without one the account-level memories of the account only (never those of a space). The read rights of the
+ * memory repository apply on top ({@see DBAgentMemory::applyReadRightsQuery()}).
  *
  * @method AgentMemories|null find(DoctrineQueryBuilder $queryBuilder = null, $useEntityRegistrCache = true)
  */
@@ -146,8 +149,9 @@ class DBAgentMemories extends DBEntitySet
     }
 
     /**
-     * The current memory of exactly this scope (the space, or the account level when `$agentSpaceId` is empty) with
-     * this content hash, or null.
+     * The current memory of exactly this scope with this content hash, or null: with a space the space's current memory
+     * whoever stated it (`$accountId` is not compared — two members stating the same sentence find one row), without
+     * one the account-level memory of `$accountId`.
      *
      * @param int $accountId
      * @param int|null $agentSpaceId
@@ -162,10 +166,10 @@ class DBAgentMemories extends DBEntitySet
     {
         $alias = static::getBaseModelAlias();
         $queryBuilder = static::createQueryBuilder();
-        $queryBuilder->andWhere("$alias.accountId = :accountId")->setParameter('accountId', $accountId);
         if ($agentSpaceId !== null) {
             $queryBuilder->andWhere("$alias.agentSpaceId = :agentSpaceId")->setParameter('agentSpaceId', $agentSpaceId);
         } else {
+            $queryBuilder->andWhere("$alias.accountId = :accountId")->setParameter('accountId', $accountId);
             $queryBuilder->andWhere("$alias.agentSpaceId IS NULL");
         }
         $this->applyCurrentValidity($queryBuilder, $alias);
@@ -177,7 +181,8 @@ class DBAgentMemories extends DBEntitySet
     }
 
     /**
-     * The scope condition: the account's account-level rows, plus the rows of `$agentSpaceId` when one is given.
+     * The scope condition: the account's account-level rows, plus every row of `$agentSpaceId` when one is given (the
+     * space's memories are shared; their `accountId` is not compared and may be empty).
      *
      * @param DoctrineQueryBuilder $queryBuilder
      * @param string $alias
@@ -187,14 +192,45 @@ class DBAgentMemories extends DBEntitySet
      */
     protected function applyScope(DoctrineQueryBuilder $queryBuilder, string $alias, int $accountId, ?int $agentSpaceId): void
     {
-        $queryBuilder->andWhere("$alias.accountId = :scopeAccountId")->setParameter('scopeAccountId', $accountId);
+        $queryBuilder->setParameter('scopeAccountId', $accountId);
         if ($agentSpaceId === null) {
-            $queryBuilder->andWhere("$alias.agentSpaceId IS NULL");
+            $queryBuilder->andWhere("$alias.accountId = :scopeAccountId AND $alias.agentSpaceId IS NULL");
             return;
         }
         $queryBuilder
-            ->andWhere("($alias.agentSpaceId IS NULL OR $alias.agentSpaceId = :scopeAgentSpaceId)")
+            ->andWhere("(($alias.accountId = :scopeAccountId AND $alias.agentSpaceId IS NULL) OR $alias.agentSpaceId = :scopeAgentSpaceId)")
             ->setParameter('scopeAgentSpaceId', $agentSpaceId);
+    }
+
+    /**
+     * The current row of the dedup key `$scopeKey` + `$contentHash` (the generated unique column), read past the
+     * rights: the row a write that collided on that key ran into. Null when none is current.
+     *
+     * @param string $scopeKey
+     * @param string $contentHash
+     * @return AgentMemory|null
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function findCurrentMemoryByScopeKeyAndContentHashIgnoringRights(string $scopeKey, string $contentHash): ?AgentMemory
+    {
+        $alias = static::getBaseModelAlias();
+        $queryBuilder = static::createQueryBuilder();
+        $queryBuilder
+            ->andWhere("$alias.scopeKey = :dedupScopeKey")
+            ->andWhere("$alias.contentHash = :dedupContentHash")
+            ->setParameter('dedupScopeKey', $scopeKey)
+            ->setParameter('dedupContentHash', $contentHash)
+            ->orderBy("$alias.id", 'DESC');
+        $this->applyCurrentValidity($queryBuilder, $alias);
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            return $this->find($queryBuilder, false)?->first();
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
     }
 
     /**

@@ -23,6 +23,7 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
 use DDD\Infrastructure\Services\DDDService;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Psr\Cache\InvalidArgumentException;
 use ReflectionException;
 
@@ -33,8 +34,11 @@ use ReflectionException;
  * the curation after a turn ({@see AgentMemoryCurationService}), the embedding repair and the evaluation purge. Nothing
  * outside the store, its repositories and its entities names the package's memory table or one of its columns.
  *
- * The default answers from the package's table (`AgentMemories`): reads by scope (an account plus an optional space),
- * the similarity search, the write (cut, hash, embed, store) and the bitemporal closing of a row.
+ * The default answers from the package's table (`AgentMemories`, or the name the application maps it to in
+ * `Base.Repo.database.tableNames`: every raw statement takes the name from the model): reads by scope (an account
+ * plus an optional space; a space's memories are shared by everyone who may use the space, the row's `accountId` only
+ * says who stated it and may be empty), the similarity search, the write (cut, hash, embed, store) and the bitemporal
+ * closing of a row.
  *
  * A host that keeps memories in rows of its own puts a same-path subclass of this service under its root namespace
  * and answers the port's methods from its rows; {@see AgentMemory} is the carrier it fills (its `id` is the host row's
@@ -133,7 +137,8 @@ class AgentMemoryStoreService extends EntitiesService
     }
 
     /**
-     * The current memory of exactly this scope that holds the same content (after normalization), or null.
+     * The current memory of exactly this scope that holds the same content (after normalization), or null. With a space
+     * it is the space's memory whoever stated it; without one the account-level memory of `$accountId`.
      *
      * @param int $accountId
      * @param int|null $agentSpaceId
@@ -155,7 +160,11 @@ class AgentMemoryStoreService extends EntitiesService
 
     /**
      * Stores a memory: cuts the content, stamps the scope key and the content hash, embeds the content and writes the
-     * row (insert or update).
+     * row — a new memory with a strict insert, an edit (a memory with an id) as an update.
+     *
+     * A new memory whose scope already holds the same content as a current row (the unique dedup key: two members of a
+     * space stating the same sentence at once, or a duplicate the caller's lookup could not see) is not stored a second
+     * time: the current row is returned instead, so the caller confirms the memory that exists.
      *
      * @param AgentMemory $agentMemory
      * @return AgentMemory
@@ -171,7 +180,42 @@ class AgentMemoryStoreService extends EntitiesService
             $agentMemory->validFrom = new DateTime('now');
         }
         $this->embedMemory($agentMemory);
-        return $this->update($agentMemory, 0);
+        try {
+            $storedMemory = isset($agentMemory->id) ? $this->update($agentMemory, 0) : $this->insert($agentMemory, 0);
+            return $storedMemory instanceof AgentMemory ? $storedMemory : $agentMemory;
+        } catch (UniqueConstraintViolationException $uniqueConstraintViolation) {
+            if (isset($agentMemory->id)) {
+                // an edit whose new content another current memory of the scope already holds
+                throw $uniqueConstraintViolation;
+            }
+            $currentDuplicate = $this->findCurrentDuplicateOfScopeKeyIgnoringRights($agentMemory);
+            if ($currentDuplicate === null) {
+                throw $uniqueConstraintViolation;
+            }
+            return $currentDuplicate;
+        }
+    }
+
+    /**
+     * The current row that holds the dedup key of `$agentMemory` (its scope key and content hash), read past the rights:
+     * the row a new memory collided with. Null without a scope key or when none is current.
+     *
+     * @param AgentMemory $agentMemory a memory prepared for persistence ({@see AgentMemory::prepareForPersistence()})
+     * @return AgentMemory|null
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    protected function findCurrentDuplicateOfScopeKeyIgnoringRights(AgentMemory $agentMemory): ?AgentMemory
+    {
+        if (!isset($agentMemory->scopeKey, $agentMemory->contentHash)) {
+            return null;
+        }
+        return $this->getEntitySetRepoClassInstance()->findCurrentMemoryByScopeKeyAndContentHashIgnoringRights(
+            $agentMemory->scopeKey,
+            $agentMemory->contentHash
+        );
     }
 
     /**

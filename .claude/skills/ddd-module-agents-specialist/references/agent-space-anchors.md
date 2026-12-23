@@ -86,6 +86,10 @@ The table: `app:entity:show-sql AgentSpaceAnchor` or the schema diff; the packag
   a reader of every row gets no exception. Every other space: the rules as before.
 - **Anchors** (`DBAgentSpaceAnchor`): the own personal anchor and the shared anchors of the member's audiences; written
   only past the rights by the service.
+- **Memories** (`DBAgentMemory` → `AgentAccountRightsService::applyAgentMemoryReadRights()`): a memory of a space
+  follows the space, not its author — whoever may read the space reads its memories (the read rights of the space
+  repository as a subquery); never one of another account's personal space, never one of a shared space whose audience
+  the reader does not belong to, the author included once it left. Account-level memories stay their account's.
 
 ## Host hooks (`AgentSpaceAnchorsService`, same-path subclass)
 
@@ -311,6 +315,11 @@ the space (the customer's name, an icon, a group heading). Every key is one shar
   own-account exception compares the row's account with the reader's id itself, never through the host's condition.
   The owner of a conversation still reads it by id after losing the membership (no work, search or recall there).
   Nothing changes for a host with one shared space: its members read as before.
+- **Memories:** the BUSINESS memories of a team space are the space's: every member lists, searches, finds as a
+  duplicate, supersedes and forgets the memories any member stated (the row's `accountId` records the author only and
+  may be empty); two members stating the same sentence leave one row. USER memories stay per account and never enter a
+  team conversation (section "Data flow between kinds"). A member who leaves the audience stops reading them, its own
+  included. Details: the context skill's memory reference, "Space memories are shared".
 
 ## Shared spaces beside the host's own spaces
 
