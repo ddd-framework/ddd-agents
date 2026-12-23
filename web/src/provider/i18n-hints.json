@@ -2064,5 +2064,8 @@
   "Evaluation suites": "On the screen of one evaluation run and on the quality screen (test runs of the agent through fixed cases): what the run covers, here the configured collections of test cases run together. Short label.",
   "Tool cases": "On the screen of one evaluation run and on the quality screen (test runs of the agent through fixed cases): what the run covers, here test cases that check single tool calls of the agent. Short label.",
   "Tool selection cases": "On the screen of one evaluation run and on the quality screen (test runs of the agent through fixed cases): what the run covers, here test cases that check which tools the agent chooses. Short label.",
-  "Run": "In the list of evaluation runs (test runs of the agent through fixed cases): column head above the name, number, start and starter of each run. One word."
+  "Run": "In the list of evaluation runs (test runs of the agent through fixed cases): column head above the name, number, start and starter of each run. One word.",
+  "Cases": "A column head of the admin area: the number of case runs of an evaluation run (finished, not run, skipped). Short, one word.",
+  "Models": "A column head of the admin area: the AI models an evaluation run used. Short, one word.",
+  "State": "A column head of the admin area: the state of an evaluation run (being prepared, running, being stopped, stopped, aborted, finished). Short, one word."
 }

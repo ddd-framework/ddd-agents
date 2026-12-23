@@ -7440,7 +7440,8 @@
       "usedIn": [
         "src/admin/evals/AgentEvalRunScreen.tsx",
         "src/admin/evals/AgentEvaluationScreen.tsx"
-      ]
+      ],
+      "hint": "A column head of the admin area: the number of case runs of an evaluation run (finished, not run, skipped). Short, one word."
     },
     {
       "key": "Cases a person has to take over.",
@@ -16482,7 +16483,8 @@
         "src/admin/connections/AgentConnectionChatConversationView.tsx",
         "src/admin/conversations/AgentConversationsScreen.tsx",
         "src/admin/evals/AgentEvaluationScreen.tsx"
-      ]
+      ],
+      "hint": "A column head of the admin area: the AI models an evaluation run used. Short, one word."
     },
     {
       "key": "Month",
@@ -27149,7 +27151,8 @@
         "src/admin/schedules/AgentSchedulesPanel.tsx",
         "src/voice/admin/AgentVoiceCallDetailScreen/AgentVoiceCallDetailScreen.tsx",
         "src/voice/admin/AgentVoiceCallsScreen/AgentVoiceCallsScreen.tsx"
-      ]
+      ],
+      "hint": "A column head of the admin area: the state of an evaluation run (being prepared, running, being stopped, stopped, aborted, finished). Short, one word."
     },
     {
       "key": "Statistics",
