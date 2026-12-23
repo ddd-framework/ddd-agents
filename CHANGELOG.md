@@ -42,6 +42,10 @@
   `clientId` and `uiStateJson` out of the run-state read of a conversation its metadata read called read-only and takes
   no delivery there; an automatic signal (render report, widget correction, parked ride-along) is not sent before the
   conversation's metadata arrived. Presence statements written before the update expire within 15 minutes.
+  What a host sees: a parent account, reseller or admin who writes into another account's conversation no longer gets
+  realtime (no listener credential, no mailbox: no push of the conversation, no ring of that account's calls) and follows
+  the conversation by polling the run state; its own client tool requests still reach it through that poll. Every
+  run-state read (the 2 s poll) costs one more read of the row under the write rights (the reader check).
 
 ### Changed
 
