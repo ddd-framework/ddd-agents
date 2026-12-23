@@ -70,6 +70,63 @@ class DBAgentEvalSuiteRunModel extends DoctrineModel
 	#[ORM\Column(type: 'string')]
 	public ?string $logDirectoryName;
 
+	#[ORM\Column(type: 'string')]
+	public ?string $status;
+
+	#[ORM\Column(type: 'string')]
+	public ?string $endReason;
+
+	#[ORM\Column(type: 'string')]
+	public ?string $origin;
+
+	#[ORM\Column(type: 'integer')]
+	public ?int $startedByAccountId;
+
+	#[ORM\Column(type: 'datetime')]
+	public ?DateTime $stopRequestedAt;
+
+	#[ORM\Column(type: 'integer')]
+	public ?int $stopRequestedByAccountId;
+
+	#[ORM\Column(type: 'datetime')]
+	public ?DateTime $heartbeatAt;
+
+	#[ORM\Column(type: 'string')]
+	public ?string $activeRunSlot;
+
+	#[ORM\Column(type: 'float')]
+	public ?float $maxCostInUSD;
+
+	#[ORM\Column(type: 'float')]
+	public ?float $estimatedCostInUSD;
+
+	#[ORM\Column(type: 'json')]
+	public mixed $costEstimate;
+
+	#[ORM\Column(type: 'json')]
+	public mixed $selection;
+
+	#[ORM\Column(type: 'string')]
+	public ?string $selectionSignature;
+
+	#[ORM\Column(type: 'integer')]
+	public ?int $casesPlanned = 0;
+
+	#[ORM\Column(type: 'integer')]
+	public ?int $casesSkipped = 0;
+
+	#[ORM\Column(type: 'integer')]
+	public ?int $casesWithoutVerdict = 0;
+
+	#[ORM\Column(type: 'json')]
+	public mixed $progress;
+
+	#[ORM\Column(type: 'string')]
+	public ?string $stage;
+
+	#[ORM\Column(type: 'integer')]
+	public ?int $followUpOfAgentEvalSuiteRunId;
+
 	#[ORM\Id]
 	#[ORM\GeneratedValue]
 	#[ORM\Column(type: 'integer')]

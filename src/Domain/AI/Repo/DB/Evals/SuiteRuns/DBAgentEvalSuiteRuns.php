@@ -14,7 +14,7 @@ use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
  */
 class DBAgentEvalSuiteRuns extends DBEntitySet
 {
-    /** Reads only the columns the table has: the cost columns may still miss ({@see DBAgentEvalSuiteRun}). */
+    /** Reads only the columns the table has: the cost or the job columns may still miss ({@see DBAgentEvalSuiteRun}). */
     use AgentConnectionAddedColumnsRepoSetTrait;
 
     public const string BASE_REPO_CLASS = DBAgentEvalSuiteRun::class;

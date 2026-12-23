@@ -120,7 +120,7 @@ curl -X POST 127.0.0.1:8088/api/conversations/start -H 'Content-Type: applicatio
   -d '{"aiConversationMessage": {"message": "Note: order coffee beans on Friday"}}'
 ```
 
-The reference kernel defines the eight transports with `sync://` and routes no message, so the turn runs inside the
+The reference kernel defines the nine transports with `sync://` and routes no message, so the turn runs inside the
 request, and its model answers come from a recording (`ReferenceScriptedModelTransport`), so no provider is called. It
 needs a database with the schema and the demo account (`bin/seed-demo-owner.sql`).
 

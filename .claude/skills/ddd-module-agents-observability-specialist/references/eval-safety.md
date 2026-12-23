@@ -2,7 +2,7 @@
 
 **Reader:** host developer and package maintainer
 
-Contents: the layers · the write gate · the eval marker · the eval tool block · writes to connected accounts · the outbound recipient guard · the host's part of the guard · what else the marker switches · what no layer covers · for the package maintainer · full class names
+Contents: the layers · the write gate · runs started in the admin · the eval marker · the eval tool block · writes to connected accounts · the outbound recipient guard · the host's part of the guard · what else the marker switches · what no layer covers · for the package maintainer · full class names
 
 An evaluation drives the real agent with real tools against a test agent space. What keeps it from writing to a
 customer's profile, mailing a real person or calling a real phone is a set of layers, each switched by the eval
@@ -52,6 +52,32 @@ restore bracket and the judged runs `runSim()` / `runSimWithRestore()`).
   `AgentEvalCaseRow::isSkipped()` (drift or the write gate: print SKIP, not N/A), `AgentEvalCaseRow::isWriteCaseNotAllowedHere()`,
   `AgentEvalCaseRows::countWriteCasesNotAllowedHere()` and `AgentEvalRunSummary::$writeCasesNotAllowedHere` (printed,
   not stored in the summary file).
+
+## Runs started in the admin
+
+A run started in the admin (`AdminAgentEvalsTrait`, [building-evaluation-in-the-host › eval runs in the
+admin](building-evaluation-in-the-host.md#eval-runs-in-the-admin-start-watch-stop)) spends real money without a person
+at a terminal. What guards it:
+
+- **Who may start or stop:** the host's access hook `throwForbiddenUnlessAgentEvalRunStartAllowed()` (refuses by
+  default), apart from the reads (`throwForbiddenUnlessAgentEvalsAllowed()`). Classify `POST /runs` and
+  `POST /runs/{evalRunId}/stop` as writes where the host classifies its admin routes.
+- **A cap, always:** no start without a cap (`cap_missing`), and the cap must cover the fresh estimate or the top of the
+  range of former runs (`cap_below_estimate`). The run stops starting cases once its measured plus charged cost
+  reaches the cap (CAP_REACHED; the rest NOT_RUN). No start while the usage log is off (`usage_log_off`): the cap
+  could not see the judge's and the decision model's cost.
+- **What the operator saw:** the start re-estimates and refuses when the confirmed estimate is more than
+  `AI.evalSuite.estimateToleranceForConfirmPercent` away (`estimate_changed`, the new estimate in the answer).
+- **Write cases on production:** the write gate's stage part (`AgentEvalRunnerService::findSettingOrStageReasonToRefuseWriteCases()`)
+  is asked when the suite PLANS: a write case this stage refuses becomes a SKIPPED row at once and starts no child
+  (the host's per-scope veto still runs in the child of every case that starts). The estimate counts them as skipped
+  and prices them at nothing.
+- **One run at a time** per stage (the UNIQUE `activeRunSlot`), admin and console alike; a console run that finds the
+  slot taken ends at once (exit 5).
+- **Never twice:** the transport `ai_eval_runs` has no retry and the worker claims the row once; a message a host does
+  not route is refused in the web request (START_FAILED), never run there.
+- **A stop or a worker restart** ends the running read cases at once and lets running writes finish and restore; the
+  stop grace of the consumer must cover the longest write case (at least 15 minutes).
 
 ## The eval marker
 
@@ -242,6 +268,9 @@ does not make.
   process-wide eval state is reset there too.
 
 ## Full class names
+
+`DDD\Presentation\Api\Admin\Quality\AdminAgentEvalsTrait` ·
+`DDD\Domain\AI\Services\Eval\AgentEvalSuiteRunJobsService` ·
 
 The classes this reference names, with their namespace (for the `use` lines of a host's code):
 `DDD\Domain\AI\Entities\Conversations\AIConversation` ·

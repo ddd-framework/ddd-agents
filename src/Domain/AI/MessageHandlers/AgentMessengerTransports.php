@@ -38,7 +38,15 @@ namespace DDD\Domain\AI\MessageHandlers;
  *   which finds the execution claimed and writes no substitute outcome: the call never runs twice, and a redelivery
  *   proves no dead worker (it also comes while a long call still runs). A detached call whose outcome a dead worker had
  *   stored is ended by it. A PHP fatal in the body reports itself through a shutdown function; a hard-killed process
- *   ends at the job's deadline. With `max_retries: 0` the redelivery is dropped before the handler.
+ *   ends at the job's deadline. With `max_retries: 0` the redelivery is dropped before the handler;
+ * - {@see self::EVAL_RUNS}: one eval run started in the admin per message ({@see Evals\AgentEvalSuiteRunMessage}), a
+ *   very long job (the whole run: minutes to hours). ONE consumer process (one run per slot; the run itself starts up
+ *   to `AI.evalSuite.adminStartMaxProcesses` case processes as children of the suite command, so size the host's
+ *   memory for 1 worker + 1 suite command + that many case processes of `AgentEvalConsoleCommand::CHILD_PROCESS_MEMORY_LIMIT`
+ *   each); `max_retries: 0` (a run never starts twice); a stop grace of at least 15 minutes (SIGTERM writes a stop
+ *   request: the queue is dropped as NOT_RUN, running read cases end, running writes finish and restore — the longest
+ *   write case decides). A worker restart mid-run (a deploy) ends the run STOPPED; a hard kill leaves it to the reaper
+ *   (ABORTED / PROCESS_LOST).
  */
 class AgentMessengerTransports
 {
@@ -69,6 +77,9 @@ class AgentMessengerTransports
     /** @var string One tool call that runs as a background job ({@see BackgroundJobs\AgentToolCallBackgroundJobMessage}) */
     public const string TOOL_CALL_JOBS = 'ai_tool_call_jobs';
 
+    /** @var string One eval run started in the admin ({@see Evals\AgentEvalSuiteRunMessage}) */
+    public const string EVAL_RUNS = 'ai_eval_runs';
+
     /** @var string[] Every transport of the agent */
     public const array ALL = [
         self::TURN,
@@ -79,6 +90,7 @@ class AgentMessengerTransports
         self::ACTIVITY_LINES,
         self::BACKGROUND_JOBS,
         self::TOOL_CALL_JOBS,
+        self::EVAL_RUNS,
     ];
 
     /** @var array<class-string, string> The routing an application's `messenger.yaml` carries: message class => transport */
@@ -95,5 +107,6 @@ class AgentMessengerTransports
         AgentActivityLinesNarrateMessage::class => self::ACTIVITY_LINES,
         BackgroundJobs\AgentBackgroundJobCheckMessage::class => self::BACKGROUND_JOBS,
         BackgroundJobs\AgentToolCallBackgroundJobMessage::class => self::TOOL_CALL_JOBS,
+        Evals\AgentEvalSuiteRunMessage::class => self::EVAL_RUNS,
     ];
 }

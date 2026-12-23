@@ -396,6 +396,16 @@ class AgentEvalRunCostsService extends Service
     /** The summed costs of the newest stored runs that carry them; null when none can be read. */
     protected function findJudgeCostsOfNewestStoredRuns(): ?AgentEvalRunCosts
     {
+        return $this->findSummedCostsOfNewestStoredRuns();
+    }
+
+    /**
+     * The costs by part of the newest stored runs ({@see ESTIMATE_HISTORY_RUN_COUNT}) that carry them, summed (read with
+     * the rights lifted); null when they cannot be read. The run estimate takes its units of the judge, the simulated
+     * owner, the decision model, the advisor and the rest from it.
+     */
+    public function findSummedCostsOfNewestStoredRuns(): ?AgentEvalRunCosts
+    {
         try {
             /** @var AgentEvalSuiteRunsService $agentEvalSuiteRunsService */
             $agentEvalSuiteRunsService = DDDService::instance()->getService(AgentEvalSuiteRunsService::class);

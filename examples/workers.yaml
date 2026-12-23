@@ -31,6 +31,14 @@ consumers:
   # above the longest limit (raise 1830 for a tool above about 1800 s). Keep one process warm (min: 1): a start from zero eats the detach
   # window of 30 s, so the call would detach though it ends quickly
   - {transport: ai_tool_call_jobs, replicas: 1, min: 1, max: 4, limit: 50, memoryLimit: 1024M, busySilentSeconds: 1830}
+  # one eval run started in the admin per message (AgentEvalSuiteRunMessage): the whole run, minutes to hours. ONE
+  # process (one run per stage at a time); the run's suite command and its up to `AI.evalSuite.adminStartMaxProcesses`
+  # case processes (2 GB each at most) are children of it, so the host of this consumer needs memory for them. limit 1:
+  # a fresh process per run. busySilentSeconds: the longest run you allow (here 6 h). The process manager's stop grace
+  # must let the running write cases finish and restore (at least 900 s): SIGTERM writes a stop request, the run drops
+  # its queue as NOT_RUN and closes STOPPED; a hard kill leaves it to the reaper (ABORTED / PROCESS_LOST). Signal the
+  # worker only, never its process group (no stopasgroup / killasgroup): the suite command ends its case processes.
+  - {transport: ai_eval_runs, replicas: 1, limit: 1, memoryLimit: 512M, busySilentSeconds: 21600}
   # Only when voice is enabled (`AI.agentVoice.enabled`): the two transports of
   # DDD\Domain\AI\MessageHandlers\Voice\AgentVoiceMessengerTransports. Uncomment both; an application without voice
   # copies neither.

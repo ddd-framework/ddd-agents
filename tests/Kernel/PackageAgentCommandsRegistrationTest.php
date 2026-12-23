@@ -37,6 +37,7 @@ use DDD\Symfony\Commands\Agents\AgentEvalGuardCommand;
 use DDD\Symfony\Commands\Agents\AgentEvalRecallCommand;
 use DDD\Symfony\Commands\Agents\AgentEvalScheduleRunsCommand;
 use DDD\Symfony\Commands\Agents\AgentEvalSelectionCommand;
+use DDD\Symfony\Commands\Agents\AgentEvalRunReleaseSlotCommand;
 use DDD\Symfony\Commands\Agents\AgentEvalSuiteCommand;
 use DDD\Symfony\Commands\Agents\AgentEvalTiersCommand;
 use DDD\Symfony\Commands\Agents\AgentEvalToolsCommand;
@@ -135,6 +136,7 @@ class PackageAgentCommandsRegistrationTest extends IntegrationTestCase
         'app:agent:eval-tiers' => AgentEvalTiersCommand::class,
         'app:agent:eval-analyze' => AgentEvalAnalyzeCommand::class,
         'app:agent:eval-suite' => AgentEvalSuiteCommand::class,
+        'app:agent:eval-run-release-slot' => AgentEvalRunReleaseSlotCommand::class,
         'app:agent:eval-eviction' => AgentEvalEvictionCommand::class,
         'app:agent:eval-guard' => AgentEvalGuardCommand::class,
         'app:agent:eval-schedule-runs' => AgentEvalScheduleRunsCommand::class,
@@ -193,12 +195,12 @@ class PackageAgentCommandsRegistrationTest extends IntegrationTestCase
 
         $visibleCommandNames = array_keys(self::COMMAND_CLASSES_BY_NAME);
         $visibleCommandNames = array_values(array_diff($visibleCommandNames, [self::HIDDEN_COMMAND_NAME]));
-        self::assertCount(64, $visibleCommandNames);
+        self::assertCount(65, $visibleCommandNames);
         self::assertSame([], array_values(array_diff($visibleCommandNames, $listedCommandNames)), 'every visible command is listed');
         self::assertNotContains(self::HIDDEN_COMMAND_NAME, $listedCommandNames);
         self::assertContains(self::HIDDEN_COMMAND_NAME, $hiddenCommandNames);
         $textListProcess = $this->runConsoleScript('list', '--raw');
-        self::assertSame(64, preg_match_all('/^app:(agent|mcp):\S+/m', $textListProcess->getOutput()), 'the text listing names the 64 visible commands');
+        self::assertSame(65, preg_match_all('/^app:(agent|mcp):\S+/m', $textListProcess->getOutput()), 'the text listing names the 65 visible commands');
 
         $helpProcess = $this->runConsoleScript('help', self::HIDDEN_COMMAND_NAME);
         self::assertSame(0, $helpProcess->getExitCode(), $helpProcess->getErrorOutput());

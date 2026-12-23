@@ -18,6 +18,7 @@ return [
     ['file' => 'src/Domain/AI/Services/Voice/Live/OpenAILiveVoiceProviderAdapter.php', 'sink' => 'http-client', 'reason' => 'the two REST calls of a voice session (create, hang up) go to the provider host of the committed config (AI.agentVoice.provider.<name>.apiHost) on fixed paths, the session id URL-encoded; no URL from outside'],
     ['file' => 'src/Symfony/Commands/Agents/AgentEvalGuardCommand.php', 'sink' => 'process', 'reason' => 'the command re-runs itself per case, argument array'],
     ['file' => 'src/Symfony/Commands/Agents/AgentEvalSuiteCommand.php', 'sink' => 'process', 'reason' => 'the command re-runs itself per case, argument array'],
+    ['file' => 'src/Domain/AI/Services/Eval/AgentEvalSuiteRunJobsService.php', 'sink' => 'process', 'reason' => 'the eval-run worker starts the suite command for a claimed run: fixed binary, console and command, the run id an integer, argument array'],
     ['file' => 'src/Symfony/Commands/Agents/AgentEvalToolsCommand.php', 'sink' => 'process', 'reason' => 'the command re-runs itself per case, argument array'],
     ['file' => 'src/Symfony/Commands/Agents/Chat/ConsoleLineEditor.php', 'sink' => 'shell', 'reason' => 'fixed stty/tput commands of the developer console; the one variable part is the saved stty state, escapeshellarg-quoted'],
     ['file' => 'src/Symfony/Commands/Agents/Chat/CopySlashCommand.php', 'sink' => 'process', 'reason' => 'pbcopy of the developer console, argument array, the text on stdin'],

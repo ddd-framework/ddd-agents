@@ -345,6 +345,26 @@ class AgentEvalRunnerService extends Service
      */
     public function findReasonToRefuseWriteCases(AgentEvalScope $agentEvalScope): ?string
     {
+        $settingOrStageReason = $this->findSettingOrStageReasonToRefuseWriteCases();
+        if ($settingOrStageReason !== null) {
+            return $settingOrStageReason;
+        }
+        try {
+            return $this->getAgentEvalRunHooksService()->findReasonToRefuseWriteCases($agentEvalScope);
+        } catch (Throwable $vetoError) {
+            return 'the host check of write cases failed (' . $vetoError::class . '): ' . mb_substr($vetoError->getMessage(), 0, static::APPLICABILITY_ERROR_MAX_LENGTH);
+        }
+    }
+
+    /**
+     * The part of {@see findReasonToRefuseWriteCases()} that needs no scope: the setting {@see ALLOW_WRITE_CASES_SETTING}
+     * (`false` refuses) and the production stage (`APP_STAGE` in {@see PRODUCTION_STAGE_NAMES} while the setting is not
+     * true); null when neither refuses. The suite plans the write cases of a refused stage as SKIPPED rows without
+     * starting them ({@see AgentEvalSuitePlanService::buildTasksRefusedOnThisStage()}); the host hook still decides per
+     * scope in the case's own process.
+     */
+    public function findSettingOrStageReasonToRefuseWriteCases(): ?string
+    {
         $allowWriteCases = Config::getSetting(static::ALLOW_WRITE_CASES_SETTING);
         $stage = Config::getStage();
         if ($allowWriteCases === false) {
@@ -353,11 +373,7 @@ class AgentEvalRunnerService extends Service
         if ($allowWriteCases !== true && $stage !== null && in_array(strtolower($stage), static::PRODUCTION_STAGE_NAMES, true)) {
             return sprintf('APP_STAGE %s is a production stage and %s is not set to true', $stage, static::ALLOW_WRITE_CASES_SETTING);
         }
-        try {
-            return $this->getAgentEvalRunHooksService()->findReasonToRefuseWriteCases($agentEvalScope);
-        } catch (Throwable $vetoError) {
-            return 'the host check of write cases failed (' . $vetoError::class . '): ' . mb_substr($vetoError->getMessage(), 0, static::APPLICABILITY_ERROR_MAX_LENGTH);
-        }
+        return null;
     }
 
     /**

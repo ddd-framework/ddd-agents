@@ -423,8 +423,8 @@ A host adds:
 - the tables `AgentBackgroundJobs` and `AgentBackgroundToolCalls` (required: the activity read and the trace read them);
 - the transports `ai_background_jobs` (`AgentBackgroundJobCheckMessage`, four delay queues 2/5/10/30 s,
   `max_retries: 0`) and `ai_tool_call_jobs` (below), with their routing lines and consumers
-  ([messenger.yaml template](.claude/skills/ddd-module-agents-specialist/templates/messenger.yaml), [examples/workers.yaml](examples/workers.yaml)); the agent now
-  has eight transports;
+  ([messenger.yaml template](.claude/skills/ddd-module-agents-specialist/templates/messenger.yaml), [examples/workers.yaml](examples/workers.yaml)); the agent then
+  had eight transports (nine since 3.19.0: `ai_eval_runs`, one consumer for the eval runs started in the admin);
 - `AgentConversationBackgroundJobsTrait` on its chat controller (`POST /{aiConversationId}/backgroundJobs/{agentBackgroundJobId}/stop`,
   the owner's stop of one job); the admin inspect trait answers `GET /{aiConversationId}/backgroundJobs`
   and, since 0.46.0, `GET /{aiConversationId}/runs` (every run of a background-job tool, detached or ended in its step);

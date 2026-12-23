@@ -7,6 +7,9 @@ namespace DDD\Domain\AI\Entities\Evals\SuiteRuns;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRows;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunCosts;
 use DDD\Domain\AI\Entities\Evals\AgentEvalStoredRunOptions;
+use DDD\Domain\AI\Entities\Evals\Runs\AgentEvalRunEstimate;
+use DDD\Domain\AI\Entities\Evals\Runs\AgentEvalRunSelection;
+use DDD\Domain\AI\Entities\Evals\Runs\AgentEvalSuiteRunProgress;
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteCases\AgentEvalSuiteCase;
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteCases\AgentEvalSuiteCases;
 use DDD\Domain\AI\Repo\DB\Evals\SuiteRuns\DBAgentEvalSuiteRun;
@@ -23,6 +26,7 @@ use DDD\Domain\Base\Repo\DB\Database\DatabaseColumn;
 use DDD\Domain\Base\Repo\DB\Database\DatabaseIndex;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Infrastructure\Validation\Constraints\Choice;
 use Symfony\Component\Validator\Constraints\Length;
 use Symfony\Component\Validator\Constraints\NotNull;
 
@@ -39,6 +43,15 @@ use Symfony\Component\Validator\Constraints\NotNull;
  * The cost columns (`casesNotRun`, `totalCostInUSD`, `runCosts`, added in 2.4.0) are read and written only once the
  * table has them ({@see \DDD\Domain\AI\Services\Eval\AgentEvalSuiteRunCostSchemaService}); before their DDL a run is
  * stored without them and a loaded run leaves them null (0 for `casesNotRun`).
+ *
+ * The job columns (added in 3.19.0: `status` … `followUpOfAgentEvalSuiteRunId`) make the row the live record of a run
+ * from its start: written when the run starts (`PREPARING` for a run started in the admin, `RUNNING` for a console
+ * run), updated with its heartbeat and progress while it runs, closed with its end reason. One run at a time holds the
+ * slot `activeRunSlot` (UNIQUE: the strict insert of a second run fails), freed when the run closes. A row written
+ * before the job columns (or by a command that keeps no live record) has no `status`: it reads as FINISHED
+ * ({@see getEffectiveStatus()}). Until their DDL the columns are left out of reads and writes
+ * ({@see \DDD\Domain\AI\Services\Eval\AgentEvalSuiteRunJobSchemaService}): the console runs as before and the admin
+ * start refuses with `eval_run_schema_missing`.
  *
  * @method static AgentEvalSuiteRunsService getService()
  * @method static DBAgentEvalSuiteRun getRepoClassInstance(string $repoType = null)
@@ -59,6 +72,59 @@ class AgentEvalSuiteRun extends Entity implements LlmMarkdownRenderable
 
     /** @var int The longest stored folder name; a longer one is cut. */
     public const int LOG_DIRECTORY_NAME_MAX_LENGTH = 191;
+
+    /** @var string Started in the admin, waiting for its worker to claim it */
+    public const string STATUS_PREPARING = 'PREPARING';
+
+    /** @var string Its cases run */
+    public const string STATUS_RUNNING = 'RUNNING';
+
+    /** @var string A stop was asked for: the queue is dropped, running writes finish and restore */
+    public const string STATUS_STOPPING = 'STOPPING';
+
+    /** @var string Ended by a stop (an operator's, a start cancelled before the claim) */
+    public const string STATUS_STOPPED = 'STOPPED';
+
+    /** @var string Ended without its process closing it (the start failed, the process was lost, the slot released) */
+    public const string STATUS_ABORTED = 'ABORTED';
+
+    /** @var string Ended on its own (every case ran, or the cost cap was reached); a row without status reads so */
+    public const string STATUS_FINISHED = 'FINISHED';
+
+    /** @var string[] The states of a run that holds the run slot */
+    public const array ACTIVE_STATUSES = [self::STATUS_PREPARING, self::STATUS_RUNNING, self::STATUS_STOPPING];
+
+    public const array STATUSES = [self::STATUS_PREPARING, self::STATUS_RUNNING, self::STATUS_STOPPING, self::STATUS_STOPPED, self::STATUS_ABORTED, self::STATUS_FINISHED];
+
+    public const string END_REASON_COMPLETED = 'COMPLETED';
+    public const string END_REASON_CAP_REACHED = 'CAP_REACHED';
+    public const string END_REASON_STOPPED_BY_USER = 'STOPPED_BY_USER';
+    public const string END_REASON_MAX_DURATION = 'MAX_DURATION';
+    public const string END_REASON_START_CANCELLED = 'START_CANCELLED';
+    public const string END_REASON_START_FAILED = 'START_FAILED';
+    public const string END_REASON_PROCESS_LOST = 'PROCESS_LOST';
+
+    /** @var string An operator freed the slot of a run by hand (`app:agent:eval-run-release-slot`) */
+    public const string END_REASON_SLOT_RELEASED = 'SLOT_RELEASED';
+
+    public const array END_REASONS = [
+        self::END_REASON_COMPLETED, self::END_REASON_CAP_REACHED, self::END_REASON_STOPPED_BY_USER, self::END_REASON_MAX_DURATION,
+        self::END_REASON_START_CANCELLED, self::END_REASON_START_FAILED, self::END_REASON_PROCESS_LOST, self::END_REASON_SLOT_RELEASED,
+    ];
+
+    /** @var string Started in the admin (a worker runs it) */
+    public const string ORIGIN_ADMIN = 'ADMIN';
+
+    /** @var string Started on the console */
+    public const string ORIGIN_CONSOLE = 'CONSOLE';
+
+    public const array ORIGINS = [self::ORIGIN_ADMIN, self::ORIGIN_CONSOLE];
+
+    /** @var string The run slot of a stage that names none */
+    public const string DEFAULT_RUN_SLOT = 'default';
+
+    /** @var int The longest run slot */
+    public const int RUN_SLOT_MAX_LENGTH = 64;
 
     /** @var string|null What the run covered: the suite run's `--label`, the tool suite's skill or case scope, the purpose of a purposed run. */
     #[Length(max: 128)]
@@ -131,6 +197,86 @@ class AgentEvalSuiteRun extends Entity implements LlmMarkdownRenderable
     #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     public ?string $logDirectoryName = null;
 
+    /** @var string|null PREPARING, RUNNING, STOPPING, STOPPED, ABORTED or FINISHED; null = FINISHED (a row written before the column, or at the end of a run) */
+    #[Choice(choices: self::STATUSES)]
+    #[Length(max: 16)]
+    public ?string $status = null;
+
+    /** @var string|null Why the run ended: COMPLETED, CAP_REACHED, STOPPED_BY_USER, MAX_DURATION, START_CANCELLED, START_FAILED, PROCESS_LOST or SLOT_RELEASED */
+    #[Length(max: 24)]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?string $endReason = null;
+
+    /** @var string|null Where the run was started: ADMIN or CONSOLE */
+    #[Length(max: 16)]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?string $origin = null;
+
+    /** @var int|null The account that started the run */
+    public ?int $startedByAccountId = null;
+
+    /** @var DateTime|null When a stop was asked for (UTC) */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?DateTime $stopRequestedAt = null;
+
+    /** @var int|null The account that asked for the stop */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?int $stopRequestedByAccountId = null;
+
+    /** @var DateTime|null The last sign of life of the running process (UTC) */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?DateTime $heartbeatAt = null;
+
+    /** @var string|null The run slot held while the run is active (one run per slot: UNIQUE); null once it ended */
+    #[Length(max: 64)]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_UNIQUE)]
+    public ?string $activeRunSlot = null;
+
+    /** @var float|null The run's cost cap in USD; null = none */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?float $maxCostInUSD = null;
+
+    /** @var float|null The estimate the run started with, in USD */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?float $estimatedCostInUSD = null;
+
+    /** @var AgentEvalRunEstimate|null The estimate the run started with (the snapshot its projection compares with) */
+    #[DatabaseColumn(sqlType: DatabaseColumn::SQL_TYPE_JSON)]
+    public ?AgentEvalRunEstimate $costEstimate = null;
+
+    /** @var AgentEvalRunSelection|null What the run covers */
+    #[DatabaseColumn(sqlType: DatabaseColumn::SQL_TYPE_JSON)]
+    public ?AgentEvalRunSelection $selection = null;
+
+    /** @var string|null The selection's signature (SHA-256 hex): runs of the same selection share it */
+    #[Length(max: 64)]
+    public ?string $selectionSignature = null;
+
+    /** @var int Case runs the run planned */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public int $casesPlanned = 0;
+
+    /** @var int Cases with the verdict SKIPPED (a write case this stage refuses; not counted) */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public int $casesSkipped = 0;
+
+    /** @var int Cases with the verdict NO_VERDICT (the judge gave none; counted, not passed) */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public int $casesWithoutVerdict = 0;
+
+    /** @var AgentEvalSuiteRunProgress|null Where the running run stands (written with its heartbeat) */
+    #[DatabaseColumn(sqlType: DatabaseColumn::SQL_TYPE_JSON)]
+    public ?AgentEvalSuiteRunProgress $progress = null;
+
+    /** @var string|null The stage the run ran on (`APP_STAGE`) */
+    #[Length(max: 32)]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?string $stage = null;
+
+    /** @var int|null The run this one follows (the rest of it, or a repeat) */
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
+    public ?int $followUpOfAgentEvalSuiteRunId = null;
+
     /** @var AgentEvalSuiteCases|null The run's cases. */
     #[LazyLoad(repoType: LazyLoadRepo::DB)]
     public ?AgentEvalSuiteCases $agentEvalSuiteCases;
@@ -163,6 +309,56 @@ class AgentEvalSuiteRun extends Entity implements LlmMarkdownRenderable
         $agentEvalSuiteRun = static::newInstance();
         $agentEvalSuiteRun->applyFinishedRun($command, $suiteLabel, $host, $startedAt, $finishedAt, $runOptions, $logDirectoryName, $caseRows);
         return $agentEvalSuiteRun;
+    }
+
+    /**
+     * The row of a run that starts now (its live record): the command, label, host, start (UTC), origin and starter,
+     * the state (`PREPARING` for a run a worker claims, `RUNNING` for a console run), the run slot it holds (cut to
+     * {@see RUN_SLOT_MAX_LENGTH}), the stage, and — when given — the selection with its signature, the cap and the
+     * estimate. Built as the application's class when it has one. Pure: nothing is stored here.
+     */
+    public static function forStartingRun(
+        string $command,
+        ?string $suiteLabel,
+        ?string $host,
+        DateTime $startedAt,
+        string $origin,
+        string $status,
+        string $runSlot,
+        ?string $stage,
+        ?int $startedByAccountId
+    ): static {
+        $agentEvalSuiteRun = static::newInstance();
+        $agentEvalSuiteRun->command = mb_substr($command, 0, static::COMMAND_MAX_LENGTH);
+        $agentEvalSuiteRun->suiteLabel = $suiteLabel !== null && $suiteLabel !== '' ? mb_substr($suiteLabel, 0, static::SUITE_LABEL_MAX_LENGTH) : null;
+        $agentEvalSuiteRun->host = $host !== null && $host !== '' ? mb_substr($host, 0, static::HOST_MAX_LENGTH) : null;
+        $agentEvalSuiteRun->startedAt = $startedAt;
+        $agentEvalSuiteRun->origin = $origin;
+        $agentEvalSuiteRun->status = $status;
+        $agentEvalSuiteRun->activeRunSlot = mb_substr($runSlot !== '' ? $runSlot : static::DEFAULT_RUN_SLOT, 0, static::RUN_SLOT_MAX_LENGTH);
+        $agentEvalSuiteRun->stage = $stage !== null && $stage !== '' ? mb_substr($stage, 0, 32) : null;
+        $agentEvalSuiteRun->startedByAccountId = $startedByAccountId;
+        return $agentEvalSuiteRun;
+    }
+
+    /** Sets what the run covers: the selection and its signature, the planned case runs, the cap and the estimate. */
+    public function applySelectionCapAndEstimate(?AgentEvalRunSelection $agentEvalRunSelection, ?float $maxCostInUSD, ?AgentEvalRunEstimate $agentEvalRunEstimate, int $casesPlanned): void
+    {
+        $this->selection = $agentEvalRunSelection;
+        $this->selectionSignature = $agentEvalRunSelection?->buildSignature();
+        $this->maxCostInUSD = $maxCostInUSD;
+        $this->costEstimate = $agentEvalRunEstimate;
+        $this->estimatedCostInUSD = $agentEvalRunEstimate !== null ? round($agentEvalRunEstimate->costInUSD, 6) : null;
+        $this->casesPlanned = max(0, $casesPlanned);
+    }
+
+    /**
+     * The run slot of a stage: the stage's name, `default` when it names none (cut to {@see RUN_SLOT_MAX_LENGTH}).
+     */
+    public static function buildRunSlotOfStage(?string $stage): string
+    {
+        $trimmedStage = trim((string)$stage);
+        return mb_substr($trimmedStage !== '' ? $trimmedStage : static::DEFAULT_RUN_SLOT, 0, static::RUN_SLOT_MAX_LENGTH);
     }
 
     /**
@@ -230,6 +426,8 @@ class AgentEvalSuiteRun extends Entity implements LlmMarkdownRenderable
             AgentEvalSuiteCase::VERDICT_NOT_APPLICABLE => $this->casesNotApplicable++,
             AgentEvalSuiteCase::VERDICT_NOT_RUN => $this->casesNotRun++,
             AgentEvalSuiteCase::VERDICT_EXPECTED_FAIL => $this->casesFailedAsExpected++,
+            AgentEvalSuiteCase::VERDICT_SKIPPED => $this->casesSkipped++,
+            AgentEvalSuiteCase::VERDICT_NO_VERDICT => $this->casesWithoutVerdict++,
             default => $this->casesFailed++,
         };
     }
@@ -273,10 +471,28 @@ class AgentEvalSuiteRun extends Entity implements LlmMarkdownRenderable
         return AgentEvalStoredRunOptions::fromStoredDocument(is_array($runOptions) ? $runOptions : []);
     }
 
-    /** The cases that counted: every case but the not-applicable ones and the ones not run. */
+    /** The cases that counted: every case but the not-applicable ones, the ones not run and the skipped ones. */
     public function getCountedCases(): int
     {
-        return $this->casesTotal - $this->casesNotApplicable - $this->casesNotRun;
+        return $this->casesTotal - $this->casesNotApplicable - $this->casesNotRun - $this->casesSkipped;
+    }
+
+    /** The run's state: its status, FINISHED for a row without one. */
+    public function getEffectiveStatus(): string
+    {
+        return $this->status ?? static::STATUS_FINISHED;
+    }
+
+    /** Whether the run holds its slot: PREPARING, RUNNING or STOPPING. */
+    public function isActive(): bool
+    {
+        return in_array($this->getEffectiveStatus(), static::ACTIVE_STATUSES, true);
+    }
+
+    /** Whether a stop was asked for (a stop moment, or the state STOPPING). */
+    public function isStopRequested(): bool
+    {
+        return $this->stopRequestedAt !== null || $this->status === static::STATUS_STOPPING;
     }
 
     /** One line: id, command, label, start, duration and the counts per verdict. */
@@ -291,7 +507,9 @@ class AgentEvalSuiteRun extends Entity implements LlmMarkdownRenderable
             'errors' => $this->casesErrored,
             'failed as expected' => $this->casesFailedAsExpected,
             'not applicable' => $this->casesNotApplicable,
-            'not run (cost limit)' => $this->casesNotRun,
+            'not run' => $this->casesNotRun,
+            'skipped' => $this->casesSkipped,
+            'without verdict' => $this->casesWithoutVerdict,
         ] as $countName => $count) {
             if ($count > 0) {
                 $countParts[] = "$count $countName";
@@ -301,10 +519,11 @@ class AgentEvalSuiteRun extends Entity implements LlmMarkdownRenderable
             $countParts[] = sprintf('total cost $%.2f', $this->totalCostInUSD);
         }
         return sprintf(
-            '#%s %s%s · started %s UTC%s · %s',
+            '#%s %s%s%s · started %s UTC%s · %s',
             (string)($this->id ?? '?'),
             (string)$this->command,
             $this->suiteLabel !== null ? ' "' . $this->suiteLabel . '"' : '',
+            $this->status !== null && $this->status !== static::STATUS_FINISHED ? ' · ' . $this->status . ($this->endReason !== null ? ' (' . $this->endReason . ')' : '') : '',
             $this->startedAt?->format('Y-m-d H:i') ?? '?',
             $durationText,
             implode(', ', $countParts)

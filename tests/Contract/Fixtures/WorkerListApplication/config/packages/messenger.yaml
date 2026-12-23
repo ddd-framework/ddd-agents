@@ -10,6 +10,7 @@ framework:
       ai_activity_lines: 'in-memory://'
       ai_background_jobs: 'in-memory://'
       ai_tool_call_jobs: 'in-memory://'
+      ai_eval_runs: 'in-memory://'
     routing:
       'DDD\Domain\AI\MessageHandlers\AIConversationResumeMessage': ai_conversation_turn
       'DDD\Domain\AI\MessageHandlers\AIConversationCompactionMessage': ai_conversation_compaction
@@ -23,3 +24,4 @@ framework:
       'DDD\Domain\AI\MessageHandlers\AgentActivityLinesNarrateMessage': ai_activity_lines
       'DDD\Domain\AI\MessageHandlers\BackgroundJobs\AgentBackgroundJobCheckMessage': ai_background_jobs
       'DDD\Domain\AI\MessageHandlers\BackgroundJobs\AgentToolCallBackgroundJobMessage': ai_tool_call_jobs
+      'DDD\Domain\AI\MessageHandlers\Evals\AgentEvalSuiteRunMessage': ai_eval_runs

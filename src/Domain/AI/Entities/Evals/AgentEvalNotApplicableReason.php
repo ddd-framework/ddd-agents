@@ -69,6 +69,15 @@ class AgentEvalNotApplicableReason extends ValueObject
     /** @var string The start of the detail of a case the budget left out, as the operator reads it */
     public const string BUDGET_REACHED_PREFIX = 'not run: ';
 
+    /**
+     * @var string The run was stopped (an operator's stop, `--max-duration`, a stop file, a lost process) before the
+     *     case started: the case was not run, neither a pass nor a fail; a follow-up run of the rest picks it up
+     */
+    public const string REASON_RUN_STOPPED = 'runStopped';
+
+    /** @var string The start of the detail of a case a stop left out, as the operator reads it */
+    public const string RUN_STOPPED_PREFIX = 'not run: run stopped — ';
+
     /** @var string The reason key */
     protected string $reason = '';
 
@@ -174,6 +183,26 @@ class AgentEvalNotApplicableReason extends ValueObject
         );
     }
 
+    /**
+     * The reason of a case the run did not start because the run was stopped.
+     *
+     * @param string $detail why the run stopped (prefixed with {@see RUN_STOPPED_PREFIX} when it lacks it)
+     * @return static
+     */
+    public static function buildRunStoppedReason(string $detail): static
+    {
+        return static::withReasonAndDetail(
+            static::REASON_RUN_STOPPED,
+            str_starts_with($detail, static::RUN_STOPPED_PREFIX) ? $detail : static::RUN_STOPPED_PREFIX . $detail
+        );
+    }
+
+    /** Whether the case was not run because the run was stopped before it started. */
+    public function isRunStopped(): bool
+    {
+        return $this->reason === static::REASON_RUN_STOPPED;
+    }
+
     /** Whether the case was not run because the run's cost limit was reached (a SKIP, never a fail). */
     public function isBudgetReached(): bool
     {
@@ -193,12 +222,12 @@ class AgentEvalNotApplicableReason extends ValueObject
     }
 
     /**
-     * Whether the case was SKIPPED (its source drifted, write cases are not allowed here, or the run's cost limit was
-     * reached), not merely not applicable.
+     * Whether the case was SKIPPED (its source drifted, write cases are not allowed here, the run's cost limit was
+     * reached or the run was stopped before it), not merely not applicable.
      */
     public function isSkipped(): bool
     {
-        return in_array($this->reason, [static::REASON_SOURCE_DRIFTED, static::REASON_WRITE_CASES_NOT_ALLOWED, static::REASON_BUDGET_REACHED], true);
+        return in_array($this->reason, [static::REASON_SOURCE_DRIFTED, static::REASON_WRITE_CASES_NOT_ALLOWED, static::REASON_BUDGET_REACHED, static::REASON_RUN_STOPPED], true);
     }
 
     /** The reason key. */

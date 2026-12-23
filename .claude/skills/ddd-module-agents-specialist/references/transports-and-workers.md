@@ -2,10 +2,10 @@
 
 **Reader:** host developer
 
-Contents: the eight transports and twelve messages · what the host writes · the middlewares · one job, fresh state ·
+Contents: the nine transports and thirteen messages · what the host writes · the middlewares · one job, fresh state ·
 pools, limits and the stop grace · retries · a demo without workers · checking.
 
-## The eight transports and twelve messages
+## The nine transports and thirteen messages
 
 `AgentMessengerTransports` holds the transport names (`ALL`) and the routing (`ROUTING_BY_MESSAGE_CLASS`). Every
 handler binds to its transport with `AsMessageHandler(fromTransport: …)` and extends `AIDomainMessageHandler`.
@@ -20,6 +20,7 @@ handler binds to its transport with `AsMessageHandler(fromTransport: …)` and e
 | `ai_activity_lines` (`ACTIVITY_LINES`) | `AgentActivityLinesNarrateMessage`: the narration of a running turn; a stale line is worthless | 60 s |
 | `ai_background_jobs` (`BACKGROUND_JOBS`) | `AgentBackgroundJobCheckMessage`: one check of a background job, a delayed message in four fixed steps (2, 5, 10, 30 s, `AgentBackgroundJobCheckMessage::CHECK_DELAYS_SECONDS`); a check takes milliseconds, the end of a sandbox job (saving its files) up to about 90 s; `max_retries: 0` (the handler never throws; a lost check is redispatched by the reaper) | the framework's defaults |
 | `ai_tool_call_jobs` (`TOOL_CALL_JOBS`) | `AgentToolCallBackgroundJobMessage`: one tool call that runs as a background job (`MCPToolRunsAsBackgroundJob`, kind `tool.call`), as long as the tool's own limit; `max_retries: 1`, never 0 (section Retries) | 1024M; the tool's own limit (SIGALRM) |
+| `ai_eval_runs` (`EVAL_RUNS`, 3.19.0) | `AgentEvalSuiteRunMessage` (`MessageHandlers\Evals`): one eval run started in the admin; the worker claims it and runs `app:agent:eval-suite --evalRunId=<id>` as a child until it ends (minutes to hours). ONE consumer process, `max_retries: 0`, `limit: 1`, a stop grace of at least 900 s (SIGTERM writes a stop request: the queue becomes NOT_RUN, running writes finish and restore, the run closes STOPPED; a hard kill leaves it to the reaper). The run's suite command and its up to `AI.evalSuite.adminStartMaxProcesses` case processes (2 GB each at most) are children of the consumer: size its host for them. Details: `ddd-module-agents-observability-specialist`, building-evaluation-in-the-host › "Eval runs in the admin" | no limit of its own (waits for its child) |
 
 **A row deleted after its job was queued is no error.** The embedding, compaction and finalize workers skip a message
 or conversation they cannot load, and a write that a foreign key refuses because the row was deleted while the job
@@ -33,7 +34,7 @@ The message classes are persisted names: a message waiting in a queue during a d
 
 The optional voice channel has two transports of its own, `voice_live_session` and `voice_ring_deadline`
 (`AgentVoiceMessengerTransports`), which only an application that switches voice on copies; their pools have other
-rules than the eight above (one process per running call, a stop grace above the longest call):
+rules than the nine above (one process per running call, a stop grace above the longest call):
 `ddd-module-agents-voice-specialist`. The template and the example list below carry them as a commented block headed
 "only when voice is enabled".
 
@@ -175,7 +176,7 @@ reaper (`redispatchOverdueChecks()`).
 
 ## A demo without workers
 
-The reference kernel defines the eight transports with `sync://` and routes no message, so every agent message runs in
+The reference kernel defines the nine transports with `sync://` and routes no message, so every agent message runs in
 the request that dispatched it, under the envelope the controller opened. A host that routes to `sync://` instead
 gets a received stamp on each message: the host's envelope and overhead-costs middlewares act as for a consumed
 message, but the framework's fresh-worker-state reset and the resetters do not run (they need a worker's consumed

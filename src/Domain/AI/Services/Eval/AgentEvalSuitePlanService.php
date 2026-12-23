@@ -14,7 +14,16 @@ use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteDefinitions;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSuitePlanOptions;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteTask;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteTasks;
+use DDD\Domain\AI\Exceptions\Evals\AgentEvalRunRefusalTexts;
+use DDD\Domain\AI\Entities\Evals\Runs\AgentEvalRunSelection;
+use DDD\Domain\AI\Entities\Evals\Runs\AgentEvalSuiteCatalogCase;
+use DDD\Domain\AI\Entities\Evals\Runs\AgentEvalSuiteCatalogEntries;
+use DDD\Domain\AI\Entities\Evals\Runs\AgentEvalSuiteCatalogEntry;
 use DDD\Domain\AI\Entities\Skills\AISkill;
+use DDD\Domain\AI\Exceptions\Evals\AgentEvalRunStartRefusedException;
+use DDD\Domain\AI\Repo\Argus\Attributes\ArgusLanguageModel;
+use DDD\Domain\AI\Repo\Argus\Conversations\ArgusAIAgentConversation;
+use DDD\Domain\AI\Services\AIModelsService;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
@@ -42,7 +51,12 @@ use DDD\Infrastructure\Services\Service;
  *    `AI.evalSuite.resourceGroupByFixture` and `AI.evalSuite.exclusiveFixtures` (empty in the module);
  *  - {@see getSuiteDefinitions()} and {@see findFixturePath()}: the suites a suite run can plan and the fixture
  *    files of the single evaluation commands, read from `AI.evalSuite.suites` and `AI.evalSuite.fixturePaths`
- *    (empty in the module: it ships no fixtures).
+ *    (empty in the module: it ships no fixtures);
+ *  - {@see planTasksOfSelection()}: the tasks of an operator's selection (the estimate, the admin start and the suite
+ *    command of an admin-started run plan through it), {@see buildFixturesOfSuiteForSelection()} the fixtures a suite
+ *    plans there and {@see completePlanOptionsOfSelection()} the application's own plan options (the fallback agent
+ *    space of the cases that name none), {@see buildTasksRefusedOnThisStage()} the write tasks a production stage
+ *    plans as SKIPPED.
  */
 class AgentEvalSuitePlanService extends Service
 {
@@ -504,5 +518,194 @@ class AgentEvalSuitePlanService extends Service
     public function estimateSecondsOfTask(AgentEvalSuiteTask $agentEvalSuiteTask): float
     {
         return $this->getDurationPriors()->findSecondsOfKindAndFlavor($agentEvalSuiteTask->kind, $agentEvalSuiteTask->flavor) ?? static::DEFAULT_ESTIMATED_SECONDS;
+    }
+
+    // ------------------------------------------------------------------ the plan of a selection
+
+    /**
+     * The tasks of an operator's selection, as the suite command plans its options: per suite (the selection's, else
+     * the default suites) its fixtures planned in the flavors it runs in, for the selection's models; the case ids and
+     * the skill narrow the fixtures; a case-run list keeps exactly its case runs. Repeats and arms are the console's.
+     *
+     * @param AgentEvalRunSelection $agentEvalRunSelection
+     * @return AgentEvalSuiteTasks
+     * @throws AgentEvalRunStartRefusedException `unknown_suite` for a suite the configuration does not define,
+     *                                           `unknown_model` for a model the catalog does not know
+     */
+    public function planTasksOfSelection(AgentEvalRunSelection $agentEvalRunSelection): AgentEvalSuiteTasks
+    {
+        $agentEvalSuiteDefinitions = $this->getSuiteDefinitions();
+        $suites = $agentEvalRunSelection->suites !== [] ? $agentEvalRunSelection->suites : $agentEvalSuiteDefinitions->getDefaultSuiteNames();
+        foreach ($suites as $suite) {
+            if ($agentEvalSuiteDefinitions->getBySuiteName($suite) === null) {
+                throw AgentEvalRunStartRefusedException::withCode(AgentEvalRunStartRefusedException::CODE_UNKNOWN_SUITE, AgentEvalRunRefusalTexts::UNKNOWN_SUITE_MESSAGE);
+            }
+        }
+        $modelNames = $agentEvalRunSelection->getPlannedModelNames();
+        $visionCapabilityByModelName = $this->buildVisionCapabilityByModelName($modelNames);
+        $agentEvalSuiteTasks = AgentEvalSuiteTasks::newInstance();
+        foreach ($suites as $suite) {
+            $agentEvalSuiteDefinition = $agentEvalSuiteDefinitions->getBySuiteName($suite);
+            $plannedFlavors = $agentEvalSuiteDefinition?->buildPlannedFlavors($agentEvalRunSelection->getPlannedFlavors()) ?? [];
+            if ($agentEvalSuiteDefinition === null || $plannedFlavors === []) {
+                continue;
+            }
+            $agentEvalSuitePlanOptions = $this->buildPlanOptions($modelNames, $plannedFlavors);
+            $agentEvalSuitePlanOptions->visionCapabilityByModelName = $visionCapabilityByModelName;
+            $agentEvalSuitePlanOptions->skillFilter = $agentEvalRunSelection->skill;
+            $agentEvalSuitePlanOptions->caseFilter = $agentEvalRunSelection->caseIds !== [] ? implode(',', $agentEvalRunSelection->caseIds) : null;
+            $this->completePlanOptionsOfSelection($agentEvalSuitePlanOptions, $agentEvalRunSelection);
+            $agentEvalFixtures = $this->buildFixturesOfSuiteForSelection($agentEvalSuiteDefinition, $agentEvalRunSelection);
+            $tasksOfSuite = $this->buildTasksOfKind($agentEvalSuiteDefinition->taskKind, $agentEvalSuiteDefinition->suiteName, $agentEvalFixtures, $agentEvalSuitePlanOptions);
+            foreach ($tasksOfSuite->getElements() as $agentEvalSuiteTask) {
+                if ($agentEvalRunSelection->includesTask($agentEvalSuiteTask)) {
+                    $agentEvalSuiteTasks->add($agentEvalSuiteTask);
+                }
+            }
+        }
+        return $agentEvalSuiteTasks;
+    }
+
+    /**
+     * The suites an operator can select, in the order of the configuration, each with its cases (id, fixture, skill,
+     * access, whether it writes). A suite whose fixtures cannot be read is listed without cases and with the reason.
+     */
+    public function buildSuiteCatalog(): AgentEvalSuiteCatalogEntries
+    {
+        $agentEvalSuiteCatalogEntries = AgentEvalSuiteCatalogEntries::newInstance();
+        foreach ($this->getSuiteDefinitions()->getElements() as $agentEvalSuiteDefinition) {
+            $agentEvalSuiteCatalogEntry = AgentEvalSuiteCatalogEntry::newInstance();
+            $agentEvalSuiteCatalogEntry->suiteName = $agentEvalSuiteDefinition->suiteName;
+            $agentEvalSuiteCatalogEntry->taskKind = $agentEvalSuiteDefinition->taskKind;
+            $agentEvalSuiteCatalogEntry->flavors = $agentEvalSuiteDefinition->buildPlannedFlavors([AgentEvalSuiteTask::FLAVOR_CALL, AgentEvalSuiteTask::FLAVOR_JUDGE]);
+            $agentEvalSuiteCatalogEntry->isDefault = $agentEvalSuiteDefinition->plannedByDefault;
+            try {
+                foreach ($this->findFixturesInFolder($agentEvalSuiteDefinition->fixtureFolder)->getElements() as $agentEvalFixture) {
+                    if (!$agentEvalFixture->hasCases()) {
+                        continue;
+                    }
+                    foreach ($agentEvalFixture->getCases()->getElements() as $agentEvalCase) {
+                        $access = $this->resolveAccessOfCase($agentEvalCase, $agentEvalFixture->getName());
+                        $agentEvalSuiteCatalogCase = AgentEvalSuiteCatalogCase::forCase(
+                            $agentEvalCase->getId(),
+                            $agentEvalFixture->getName(),
+                            $agentEvalFixture->getSkillName(),
+                            $access,
+                            in_array($access, [AgentEvalSuiteTask::ACCESS_WRITE, AgentEvalSuiteTask::ACCESS_EXCLUSIVE], true)
+                        );
+                        $agentEvalSuiteCatalogEntry->cases->add($agentEvalSuiteCatalogCase);
+                    }
+                }
+            } catch (\Throwable $unreadableFixtures) {
+                $agentEvalSuiteCatalogEntry->unreadableReason = mb_substr($unreadableFixtures->getMessage(), 0, 300);
+            }
+            $agentEvalSuiteCatalogEntry->caseCount = $agentEvalSuiteCatalogEntry->cases->count();
+            foreach ($agentEvalSuiteCatalogEntry->cases->getElements() as $agentEvalSuiteCatalogCase) {
+                $agentEvalSuiteCatalogEntry->writingCaseCount += $agentEvalSuiteCatalogCase->writes ? 1 : 0;
+            }
+            $agentEvalSuiteCatalogEntries->add($agentEvalSuiteCatalogEntry);
+        }
+        return $agentEvalSuiteCatalogEntries;
+    }
+
+    /**
+     * Override point: what an application adds to the options a suite of a selection is planned with (e.g. the
+     * fallback agent space or account of the cases that name none, which the console passes as `--agentSpaceId` /
+     * `--accountId`). The default: nothing.
+     */
+    protected function completePlanOptionsOfSelection(AgentEvalSuitePlanOptions $agentEvalSuitePlanOptions, AgentEvalRunSelection $agentEvalRunSelection): void
+    {
+    }
+
+    /**
+     * Override point: the fixtures a suite plans for a selection. The default: every fixture of the suite's folder (as
+     * the suite command's default).
+     */
+    public function buildFixturesOfSuiteForSelection(AgentEvalSuiteDefinition $agentEvalSuiteDefinition, AgentEvalRunSelection $agentEvalRunSelection): AgentEvalFixtures
+    {
+        return $this->findFixturesInFolder($agentEvalSuiteDefinition->fixtureFolder);
+    }
+
+    /**
+     * Model name → whether it can see images; the default model (null) is the agent's default model, filed under ''.
+     *
+     * @param array<int, string|null> $modelNames
+     * @return bool[]
+     * @throws AgentEvalRunStartRefusedException `unknown_model` for a model the catalog does not know
+     */
+    public function buildVisionCapabilityByModelName(array $modelNames): array
+    {
+        /** @var AIModelsService $aIModelsService */
+        $aIModelsService = DDDService::instance()->getService(AIModelsService::class);
+        $visionCapabilityByModelName = [];
+        foreach ($modelNames as $modelName) {
+            if ($modelName === null) {
+                $defaultAgentModelName = $this->findDefaultAgentModelName();
+                $defaultAIModel = $defaultAgentModelName !== null ? $aIModelsService->getAIModelByName($defaultAgentModelName) : null;
+                $visionCapabilityByModelName[''] = $defaultAIModel?->hasVisionCapabilities === true;
+                continue;
+            }
+            $aIModel = $aIModelsService->getAIModelByName($modelName);
+            if ($aIModel === null) {
+                throw AgentEvalRunStartRefusedException::withCode(AgentEvalRunStartRefusedException::CODE_UNKNOWN_MODEL, AgentEvalRunRefusalTexts::UNKNOWN_MODEL_MESSAGE);
+            }
+            $visionCapabilityByModelName[$modelName] = $aIModel->hasVisionCapabilities === true;
+        }
+        return $visionCapabilityByModelName;
+    }
+
+    /**
+     * The agent model a run without a model uses, resolved like the egress does: the model of its `modelScope`, else
+     * its `defaultAIModelName` (`ArgusAIAgentConversation`, the application's class when it has one); null when none
+     * is declared.
+     */
+    public function findDefaultAgentModelName(): ?string
+    {
+        $egressClassName = DDDService::instance()->getContainerServiceClassNameForClass(ArgusAIAgentConversation::class) ?? ArgusAIAgentConversation::class;
+        $languageModelAttributes = (new \ReflectionClass($egressClassName))->getAttributes(ArgusLanguageModel::class);
+        if ($languageModelAttributes === []) {
+            return null;
+        }
+        /** @var ArgusLanguageModel $argusLanguageModel */
+        $argusLanguageModel = $languageModelAttributes[0]->newInstance();
+        if (isset($argusLanguageModel->modelScope) && $argusLanguageModel->modelScope !== '') {
+            /** @var AIModelsService $aIModelsService */
+            $aIModelsService = DDDService::instance()->getService(AIModelsService::class);
+            $scopeModelName = $aIModelsService->getModelForScope($argusLanguageModel->modelScope)->name ?? null;
+            if (is_string($scopeModelName) && $scopeModelName !== '') {
+                return $scopeModelName;
+            }
+        }
+        $defaultAIModelName = isset($argusLanguageModel->defaultAIModelName) ? (string)$argusLanguageModel->defaultAIModelName : '';
+        return $defaultAIModelName !== '' ? $defaultAIModelName : null;
+    }
+
+    /**
+     * Why this stage refuses write cases without asking a scope (the setting `AI.evalSuite.allowWriteCases`, a
+     * production stage); null when it allows them ({@see AgentEvalRunnerService::findSettingOrStageReasonToRefuseWriteCases()}).
+     */
+    public function findStageReasonToRefuseWriteCases(): ?string
+    {
+        /** @var AgentEvalRunnerService $agentEvalRunnerService */
+        $agentEvalRunnerService = DDDService::instance()->getService(AgentEvalRunnerService::class);
+        return $agentEvalRunnerService->findSettingOrStageReasonToRefuseWriteCases();
+    }
+
+    /**
+     * The write tasks (access write or exclusive) of `$agentEvalSuiteTasks` when `$refusalReason` is set: the suite
+     * plans them as SKIPPED rows and starts no child for them. Empty when the stage allows write cases.
+     */
+    public function buildTasksRefusedOnThisStage(AgentEvalSuiteTasks $agentEvalSuiteTasks, ?string $refusalReason): AgentEvalSuiteTasks
+    {
+        $refusedTasks = AgentEvalSuiteTasks::newInstance();
+        if ($refusalReason === null) {
+            return $refusedTasks;
+        }
+        foreach ($agentEvalSuiteTasks->getElements() as $agentEvalSuiteTask) {
+            if ($agentEvalSuiteTask->writesLiveState()) {
+                $refusedTasks->add($agentEvalSuiteTask);
+            }
+        }
+        return $refusedTasks;
     }
 }

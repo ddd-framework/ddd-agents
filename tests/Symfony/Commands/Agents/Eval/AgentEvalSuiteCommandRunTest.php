@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Symfony\Commands\Agents\Eval;
 
 use DDD\Domain\AI\Services\Eval\AgentEvalResultFilesService;
+use DDD\Domain\AI\Services\Eval\AgentEvalSuiteRunJobsService;
 use DDD\Domain\AI\Services\Eval\AgentEvalSuiteRunsService;
+use DDD\Symfony\Commands\Agents\AgentEvalSuiteCommand;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Symfony\Commands\Agents\AgentEvalConsoleCommand;
 use DDD\Tests\Agents\Domain\AI\Services\Eval\AgentEvalResultFilesTestCase;
@@ -135,7 +137,52 @@ class AgentEvalSuiteCommandRunTest extends AgentEvalResultFilesTestCase
         $suiteRecord = $this->readJsonFile($this->findSuiteDirectory('stopped') . '/_suite.json');
         self::assertTrue($suiteRecord['stopped']);
         self::assertSame(['correctness' => 'FAILED', 'performance' => 'NOT_COMPARED'], $suiteRecord['verdict']);
-        self::assertSame([], $suiteRecord['runs']);
+        // every dropped case is a NOT_RUN row (a follow-up of the rest runs them), never a failure
+        self::assertSame(0, $suiteRecord['runs']['default|call']['total']);
+        self::assertSame(6, $suiteRecord['runs']['default|call']['notApplicable']);
+        self::assertStringContainsString('not run: run stopped — stop requested', $suiteRecord['runs']['default|call']['notApplicableCases'][0]);
+    }
+
+    public function testARunThatFindsTheRunSlotTakenEndsAtOnceNamingTheRunningRun(): void
+    {
+        $agentEvalSuiteRunJobsService = new AgentEvalSuiteRunJobsServiceWithTakenSlotDouble();
+        $this->replaceService(AgentEvalSuiteRunJobsService::class, $agentEvalSuiteRunJobsService);
+        $commandTester = new CommandTester($this->buildProbeCommand());
+        $startedAt = microtime(true);
+        $commandTester->execute($this->buildRunOptions(['--label' => 'taken']), ['capture_stderr_separately' => true]);
+        $secondsTaken = microtime(true) - $startedAt;
+
+        self::assertSame(AgentEvalSuiteCommand::EXIT_ANOTHER_RUN_ACTIVE, $commandTester->getStatusCode());
+        self::assertSame(1, $agentEvalSuiteRunJobsService->openAttempts);
+        self::assertStringContainsString(
+            'Not started: eval run #12 (ADMIN, started by account 3, since 2026-12-23 10:00 UTC, RUNNING) holds the run slot of this stage.',
+            $commandTester->getErrorOutput()
+        );
+        self::assertLessThan(5.0, $secondsTaken, 'it never waits for the slot');
+        self::assertSame([], glob($this->resultsDirectory . '/*taken*') ?: [], 'no run folder, no child');
+        self::assertNull($this->suiteRunsServiceDouble->insertedAgentEvalSuiteRun);
+    }
+
+    public function testWriteCasesTheStageRefusesAreSkippedWithoutAChild(): void
+    {
+        Config::overrideSettingForTest('AI.evalSuite.allowWriteCases', false);
+        try {
+            $commandTester = $this->runSuite(['--label' => 'refused', '--case' => 'catalog.pass,catalog.fail']);
+        } finally {
+            Config::resetSettingOverridesForTest();
+        }
+        $standardOutput = $commandTester->getDisplay();
+        $runDirectory = $this->findSuiteDirectory('refused') . '/default-call';
+
+        self::assertSame(2, substr_count($standardOutput, 'SKIP'));
+        self::assertSame([], glob($runDirectory . '/.result-*.json') ?: [], 'no child was started');
+        $passCaseRow = $this->readJsonFile($runDirectory . '/_summary.json')['cases'][0];
+        self::assertSame(['catalog.pass', 'writeCasesNotAllowed'], [$passCaseRow['case'], $passCaseRow['notApplicableReason']]);
+        self::assertStringStartsWith('skipped: write cases not allowed here — the setting AI.evalSuite.allowWriteCases is false', $passCaseRow['notApplicableDetail']);
+        self::assertStringContainsString('Verdict: correctness PASSED (0/0)', $standardOutput, 'skipped cases are not counted');
+        $storedRun = $this->suiteRunsServiceDouble->insertedAgentEvalSuiteRun;
+        self::assertNotNull($storedRun);
+        self::assertSame(2, $storedRun->casesTotal);
     }
 
     public function testARunThatReachesItsCostLimitRecordsTheQueuedCasesAsNotRunAndExitsWithItsOwnCode(): void

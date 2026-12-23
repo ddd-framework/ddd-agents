@@ -661,15 +661,28 @@ against a baseline. LIVE.
 | `--baseline` | none | a former suite run folder, or `latest` |
 | `--performance-tolerance` | `AgentEvalBaselineComparison::DEFAULT_TOLERANCE_PERCENT` | percent a figure may grow before it is a regression |
 | `--label` | none | suffix of the run folder |
-| `--dry-run` | flag | print the plan, start nothing |
+| `--dry-run` | flag | print the plan and the full estimate (lines by part with their unit source, range of former runs, skipped write cases, cap presets, what would block an admin start), start nothing, write no row |
 | `--json` | flag | the suite record as JSON at the end |
 | `--enforce-budget` | flag | keep the budget cap; without it every child gets `--ignore-budget` |
+| `--evalRunId` | none | run the eval run started in the admin with this id (its worker passes it; the run must be claimed, RUNNING): selection, cap and harness models come from its row, `--max-processes` is `AI.evalSuite.adminStartMaxProcesses` |
+| `--ignore-run-lock` | flag | run while another run holds the run slot of the stage (the live row is written without the slot) |
 | `--agentSpaceId` and the application's space options | none | the fallback space |
 | `--accountId` | none | cases without a space are planned at account level for it (scope id = the negated account id); forwarded to every child |
 | the arm options | none | [evaluation arm options](#evaluation-arm-options) |
 
 - **Writes:** a run folder `<date>_<time>-suite[-<label>]` in the results folder (see
-  [evaluation-fixtures](evaluation-fixtures.md#result-files)); the stored suite run; what the children write.
+  [evaluation-fixtures](evaluation-fixtures.md#result-files)); the stored suite run; what the children write. Once the
+  job columns exist the stored run is a live record: the row is written at the start (origin CONSOLE, `RUNNING`, the
+  cap, the selection of the options), every 5 s its heartbeat, progress and new case rows, at the end its counts, cost
+  and end state (FINISHED / COMPLETED or CAP_REACHED, STOPPED / STOPPED_BY_USER or MAX_DURATION); an exception ends it
+  ABORTED / PROCESS_LOST. Write cases a production stage refuses (`AI.evalSuite.allowWriteCases`) are SKIPPED rows
+  without a child. A stop keeps every dropped queued case as a NOT_RUN row (`not run: run stopped — …`).
+- **Run slot:** with the job columns the run takes the run slot of the stage (one eval run at a time, admin or
+  console). When another run holds it, the command ends at once with `5` and prints `Not started: eval run #<id>
+  (<origin>, started by account <id>, since <UTC>, <state>) holds the run slot of this stage. …` on the error output;
+  it never waits. `--ignore-run-lock` (or `AI.evalSuite.consoleHonoursRunLock` false) runs beside it. A slot left by a
+  lost run: the reaper frees it ([building-evaluation-in-the-host › eval runs in the admin](building-evaluation-in-the-host.md#eval-runs-in-the-admin-start-watch-stop)),
+  or `app:agent:eval-run-release-slot`.
 - **Envelope:** none of its own; the children book as above.
 - **Cost lines:** each run block ends its suite lines with `TOTAL cost of the run: …`, the verdict lines end with
   `TOTAL cost of the suite run: …` (agent, decision model, simulated owner, judge, other). A `--dry-run` of a judged
@@ -681,11 +694,13 @@ against a baseline. LIVE.
   for the cost limit does not count); `1` otherwise; `2` when no case matched or for an unknown
   `--judge-model` / `--driver-model` (refused before the plan); `3` (`EXIT_BUDGET_REACHED`) when the cost limit left
   cases not run and both verdicts of what ran pass (a failure or a J/NA keeps `1`); `4` (`EXIT_DECLINED`) after a
-  declined estimate; `2` for a cost value that is no number; a stop signal before the first
-  case started ends the process with `128 + signal`.
+  declined estimate; `5` (`EXIT_ANOTHER_RUN_ACTIVE`) when the run slot is taken (nothing started); `2` for a cost
+  value that is no number and for an `--evalRunId` that names no claimed run; a stop signal before the first case
+  started ends the process with `128 + signal` (its live row is closed STOPPED).
 - **Budget:** inverted: lifted unless `--enforce-budget`.
 - **Stop:** SIGINT / SIGTERM, a `STOP` file in the run folder or in the results folder, `--max-duration`
-  ([stop signals](#stop-signals-and-the-stop-file)).
+  ([stop signals](#stop-signals-and-the-stop-file)), a stop asked on its live row (the admin's stop, the worker's
+  SIGTERM; read every 2 s, `STOP_CHECK_INTERVAL_SECONDS`).
 - **Child processes:** `app:agent:eval-tools` (kind `toolsCase`), `app:agent:eval-selection` (`selectionCase`),
   `app:agent:eval-recall` (`recallCase`); ceiling = the case's `timeoutSeconds` (default 600, at least 60); a case
   that ended on an infrastructure error (`RETRIED_INFRASTRUCTURE_ERRORS`: deadlock, lock wait timeout, cURL 28 / 35 /
@@ -693,7 +708,26 @@ against a baseline. LIVE.
 - **Override points:** `getDefaultModelName()`, `getRetriedInfrastructureErrors()`, `getChildCommandNameOfKind()` (the
   child of an application's own kind), `buildApplicationArgumentsOfTask()`, `buildPlanOptions()`,
   `buildFixturesOfSuite()`, `configureApplicationOptions()`, `isIsolateWholeScopeRequested()`, `getDecisionLayerLabel()`,
-  `describeStopRequest()`.
+  `describeStopRequest()`. A run of the admin (`--evalRunId`) plans through
+  `AgentEvalSuitePlanService::planTasksOfSelection()` (its override points `buildFixturesOfSuiteForSelection()` and
+  `completePlanOptionsOfSelection()`), not through `buildPlanOptions()` / `buildFixturesOfSuite()`.
+
+### `app:agent:eval-run-release-slot` — `AgentEvalRunReleaseSlotCommand`
+
+Frees the run slot of a stuck eval run by hand, when the reaper would still wait (a heartbeat younger than
+`AI.evalSuite.heartbeatStaleSeconds`) or no read calls it. Not live.
+
+| Argument / option | Default | Meaning |
+|---|---|---|
+| `evalRunId` | none | the run whose slot to free; without it the command runs the reaper and prints the run holding the slot of this stage |
+| `--force` | flag | release a run whose heartbeat is fresh (it may still run: its process goes on without the slot and closes its row when it ends) |
+
+- **Writes:** the run ABORTED / SLOT_RELEASED like a lost run (its running case runs ERROR and charged the default
+  unit, its queued ones NOT_RUN, the counts recomputed), the slot freed; a warning to the issues log naming the run, the
+  operator's account, the heartbeat age and whether it was forced (`AgentEvalSuiteRunJobsService::releaseRunSlot()`).
+- **Exit codes:** `0` released (or nothing to do); `1` no such run, a run that holds no slot, or a fresh heartbeat
+  without `--force`; `2` an id that is no whole number.
+- **Account:** the configured default account for console work.
 
 ### `app:mcp:compare-tool-calls` — `MCPCompareToolCallsCommand`
 

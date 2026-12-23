@@ -49,6 +49,7 @@ mounted trait without the override answers 403 on every route. The hook compleme
 | `AdminAgentConversationsInspectTrait` | `GET /list`, `GET /metrics`, one conversation, its trace, delegations, background jobs (`GET /{aiConversationId}/backgroundJobs`, newest first, at most 200; empty at the trace level RESULT), file changes and their diff, sandbox, compaction nodes, a message's context composition, sent payload, text, a tool call's result; for the read-only transcript a stored step, the running turn's activity and the realtime grant (section "Read-only conversation views and the live view"); the workspace view: `GET /{aiConversationId}/workspaceFiles` (`getInspectedAgentConversationWorkspaceFiles()`, the conversation's files with downloads, state, round and step: `AgentInspectConversationFilesPage`) and `GET /{aiConversationId}/runs` (`getInspectedAgentConversationRuns()`, the runs of the background-job tools, detached or in their step: `AgentInspectRunsPage`), both empty at RESULT | `throwForbiddenUnlessAgentInspectAllowed()`; the debug level `throwForbiddenUnlessInspectDebugLevel()`; the realtime grant `buildInspectRealtimeTokenResponse()` (404) |
 | `AdminAgentConversationsDriveTrait` | `POST /{id}/drive`, `/truncate`, `/runSettings`, `/toolCalls/{messageId}/replay`, `/stop`, `/cancel` | `throwForbiddenUnlessAgentDriveAllowed()` |
 | `AdminAgentQualityTrait` | `GET /summary`, `GET /failures`, `GET /evalRuns`, `GET /evalRuns/{evalRunId}`, `POST /evalCases` | `throwForbiddenUnlessAgentQualityAllowed()` (refuses) |
+| `AdminAgentEvalsTrait` (3.19.0) | `GET /suites`, `POST /estimates`, `POST /runs` (201), `GET /runs/active`, `GET /runs/{evalRunId}/progress`, `POST /runs/{evalRunId}/stop`, `GET /runs/{evalRunId}/followUpSelection?kind=REST\|REPEAT`, `GET /cases/{evalCaseId}/followUpSelection` (section "Eval runs") | reads `throwForbiddenUnlessAgentEvalsAllowed()` (refuses); start and stop `throwForbiddenUnlessAgentEvalRunStartAllowed()` (refuses) |
 | `AdminAgentSchedulesTrait` | `GET /list` (`scope=all`), `POST /create`, `GET /runPurposes`, `GET /{scheduleId}/runs`, `GET /{scheduleId}/draft`, `POST /{scheduleId}/draftOrder`, `POST /{scheduleId}/approve`, `POST /{scheduleId}/pause`, `/resume`, `/runNow`, `/update`, `DELETE /{scheduleId}` | `throwForbiddenUnlessAgentSchedulesAllowed()` (refuses); fleet view `isAgentSchedulesFleetViewAllowed()` (false); a new schedule's agent space `findAgentSpaceIdOfNewAgentSchedule()` (null = none), its last word `prepareAgentScheduleCreation()` |
 | `AdminAgentMandatesTrait` | `GET /list` (`scope=all`, QueryOptions `filters`/`orderBy`), `POST /{mandateId}/revoke` | `throwForbiddenUnlessAgentMandatesAllowed()` (refuses); fleet view `isAgentMandatesFleetViewAllowed()` (false) |
 | `ChronicleNodesControllerTrait` | `GET /areas`, `GET /list` (QueryOptions), `GET /{chronicleNodeId}`: the agent's chronicle, read-only | `throwForbiddenUnlessChronicleAccessAllowed()` (empty: the rows' rights restrict); details: `ddd-module-agents-context-specialist`, chronicle reference |
@@ -221,6 +222,43 @@ chat model loaded itself while no preload brought it in the period, the candidat
 (`AgentEvalSuiteRun`, `AgentEvalSuiteCase`) and drafts an evaluation case from a stored turn (`POST /evalCases`).
 Nothing is written: the draft comes back as JSON, and keeping it as a fixture file is a step in the host's repository
 (fixture format: `ddd-module-agents-observability-specialist`, evaluation-fixtures).
+
+Since 3.19.0 a run summary of `GET /evalRuns` and `GET /evalRuns/{evalRunId}` (`AgentQualityEvalRunSummary`) also
+carries `status` (FINISHED for a row without one), `endReason`, `origin`, `startedByAccountId`, `maxCostInUSD`,
+`estimatedCostInUSD`, `totalCostInUSD`, `runCosts` (by part), `casesNotRun`, `casesSkipped`, `casesWithoutVerdict` and
+`followUpOfEvalRunId`; `casesJudged` leaves out the cases not run and the skipped ones. The newest run of
+`GET /summary` (`latestEvalRun`) is the newest FINISHED one (never a running, stopped or aborted run). The verdict
+filter of `GET /evalRuns/{evalRunId}` also takes `NOT_RUN`, `SKIPPED` and `NO_VERDICT`.
+
+## Eval runs
+
+`AdminAgentEvalsTrait` starts, watches and stops eval runs (mounted like the others, e.g. on `/ai/agentEvals`). What
+runs where, the gates, the worker and the reaper: `ddd-module-agents-observability-specialist`,
+building-evaluation-in-the-host › "Eval runs in the admin". The reads call the reaper first. Every JSON key below is a
+public property of the named class.
+
+| Route | Body / query | Answer |
+|---|---|---|
+| `GET /suites` | — | `AdminAgentEvalSuitesGetResponseDto`: `suites` (`AgentEvalSuiteCatalogEntries`: `{elements: [{suiteName, taskKind, flavors[], isDefault, caseCount, writingCaseCount, unreadableReason, cases: {elements: [{caseId, fixtureName, skillName, access, writes}]}}]}`), `environment` (`AgentEvalRunEnvironment`: `stage`, `runSlot`, `jobColumnsAvailable`, `usageLogEnabled`, `writeCasesRefusalReason`, `maxProcesses`, `defaultModelName`, `defaultJudgeModelName`, `defaultDriverModelName`, `defaultCaseRunCostInUSD`, `capPresetPercents[]`, `estimateTolerancePercent`, `startClaimTimeoutSeconds`, `heartbeatStaleSeconds`), `activeRun` (the run, or null) |
+| `POST /estimates` | `{selection}` (`AgentEvalRunSelection`: `suites[]`, `modelNames[]` (empty = the default model; `default` beside named ones), `flavors[]` (empty = both), `caseIds[]`, `skill`, `judgeModelName`, `driverModelName`, `caseRuns` (`{elements: [{suite, caseId, modelName, flavor}]}` or null)) | `AdminAgentEvalEstimatePostResponseDto`: `selection` (normalized), `estimate` (`AgentEvalRunEstimate`: `selectionSignature`, `plannedCaseRuns`, `writingCaseRuns`, `skippedCaseRuns`, `writeCasesRefusalReason`, `costInUSD`, `rangeMinInUSD`, `rangeMaxInUSD`, `rangeRunCount`, `estimatedSeconds`, `maxProcesses`, `lines` (`{elements: [{part, modelName, caseRuns, unitCostInUSD, costInUSD, unitSource, measuredCaseRuns, assumedCaseRuns, defaultCaseRuns}]}`), `capPresets` (`{elements: [{percentAboveEstimate, capInUSD}]}`), `blockers` (`{elements: [{code, message}]}`), `isHistoryReadable`, `defaultCaseRunCostInUSD`, `stage`, `estimatedAt`) |
+| `POST /runs` | `{selection, maxCostInUSD, confirmedEstimatedCostInUSD, followUpOfEvalRunId}` | 201 `AdminAgentEvalRunResponseDto`: `evalRun` (`AgentEvalSuiteRun`, PREPARING). Refused: 422 `{error, refusalCode, estimate}` (`AgentEvalRunStartRefusedException`: `eval_run_schema_missing`, `usage_log_off`, `cap_missing`, `nothing_to_run`, `unknown_suite`, `unknown_model`, `cap_below_estimate`, `estimate_changed`), 409 `{error, refusalCode: eval_run_already_running, evalRunId, origin, startedByAccountId, startedAt, status}` (`AgentEvalRunAlreadyRunningException`) |
+| `GET /runs/active` | — | `AdminAgentEvalActiveRunGetResponseDto`: `evalRun` (or null) |
+| `GET /runs/{evalRunId}/progress` | — | `AdminAgentEvalRunResponseDto`: `evalRun`; 404 `eval_run_not_found` |
+| `POST /runs/{evalRunId}/stop` | — | `AdminAgentEvalRunResponseDto`: `evalRun` (STOPPED / START_CANCELLED, or STOPPING); 404 `eval_run_not_found` |
+| `GET /runs/{evalRunId}/followUpSelection` | `kind` = `REST` or `REPEAT` | `AdminAgentEvalFollowUpSelectionGetResponseDto`: `kind`, `selection`, `caseRunCount` (null for a selection by filters), `followUpOfEvalRunId`; 400 for another kind |
+| `GET /cases/{evalCaseId}/followUpSelection` | `evalCaseId` = the stored case's id | the same, `kind` `CASE`; 404 `eval_case_not_found` |
+
+`evalRun` (`AgentEvalSuiteRun`) carries the stored columns: `id`, `command`, `suiteLabel`, `host`, `startedAt`,
+`finishedAt`, the counts (`casesTotal`, `casesPassed`, `casesFailed`, `casesErrored`, `casesNotApplicable`,
+`casesFailedAsExpected`, `casesNotRun`, `casesSkipped`, `casesWithoutVerdict`, `casesPlanned`), `totalCostInUSD`,
+`runCosts`, `runOptionsJson`, `logDirectoryName`, `status`, `endReason`, `origin`, `startedByAccountId`,
+`stopRequestedAt`, `stopRequestedByAccountId`, `heartbeatAt`, `activeRunSlot`, `maxCostInUSD`, `estimatedCostInUSD`,
+`costEstimate` (the estimate above), `selection`, `selectionSignature`, `progress` (`AgentEvalSuiteRunProgress`:
+`takenAt`, `phase`, `casesPlanned`, `casesFinished`, `casesPassed`, `casesFailed`, `casesErrored`,
+`casesNotApplicable`, `casesNotRun`, `casesSkipped`, `casesWithoutVerdict`, `casesQueued`, `casesRunning`,
+`runningCaseRuns`, `queuedCaseRuns`, `costSoFarInUSD`, `chargedCostInUSD`, `runCosts`, `projectedCostInUSD`,
+`maxCostInUSD`), `stage`, `followUpOfAgentEvalSuiteRunId`, `changeHistory`. Poll `/progress` while `status` is
+PREPARING, RUNNING or STOPPING; the progress is written every 5 s.
 
 ## Schedules
 
@@ -435,6 +473,7 @@ is never invalidated, it expires. Fail-open: an unreachable cache is logged once
 `DDD\Presentation\Api\Admin\Conversations\AdminAgentConversationsInspectTrait` ·
 `DDD\Presentation\Api\Admin\Conversations\AdminAgentConversationsDriveTrait` ·
 `DDD\Presentation\Api\Admin\Quality\AdminAgentQualityTrait` ·
+`DDD\Presentation\Api\Admin\Quality\AdminAgentEvalsTrait` ·
 `DDD\Presentation\Api\Admin\Schedules\AdminAgentSchedulesTrait` ·
 `DDD\Presentation\Api\Admin\Mandates\AdminAgentMandatesTrait` ·
 `DDD\Domain\AI\Services\Mandates\AgentMandateAdministrationService` ·

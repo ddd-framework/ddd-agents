@@ -7,12 +7,11 @@ namespace DDD\Symfony\Commands\Agents;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Exceptions\Evals\AgentEvalInvalidCostSettingException;
 use DDD\Domain\AI\Exceptions\Evals\AgentEvalUnknownModelNameException;
-use DDD\Domain\AI\Repo\Argus\Attributes\ArgusLanguageModel;
 use DDD\Domain\AI\Repo\Argus\Conversations\ArgusAIAgentConversation;
-use DDD\Domain\AI\Services\AIModelsService;
 use DDD\Domain\AI\Services\Eval\AgentEvalJudgedRunService;
 use DDD\Domain\AI\Services\Eval\AgentEvalResultFilesService;
 use DDD\Domain\AI\Services\Eval\AgentEvalRunCostsService;
+use DDD\Domain\AI\Services\Eval\AgentEvalSuitePlanService;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
 use DDD\Infrastructure\Services\DDDService;
@@ -165,24 +164,9 @@ abstract class AgentEvalConsoleCommand extends AgentConsoleCommand implements Si
      */
     protected function findDefaultAgentModelName(): ?string
     {
-        // the application's egress class may declare another model: its attribute, read without building the repository
-        $egressClassName = DDDService::instance()->getContainerServiceClassNameForClass(ArgusAIAgentConversation::class) ?? ArgusAIAgentConversation::class;
-        $languageModelAttributes = (new \ReflectionClass($egressClassName))->getAttributes(ArgusLanguageModel::class);
-        if ($languageModelAttributes === []) {
-            return null;
-        }
-        /** @var ArgusLanguageModel $argusLanguageModel */
-        $argusLanguageModel = $languageModelAttributes[0]->newInstance();
-        if (isset($argusLanguageModel->modelScope) && $argusLanguageModel->modelScope !== '') {
-            /** @var AIModelsService $aIModelsService */
-            $aIModelsService = DDDService::instance()->getService(AIModelsService::class);
-            $scopeModelName = $aIModelsService->getModelForScope($argusLanguageModel->modelScope)?->name ?? null;
-            if (is_string($scopeModelName) && $scopeModelName !== '') {
-                return $scopeModelName;
-            }
-        }
-        $defaultAIModelName = isset($argusLanguageModel->defaultAIModelName) ? (string)$argusLanguageModel->defaultAIModelName : '';
-        return $defaultAIModelName !== '' ? $defaultAIModelName : null;
+        /** @var AgentEvalSuitePlanService $agentEvalSuitePlanService */
+        $agentEvalSuitePlanService = DDDService::instance()->getService(AgentEvalSuitePlanService::class);
+        return $agentEvalSuitePlanService->findDefaultAgentModelName();
     }
 
     protected function getJudgedRunServiceForModelNameCheck(): AgentEvalJudgedRunService

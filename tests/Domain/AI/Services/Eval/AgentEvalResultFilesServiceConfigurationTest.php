@@ -6,6 +6,8 @@ namespace DDD\Tests\Agents\Domain\AI\Services\Eval;
 
 use DDD\Domain\AI\Services\Eval\AgentEvalResultFilesService;
 use DDD\Domain\AI\Services\Eval\AgentEvalRunCostsService;
+use DDD\Domain\AI\Services\Eval\AgentEvalRunEstimateService;
+use DDD\Domain\AI\Services\Eval\AgentEvalSuiteRunJobsService;
 use DDD\Infrastructure\Services\DDDService;
 
 /**
@@ -22,7 +24,7 @@ class AgentEvalResultFilesServiceConfigurationTest extends AgentEvalResultFilesT
     {
         $evalSuiteConfiguration = require self::PACKAGE_CONFIG_FILE;
 
-        self::assertSame(['resultsDirectory' => AgentEvalResultFilesService::DEFAULT_RESULTS_DIRECTORY, 'resourceGroupByFixture' => [], 'exclusiveFixtures' => [], 'suites' => [], 'fixturePaths' => [], 'judgeModelName' => null, 'driverModelName' => null, 'allowWriteCases' => null, 'maxCostInUSD' => AgentEvalRunCostsService::DEFAULT_MAX_COST_IN_USD, 'unmeasuredCaseCostInUSD' => AgentEvalRunCostsService::DEFAULT_UNMEASURED_CASE_COST_IN_USD, 'confirmCostEstimate' => true], $evalSuiteConfiguration);
+        self::assertSame(['resultsDirectory' => AgentEvalResultFilesService::DEFAULT_RESULTS_DIRECTORY, 'resourceGroupByFixture' => [], 'exclusiveFixtures' => [], 'suites' => [], 'fixturePaths' => [], 'judgeModelName' => null, 'driverModelName' => null, 'allowWriteCases' => null, 'maxCostInUSD' => AgentEvalRunCostsService::DEFAULT_MAX_COST_IN_USD, 'unmeasuredCaseCostInUSD' => AgentEvalRunCostsService::DEFAULT_UNMEASURED_CASE_COST_IN_USD, 'confirmCostEstimate' => true, 'adminStartMaxProcesses' => AgentEvalRunEstimateService::DEFAULT_ADMIN_START_MAX_PROCESSES, 'startClaimTimeoutSeconds' => AgentEvalSuiteRunJobsService::DEFAULT_START_CLAIM_TIMEOUT_SECONDS, 'heartbeatStaleSeconds' => AgentEvalSuiteRunJobsService::DEFAULT_HEARTBEAT_STALE_SECONDS, 'capPresetPercents' => AgentEvalRunEstimateService::DEFAULT_CAP_PRESET_PERCENTS, 'estimateToleranceForConfirmPercent' => 5, 'consoleHonoursRunLock' => true], $evalSuiteConfiguration);
     }
 
     public function testARelativeFolderIsBelowTheKernelProjectDirectory(): void

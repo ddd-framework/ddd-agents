@@ -4,7 +4,7 @@
 #
 # The transport names and the routing are DDD\Domain\AI\MessageHandlers\AgentMessengerTransports (ALL and
 # ROUTING_BY_MESSAGE_CLASS); the framework registers neither. A message the host does not route runs synchronously in
-# the dispatching process. The reference kernel defines the eight transports with `sync://` and routes no message, so
+# the dispatching process. The reference kernel defines the nine transports with `sync://` and routes no message, so
 # every agent message runs in the request that dispatched it.
 # DSN: the sample appends the transport name to one shared DSN. That works for an AMQP DSN that ends at the vhost (the
 # segment names the exchange) and for a Redis DSN (the segment names the stream); a Doctrine transport names its queue
@@ -53,6 +53,12 @@ framework:
         # after a dead worker to the handler, which finds the execution claimed and writes no substitute outcome (the
         # handler itself never throws). A PHP fatal is stored by a shutdown function; a hard kill ends at the deadline
         retry_strategy: { max_retries: 1, delay: 1000 }
+      # one eval run started in the admin per message: the whole run (minutes to hours) in ONE consumer process. Never
+      # retried: a run never starts twice (a redelivery finds its row claimed). Give the consumer a long stop grace
+      # (at least 900 s): SIGTERM writes a stop request and the running writes finish and restore
+      ai_eval_runs:
+        dsn: '{{MESSENGER_TRANSPORT_DSN}}/ai_eval_runs'
+        retry_strategy: { max_retries: 0 }
       # Only when voice is enabled (`AI.agentVoice.enabled`): the two transports of
       # DDD\Domain\AI\MessageHandlers\Voice\AgentVoiceMessengerTransports (ALL). Uncomment them together with their
       # routing below; an application without voice copies neither.
@@ -85,6 +91,7 @@ framework:
       'DDD\Domain\AI\MessageHandlers\AgentActivityLinesNarrateMessage': ai_activity_lines
       'DDD\Domain\AI\MessageHandlers\BackgroundJobs\AgentBackgroundJobCheckMessage': ai_background_jobs
       'DDD\Domain\AI\MessageHandlers\BackgroundJobs\AgentToolCallBackgroundJobMessage': ai_tool_call_jobs
+      'DDD\Domain\AI\MessageHandlers\Evals\AgentEvalSuiteRunMessage': ai_eval_runs
       # Only when voice is enabled: the routing of AgentVoiceMessengerTransports (ROUTING_BY_MESSAGE_CLASS). Without it
       # a call's attach message runs in the request that opened the call, for as long as the call lasts.
       # 'DDD\Domain\AI\MessageHandlers\Voice\SessionWorker\VoiceLiveSessionAttachMessage': voice_live_session

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Quality;
 
+use DDD\Domain\AI\Entities\Evals\AgentEvalRunCosts;
 use DDD\Domain\AI\Entities\Evals\AgentEvalStoredRunOptions;
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteRun;
 use DDD\Domain\Base\Entities\ValueObject;
@@ -13,8 +14,11 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
  * One recorded evaluation run as a quality view lists it: what ran, when, and how its cases ended.
  *
  * A case counts towards the judged cases when it could pass or fail: every case but the ones that did not apply to
- * their space and the ones marked as failing by design. The run is green when it has judged cases and none of them
- * failed or broke.
+ * their space, the ones marked as failing by design, the ones not run and the skipped ones (a case without the judge's
+ * verdict counts, not passed). The run is green when it has judged cases and none of them failed or broke.
+ *
+ * Since 3.19.0 it carries the run's live state (`status`, `endReason`, `origin`, `startedByAccountId`), its cap and
+ * estimate and its cost by part; a row written before the job columns reads `status` FINISHED.
  *
  * @phpstan-consistent-constructor
  */
@@ -91,6 +95,42 @@ class AgentQualityEvalRunSummary extends ValueObject
     /** @var string|null The folder of the full traces in the results folder of the host */
     public ?string $logDirectoryName = null;
 
+    /** @var string PREPARING, RUNNING, STOPPING, STOPPED, ABORTED or FINISHED (a row without status) */
+    public string $status = 'FINISHED';
+
+    /** @var string|null Why the run ended (COMPLETED, CAP_REACHED, STOPPED_BY_USER, MAX_DURATION, START_CANCELLED, START_FAILED, PROCESS_LOST, SLOT_RELEASED) */
+    public ?string $endReason = null;
+
+    /** @var string|null Where the run was started: ADMIN or CONSOLE */
+    public ?string $origin = null;
+
+    /** @var int|null The account that started it */
+    public ?int $startedByAccountId = null;
+
+    /** @var float|null The run's cost cap in USD */
+    public ?float $maxCostInUSD = null;
+
+    /** @var float|null The estimate it started with, in USD */
+    public ?float $estimatedCostInUSD = null;
+
+    /** @var float|null The run's whole cost in USD (agent, decision model, simulated owner, judge, other, charged) */
+    public ?float $totalCostInUSD = null;
+
+    /** @var AgentEvalRunCosts|null The run's cost by part */
+    public ?AgentEvalRunCosts $runCosts = null;
+
+    /** @var int Cases not run (the cost cap or a stop came first) */
+    public int $casesNotRun = 0;
+
+    /** @var int Write cases skipped on the run's stage */
+    public int $casesSkipped = 0;
+
+    /** @var int Cases the judge gave no verdict for (counted, not passed) */
+    public int $casesWithoutVerdict = 0;
+
+    /** @var int|null The run it follows */
+    public ?int $followUpOfEvalRunId = null;
+
     /**
      * The summary of a recorded run.
      *
@@ -115,10 +155,23 @@ class AgentQualityEvalRunSummary extends ValueObject
         $agentQualityEvalRunSummary->casesErrored = $agentEvalSuiteRun->casesErrored;
         $agentQualityEvalRunSummary->casesNotApplicable = $agentEvalSuiteRun->casesNotApplicable;
         $agentQualityEvalRunSummary->casesFailedAsExpected = $agentEvalSuiteRun->casesFailedAsExpected;
+        $agentQualityEvalRunSummary->casesNotRun = $agentEvalSuiteRun->casesNotRun;
+        $agentQualityEvalRunSummary->casesSkipped = $agentEvalSuiteRun->casesSkipped;
+        $agentQualityEvalRunSummary->casesWithoutVerdict = $agentEvalSuiteRun->casesWithoutVerdict;
         $agentQualityEvalRunSummary->casesJudged = max(
             0,
             $agentEvalSuiteRun->casesTotal - $agentEvalSuiteRun->casesNotApplicable - $agentEvalSuiteRun->casesFailedAsExpected
+            - $agentEvalSuiteRun->casesNotRun - $agentEvalSuiteRun->casesSkipped
         );
+        $agentQualityEvalRunSummary->status = $agentEvalSuiteRun->getEffectiveStatus();
+        $agentQualityEvalRunSummary->endReason = $agentEvalSuiteRun->endReason;
+        $agentQualityEvalRunSummary->origin = $agentEvalSuiteRun->origin;
+        $agentQualityEvalRunSummary->startedByAccountId = $agentEvalSuiteRun->startedByAccountId;
+        $agentQualityEvalRunSummary->maxCostInUSD = $agentEvalSuiteRun->maxCostInUSD;
+        $agentQualityEvalRunSummary->estimatedCostInUSD = $agentEvalSuiteRun->estimatedCostInUSD;
+        $agentQualityEvalRunSummary->totalCostInUSD = $agentEvalSuiteRun->totalCostInUSD ?? null;
+        $agentQualityEvalRunSummary->runCosts = $agentEvalSuiteRun->runCosts ?? null;
+        $agentQualityEvalRunSummary->followUpOfEvalRunId = $agentEvalSuiteRun->followUpOfAgentEvalSuiteRunId;
         $agentQualityEvalRunSummary->passRate = $agentQualityEvalRunSummary->casesJudged > 0
             ? round(min($agentEvalSuiteRun->casesPassed, $agentQualityEvalRunSummary->casesJudged) / $agentQualityEvalRunSummary->casesJudged, 4)
             : null;

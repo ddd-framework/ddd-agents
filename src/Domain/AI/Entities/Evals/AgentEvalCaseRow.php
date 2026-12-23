@@ -497,6 +497,18 @@ class AgentEvalCaseRow extends ValueObject
         return $this->isNotApplicable() && ($this->rowFields['notApplicableReason'] ?? null) === AgentEvalNotApplicableReason::REASON_BUDGET_REACHED;
     }
 
+    /** Whether the row's case was not run because the run was stopped before it started (neither a pass nor a fail) */
+    public function isNotRunForStop(): bool
+    {
+        return $this->isNotApplicable() && ($this->rowFields['notApplicableReason'] ?? null) === AgentEvalNotApplicableReason::REASON_RUN_STOPPED;
+    }
+
+    /** Whether the row's case was not run: the cost limit or a stop came first */
+    public function isNotRun(): bool
+    {
+        return $this->isNotRunForBudget() || $this->isNotRunForStop();
+    }
+
     /** Whether the row's case writes and was skipped because write cases are not allowed here */
     public function isWriteCaseNotAllowedHere(): bool
     {

@@ -42,7 +42,16 @@ class AgentEvalSuiteCase extends Entity
     /** @var string The run's cost limit was reached before the case started: not run, neither a pass nor a fail */
     public const string VERDICT_NOT_RUN = 'NOT_RUN';
 
-    public const array VERDICTS = [self::VERDICT_PASS, self::VERDICT_FAIL, self::VERDICT_ERROR, self::VERDICT_NOT_APPLICABLE, self::VERDICT_EXPECTED_FAIL, self::VERDICT_NOT_RUN];
+    /** @var string A write case this stage refuses (a production stage): never started, not counted */
+    public const string VERDICT_SKIPPED = 'SKIPPED';
+
+    /** @var string The case ran but its judge gave no verdict: counted, not passed */
+    public const string VERDICT_NO_VERDICT = 'NO_VERDICT';
+
+    public const array VERDICTS = [
+        self::VERDICT_PASS, self::VERDICT_FAIL, self::VERDICT_ERROR, self::VERDICT_NOT_APPLICABLE, self::VERDICT_EXPECTED_FAIL,
+        self::VERDICT_NOT_RUN, self::VERDICT_SKIPPED, self::VERDICT_NO_VERDICT,
+    ];
 
     /** @var int The longest findings text stored; a longer one is cut and ends with "…". */
     public const int FINDINGS_MAX_LENGTH = 1500;
@@ -83,7 +92,7 @@ class AgentEvalSuiteCase extends Entity
     /** @var int|null The conversation the case drove; null when the case kept no conversation (transient run, error before the start). */
     public ?int $aiConversationId = null;
 
-    /** @var string|null PASS, FAIL, ERROR, NOT_APPLICABLE, EXPECTED_FAIL or NOT_RUN. */
+    /** @var string|null PASS, FAIL, ERROR, NOT_APPLICABLE, EXPECTED_FAIL, NOT_RUN, SKIPPED or NO_VERDICT. */
     #[NotNull]
     #[Choice(choices: self::VERDICTS)]
     #[Length(max: 16)]
@@ -135,7 +144,8 @@ class AgentEvalSuiteCase extends Entity
     }
 
     /**
-     * Fills this case from one case row. The verdict: not run for the cost limit → NOT_RUN, not applicable →
+     * Fills this case from one case row. The verdict: not run (the cost limit, a stop) → NOT_RUN, a write case this
+     * stage refuses → SKIPPED, a judge without verdict → NO_VERDICT, not applicable →
      * NOT_APPLICABLE, passed → PASS, a case failing
      * by design → EXPECTED_FAIL, an `error` → ERROR, else FAIL. The wall seconds are the process seconds, else the
      * duration, else the conversation's wall seconds. A row without `model` / `flavor` takes the run's.
@@ -194,7 +204,9 @@ class AgentEvalSuiteCase extends Entity
     {
         $caseRowValues = $caseRow->toArray();
         return match (true) {
-            $caseRow->isNotRunForBudget() => static::VERDICT_NOT_RUN,
+            $caseRow->isNotRun() => static::VERDICT_NOT_RUN,
+            $caseRow->isWriteCaseNotAllowedHere() => static::VERDICT_SKIPPED,
+            $caseRow->isJudgeUnavailable() => static::VERDICT_NO_VERDICT,
             $caseRow->isNotApplicable() => static::VERDICT_NOT_APPLICABLE,
             ($caseRowValues['passed'] ?? false) === true => static::VERDICT_PASS,
             ($caseRowValues['expectedFail'] ?? false) === true => static::VERDICT_EXPECTED_FAIL,

@@ -146,6 +146,6 @@ class AgentEvalRunCostsTest extends UnitTestCase
         self::assertEqualsWithDelta(0.12, $agentEvalSuiteRun->runCosts?->judgeCostUsd, 1e-9);
         $agentEvalSuiteCases = array_values($agentEvalSuiteRun->agentEvalSuiteCases->getElements());
         self::assertSame(AgentEvalSuiteCase::VERDICT_NOT_RUN, $agentEvalSuiteCases[1]->verdict);
-        self::assertStringContainsString('1/1 passed, 1 not run (cost limit), total cost $0.14', $agentEvalSuiteRun->getSummaryLine());
+        self::assertStringContainsString('1/1 passed, 1 not run, total cost $0.14', $agentEvalSuiteRun->getSummaryLine());
     }
 }

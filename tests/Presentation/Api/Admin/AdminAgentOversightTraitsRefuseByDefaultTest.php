@@ -7,6 +7,7 @@ namespace DDD\Tests\Agents\Presentation\Api\Admin;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Presentation\Api\Admin\ControlPanel\AdminAgentControlPanelTrait;
 use DDD\Presentation\Api\Admin\Mandates\AdminAgentMandatesTrait;
+use DDD\Presentation\Api\Admin\Quality\AdminAgentEvalsTrait;
 use DDD\Presentation\Api\Admin\Quality\AdminAgentQualityTrait;
 use DDD\Presentation\Api\Admin\Schedules\AdminAgentSchedulesTrait;
 use DDD\Presentation\Api\Admin\SkillCatalog\AdminAgentSkillCatalogTrait;
@@ -19,7 +20,8 @@ use ReflectionMethod;
 use ReflectionNamedType;
 
 /**
- * The admin endpoint traits of the control panel, the skill catalog, the schedules, the mandates and the quality view answer no
+ * The admin endpoint traits of the control panel, the skill catalog, the schedules, the mandates, the quality view and the
+ * eval runs answer no
  * account until the application says who may: every route of a controller that mounts a trait without overriding its
  * access hook refuses, before anything is read.
  */
@@ -62,6 +64,15 @@ class AdminAgentOversightTraitsRefuseByDefaultTest extends IntegrationTestCase
                     use AdminAgentQualityTrait;
                 },
                 ['/summary', '/failures', '/evalRuns', '/evalRuns/{evalRunId}', '/evalCases'],
+            ],
+            'eval runs' => [
+                new class {
+                    use AdminAgentEvalsTrait;
+                },
+                [
+                    '/suites', '/estimates', '/runs', '/runs/active', '/runs/{evalRunId}/progress', '/runs/{evalRunId}/stop',
+                    '/runs/{evalRunId}/followUpSelection', '/cases/{evalCaseId}/followUpSelection',
+                ],
             ],
         ];
     }

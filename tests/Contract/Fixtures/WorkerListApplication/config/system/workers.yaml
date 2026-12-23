@@ -8,3 +8,4 @@ consumers:
   - {transport: ai_activity_lines}
   - {transport: ai_background_jobs}
   - {transport: ai_tool_call_jobs}
+  - {transport: ai_eval_runs}

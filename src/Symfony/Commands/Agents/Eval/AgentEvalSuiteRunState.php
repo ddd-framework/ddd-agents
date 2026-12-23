@@ -8,6 +8,8 @@ use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRow;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRowsByRun;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteSchedule;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteTasks;
+use DDD\Domain\AI\Entities\Evals\Runs\AgentEvalRunEstimate;
+use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteRun;
 use DDD\Domain\Base\Entities\ValueObject;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
@@ -77,6 +79,25 @@ class AgentEvalSuiteRunState extends ValueObject
 
     /** @var string|null The line of the reached cost limit; null while the limit was not reached */
     public ?string $budgetReachedLine = null;
+
+    /**
+     * @var AgentEvalSuiteRun|null The live row of the run (job columns present: written at the start, with heartbeat,
+     * progress and new case rows every {@see \DDD\Symfony\Commands\Agents\AgentEvalSuiteCommand::PROGRESS_INTERVAL_SECONDS},
+     * closed at the end); null for a run without one
+     */
+    public ?AgentEvalSuiteRun $liveRun = null;
+
+    /** @var AgentEvalRunEstimate|null The estimate the run started with (its projection's base); null without one */
+    public ?AgentEvalRunEstimate $estimate = null;
+
+    /** @var bool[] The rows already appended to the live row, by `spl_object_id` of the row; never serialised */
+    public array $storedRowObjectIds = [];
+
+    /** @var float The moment the live row was asked for a stop last (`microtime(true)`) */
+    public float $lastStopCheckAtMicrotime = 0.0;
+
+    /** @var bool Whether the stop came from the live row (an operator's stop in the admin, a worker's SIGTERM) */
+    public bool $stopRequestedOnLiveRun = false;
 
     /**
      * The state of a run of the tasks `$queue` (in start order) in the folder `$suiteDirectory` under `$schedule`.

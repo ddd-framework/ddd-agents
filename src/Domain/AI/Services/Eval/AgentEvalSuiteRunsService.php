@@ -7,11 +7,14 @@ namespace DDD\Domain\AI\Services\Eval;
 use DateTimeZone;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRows;
 use DDD\Domain\AI\Entities\Evals\AgentEvalStoredRunOptions;
+use DDD\Domain\AI\Entities\Evals\Runs\AgentEvalSuiteRunProgress;
+use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteCases\AgentEvalSuiteCase;
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteCases\AgentEvalSuiteCases;
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteRun;
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteRuns;
 use DDD\Domain\AI\Repo\DB\Evals\SuiteRuns\DBAgentEvalSuiteRun;
 use DDD\Domain\AI\Repo\DB\Evals\SuiteRuns\DBAgentEvalSuiteRuns;
+use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineEntityRegistry;
 use DDD\Domain\Base\Services\EntitiesService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Services\DDDService;
@@ -20,10 +23,15 @@ use Psr\Log\LogLevel;
 use Throwable;
 
 /**
- * The record of finished evaluation runs: one {@see AgentEvalSuiteRun} row and one case row per case, written at the
- * end of a run by the evaluation command that owns the run — never by its child processes, whose rows the parent
- * collects. Best effort: a failed write goes to the issues log (not the console, so the command prints exactly what it
- * prints without the record) and never fails the evaluation.
+ * The record of evaluation runs: one {@see AgentEvalSuiteRun} row and one case row per case, written by the evaluation
+ * command that owns the run — never by its child processes, whose rows the parent collects. Best effort: a failed write
+ * goes to the issues log (not the console, so the command prints exactly what it prints without the record) and never
+ * fails the evaluation.
+ *
+ * Two ways to write it: at the end in one go ({@see recordSuiteRun()}, every command without a live record), or live
+ * (the suite command once the job columns exist): {@see openSuiteRun()} inserts the row at the start (strict: a second
+ * run in the same slot fails on the UNIQUE `activeRunSlot`), {@see appendCases()} adds case rows while the run goes on,
+ * {@see closeSuiteRun()} writes the header of the whole run, its end state and frees the slot.
  *
  * @method AgentEvalSuiteRun|null find(int|string|null $entityId, bool $useEntityRegistrCache = true)
  * @method AgentEvalSuiteRuns|null findAll(?int $offset = null, $limit = null, bool $useEntityRegistrCache = true)
@@ -66,6 +74,7 @@ class AgentEvalSuiteRunsService extends EntitiesService
                 $caseRows
             );
             $this->foldCasesNotRunIntoNotApplicableWithoutTheirColumn($agentEvalSuiteRun);
+            $this->foldNewVerdictsIntoNotApplicableWithoutTheirColumns($agentEvalSuiteRun);
             return $this->insertSuiteRunWithItsCases($agentEvalSuiteRun);
         } catch (Throwable $throwable) {
             $this->logFailedRecordWrite($throwable, $command, $suiteLabel, $caseRows->count());
@@ -88,6 +97,167 @@ class AgentEvalSuiteRunsService extends EntitiesService
         }
         $agentEvalSuiteRun->casesNotApplicable += $agentEvalSuiteRun->casesNotRun;
         $agentEvalSuiteRun->casesNotRun = 0;
+    }
+
+    /**
+     * Before the DDL of the job columns ({@see AgentEvalSuiteRunJobSchemaService}) `casesSkipped` and
+     * `casesWithoutVerdict` are not written: their cases count as not applicable, as before 3.19.0 (the stored cases
+     * keep their verdicts `SKIPPED` and `NO_VERDICT`).
+     */
+    protected function foldNewVerdictsIntoNotApplicableWithoutTheirColumns(AgentEvalSuiteRun $agentEvalSuiteRun): void
+    {
+        if ($agentEvalSuiteRun->casesSkipped === 0 && $agentEvalSuiteRun->casesWithoutVerdict === 0) {
+            return;
+        }
+        if ($this->areJobColumnsAvailable()) {
+            return;
+        }
+        $agentEvalSuiteRun->casesNotApplicable += $agentEvalSuiteRun->casesSkipped + $agentEvalSuiteRun->casesWithoutVerdict;
+        $agentEvalSuiteRun->casesSkipped = 0;
+        $agentEvalSuiteRun->casesWithoutVerdict = 0;
+    }
+
+    /**
+     * Whether the job columns of the stored runs exist ({@see AgentEvalSuiteRunJobSchemaService}); a failing check
+     * answers false (no live record, the counts folded as before).
+     */
+    public function areJobColumnsAvailable(): bool
+    {
+        try {
+            /** @var AgentEvalSuiteRunJobSchemaService $agentEvalSuiteRunJobSchemaService */
+            $agentEvalSuiteRunJobSchemaService = DDDService::instance()->getService(AgentEvalSuiteRunJobSchemaService::class);
+            return $agentEvalSuiteRunJobSchemaService->areJobColumnsAvailable();
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    // ------------------------------------------------------------------ the live record
+
+    /**
+     * Inserts the row of a run that starts ({@see AgentEvalSuiteRun::forStartingRun()}) with a strict insert (rights
+     * lifted: a system write). Not best effort: a second run in the same slot throws Doctrine's
+     * `UniqueConstraintViolationException` unchanged, which the caller turns into its refusal.
+     *
+     * @param AgentEvalSuiteRun $agentEvalSuiteRun
+     * @return AgentEvalSuiteRun the stored row with its id
+     */
+    public function openSuiteRun(AgentEvalSuiteRun $agentEvalSuiteRun): AgentEvalSuiteRun
+    {
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $insertedAgentEvalSuiteRun = $agentEvalSuiteRun->insert(0) ?? $agentEvalSuiteRun;
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        return $insertedAgentEvalSuiteRun;
+    }
+
+    /**
+     * Adds case rows to an open run (one multi-row write; a row without its own `model` / `flavor` takes none). Best
+     * effort: a failed write is logged and answered false (the rows are written again at the close only when the
+     * caller keeps them).
+     *
+     * @param AgentEvalSuiteRun $agentEvalSuiteRun the open run (with its id)
+     * @param AgentEvalCaseRows $caseRows the rows not stored yet
+     * @return bool whether the rows were written
+     */
+    public function appendCases(AgentEvalSuiteRun $agentEvalSuiteRun, AgentEvalCaseRows $caseRows): bool
+    {
+        if ($caseRows->count() === 0 || !isset($agentEvalSuiteRun->id)) {
+            return true;
+        }
+        try {
+            $agentEvalSuiteCases = AgentEvalSuiteCases::newInstance();
+            foreach ($caseRows->getElements() as $caseRow) {
+                $agentEvalSuiteCase = AgentEvalSuiteCase::fromEvalCaseRow($caseRow);
+                $agentEvalSuiteCase->agentEvalSuiteRunId = (int)$agentEvalSuiteRun->id;
+                $agentEvalSuiteCases->add($agentEvalSuiteCase);
+            }
+            DDDService::instance()->deactivateEntityRightsRestrictions();
+            try {
+                $agentEvalSuiteCases->batchUpdate();
+            } finally {
+                DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+            }
+            return true;
+        } catch (Throwable $throwable) {
+            $this->logFailedRecordWrite($throwable, (string)$agentEvalSuiteRun->command, $agentEvalSuiteRun->suiteLabel, $caseRows->count());
+            return false;
+        }
+    }
+
+    /**
+     * Closes an open run: the header of the whole run computed from ALL its case rows (counts per verdict, cost by part
+     * and total, as {@see AgentEvalSuiteRun::applyFinishedRun()}), finished now (UTC), the options and trace folder,
+     * the end state and reason, the last progress, and the slot freed — one partial write of those columns (the
+     * case rows themselves were appended while the run went on). Best effort: a failed write is logged; the reaper
+     * frees a slot left behind.
+     *
+     * @param AgentEvalSuiteRun $agentEvalSuiteRun the open run (with its id)
+     * @param AgentEvalCaseRows $allCaseRows every case row of the run
+     * @param string $status FINISHED, STOPPED or ABORTED
+     * @param string $endReason one of {@see AgentEvalSuiteRun::END_REASONS}
+     * @param AgentEvalStoredRunOptions $runOptions
+     * @param string|null $logDirectoryName
+     * @param AgentEvalSuiteRunProgress|null $agentEvalSuiteRunProgress the last progress; null keeps the stored one
+     * @return bool whether the close was written
+     */
+    public function closeSuiteRun(
+        AgentEvalSuiteRun $agentEvalSuiteRun,
+        AgentEvalCaseRows $allCaseRows,
+        string $status,
+        string $endReason,
+        AgentEvalStoredRunOptions $runOptions,
+        ?string $logDirectoryName,
+        ?AgentEvalSuiteRunProgress $agentEvalSuiteRunProgress = null
+    ): bool {
+        try {
+            $finishedRun = AgentEvalSuiteRun::forFinishedRun(
+                (string)$agentEvalSuiteRun->command,
+                $agentEvalSuiteRun->suiteLabel,
+                $agentEvalSuiteRun->host,
+                $agentEvalSuiteRun->startedAt ?? $this->buildUtcDateTimeFromTimestamp(time()),
+                $this->buildUtcDateTimeFromTimestamp(time()),
+                $runOptions,
+                $logDirectoryName,
+                $allCaseRows
+            );
+            $this->foldCasesNotRunIntoNotApplicableWithoutTheirColumn($finishedRun);
+            $closedColumnNames = [
+                'finishedAt', 'casesTotal', 'casesPassed', 'casesFailed', 'casesErrored', 'casesNotApplicable', 'casesFailedAsExpected',
+                'casesNotRun', 'casesSkipped', 'casesWithoutVerdict', 'totalCostInUSD', 'runCosts', 'runOptionsJson', 'logDirectoryName',
+                'status', 'endReason', 'activeRunSlot',
+            ];
+            foreach ($closedColumnNames as $closedColumnName) {
+                if (in_array($closedColumnName, ['status', 'endReason', 'activeRunSlot'], true)) {
+                    continue;
+                }
+                $agentEvalSuiteRun->$closedColumnName = $finishedRun->$closedColumnName;
+            }
+            $agentEvalSuiteRun->status = $status;
+            $agentEvalSuiteRun->endReason = $endReason;
+            $agentEvalSuiteRun->activeRunSlot = null;
+            if ($agentEvalSuiteRunProgress !== null) {
+                $agentEvalSuiteRun->progress = $agentEvalSuiteRunProgress;
+                $closedColumnNames[] = 'progress';
+            }
+            $this->writeColumnsOfRun($agentEvalSuiteRun, ...$closedColumnNames);
+            return true;
+        } catch (Throwable $throwable) {
+            $this->logFailedRecordWrite($throwable, (string)$agentEvalSuiteRun->command, $agentEvalSuiteRun->suiteLabel, $allCaseRows->count());
+            return false;
+        }
+    }
+
+    /**
+     * Writes exactly the named columns of a stored run (a partial write without rights: the row is the system's) and
+     * forgets the row in the entity registry.
+     */
+    public function writeColumnsOfRun(AgentEvalSuiteRun $agentEvalSuiteRun, string ...$columnNames): void
+    {
+        $agentEvalSuiteRun->updatePartialIgnoringRights(...$columnNames);
+        DoctrineEntityRegistry::getInstance()->forgetEntity(DBAgentEvalSuiteRun::class, $agentEvalSuiteRun->id);
     }
 
     /**
@@ -163,13 +333,23 @@ class AgentEvalSuiteRunsService extends EntitiesService
      *
      * @param int $limit how many runs, 1–200
      * @param int $offset how many of the newest runs to skip
+     * @param bool $finishedOnly only runs that ended on their own (status FINISHED or none)
      * @return AgentEvalSuiteRuns
      */
-    public function findNewestSuiteRuns(int $limit = 20, int $offset = 0): AgentEvalSuiteRuns
+    public function findNewestSuiteRuns(int $limit = 20, int $offset = 0, bool $finishedOnly = false): AgentEvalSuiteRuns
     {
         $repoClass = $this->getEntitySetRepoClassInstance();
         $queryBuilder = $repoClass::createQueryBuilder();
         $baseModelAlias = $repoClass::getBaseModelAlias();
+        if ($finishedOnly) {
+            // a run that ended on its own: never an open run, a stopped or an aborted one (a row without the job
+            // columns is a finished one)
+            $queryBuilder->andWhere("{$baseModelAlias}.finishedAt IS NOT NULL");
+            if ($this->areJobColumnsAvailable()) {
+                $queryBuilder->andWhere("({$baseModelAlias}.status IS NULL OR {$baseModelAlias}.status = :finishedStatus)")
+                    ->setParameter('finishedStatus', AgentEvalSuiteRun::STATUS_FINISHED);
+            }
+        }
         $queryBuilder->orderBy("{$baseModelAlias}.id", 'DESC')
             ->setFirstResult(max(0, $offset))
             ->setMaxResults(max(1, min(200, $limit)));

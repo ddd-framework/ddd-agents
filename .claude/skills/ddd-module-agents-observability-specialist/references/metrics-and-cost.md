@@ -106,6 +106,23 @@ measured part alone: `AgentEvalRunCosts::getMeasuredCostUsd()`). A child that cr
 any model call is charged the same; the budget line names the charge apart (`measured $X + charged $Y`).
 While a retried case's second attempt is queued or running, its paid first attempt counts toward the limit too. The cost limit and the estimate read these figures ([console-commands](console-commands.md#the-cost-limit-of-an-evaluation-run)).
 
+**While the run goes on** (the live record, 3.19.0): every 5 s the suite command writes the cost so far on the run's
+row (`AgentEvalSuiteRun::$progress`, `AgentEvalSuiteRunProgress`): `costSoFarInUSD` (measured plus charged — the
+amount the cap is checked against), `chargedCostInUSD`, `runCosts` (by part) and `projectedCostInUSD` (the cost so far
+plus the mean unit of the estimate the run started with for every case run not finished). A run the reaper ends after
+its process was lost charges each case that was running the default unit (`AI.evalSuite.unmeasuredCaseCostInUSD`) on
+top of the last cost so far.
+
+**Before a run** the estimate (`AgentEvalRunEstimateService`, `AgentEvalRunEstimate`) prices the selection by part:
+the agent per case run from its own history (MEASURED: the mean `costUsd` of its newest 20 stored cases of the same
+model and flavor), else the model's mean in the flavor (ASSUMED), else the default unit (DEFAULT); the judge and the
+simulated owner per judged case run, the decision model, the advisor (only when it ever cost anything) and the rest per
+case run from the newest stored runs' `runCosts` (`AgentEvalRunCostsService::findSummedCostsOfNewestStoredRuns()`;
+without them the judge takes `FALLBACK_JUDGE_COST_PER_CASE_IN_USD`). The range is the smallest and largest
+`totalCostInUSD` of the finished, completed former runs of the same selection signature. The stored case's `costUsd` is
+the agent's cost only, so the per-case units of the other parts are run means (case-level parts follow in a later
+release).
+
 ## The scorecard worker
 
 The chain: the package's command `app:agent:mark-finalized-conversations` marks idle conversations finalized

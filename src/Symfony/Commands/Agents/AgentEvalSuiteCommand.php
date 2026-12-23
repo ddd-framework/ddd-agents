@@ -30,11 +30,23 @@ use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteRecordSettings;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteSchedule;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteTask;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteTasks;
+use DDD\Domain\AI\Entities\Evals\Runs\AgentEvalRunEstimate;
+use DDD\Domain\AI\Entities\Evals\Runs\AgentEvalRunEstimateLine;
+use DDD\Domain\AI\Entities\Evals\Runs\AgentEvalRunSelectedCaseRun;
+use DDD\Domain\AI\Entities\Evals\Runs\AgentEvalRunSelection;
+use DDD\Domain\AI\Entities\Evals\Runs\AgentEvalSuiteRunProgress;
+use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteCases\AgentEvalSuiteCase;
+use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteRun;
+use DDD\Domain\AI\Exceptions\Evals\AgentEvalRunAlreadyRunningException;
 use DDD\Domain\AI\Services\AIModelsService;
 use DDD\Domain\AI\Services\Eval\AgentEvalResultFilesService;
+use DDD\Domain\AI\Services\Eval\AgentEvalRunEstimateService;
+use DDD\Domain\AI\Services\Eval\AgentEvalSuiteRunJobsService;
 use DDD\Domain\AI\Services\Eval\AgentEvalSuitePlanService;
 use DDD\Domain\AI\Services\Eval\AgentEvalSuiteRunsService;
 use DDD\Domain\AI\Services\Eval\AgentEvalRunnerService;
+use DDD\Infrastructure\Base\DateTime\DateTime;
+use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Symfony\Commands\Agents\Eval\AgentEvalSuiteRetriedCase;
 use DDD\Symfony\Commands\Agents\Eval\AgentEvalSuiteRunningCase;
@@ -65,9 +77,20 @@ use Throwable;
  * {@see AgentEvalResultFilesService}, the numbers the record objects ({@see AgentEvalSuiteRecord}), the stored run
  * {@see AgentEvalSuiteRunsService}.
  *
- * Stopping a run: a `STOP` file in the run folder or a first SIGINT / SIGTERM stops new starts. While cases are still
- * queued, the stop drops the queue and ends every running case that changes no live state (running writes finish and
- * restore); once the queue is empty, the running cases all finish. A second signal ends every running case.
+ * Stopping a run: a `STOP` file in the run folder, a first SIGINT / SIGTERM, a passed `--max-duration` or a stop asked
+ * on the run's live row (an operator in the admin, the worker's SIGTERM; read every {@see STOP_CHECK_INTERVAL_SECONDS})
+ * stops new starts. While cases are still queued, the stop drops the queue (each dropped case a NOT_RUN row) and ends
+ * every running case that changes no live state (running writes finish and restore); once the queue is empty, the
+ * running cases all finish. A second signal ends every running case.
+ *
+ * The live record (once the job columns of the stored runs exist): the run's row is written at its start (origin
+ * CONSOLE, the cap of `--max-cost`) and holds the run slot of the stage — a run that finds the slot taken ends at once
+ * with {@see EXIT_ANOTHER_RUN_ACTIVE}, naming the running run (`--ignore-run-lock`, or the setting
+ * `AI.evalSuite.consoleHonoursRunLock` false, runs without the slot); every {@see PROGRESS_INTERVAL_SECONDS} its
+ * heartbeat, progress and new case rows are written; at the end it is closed with its end reason. A run started in the
+ * admin runs as `--evalRunId=<id>`: the selection, the cap and the harness models come from the row (planned by
+ * {@see AgentEvalSuitePlanService::planTasksOfSelection()}, so the command's planning override points do not apply), the
+ * worker already claimed it. Write cases a production stage refuses are planned as SKIPPED rows and start no child.
  *
  * Override points for an application (a subclass that repeats `#[AsCommand]` with this name):
  * {@see getDefaultModelName()}, {@see getRetriedInfrastructureErrors()}, {@see getChildCommandNameOfKind()},
@@ -134,6 +157,21 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
     /** @var int Microseconds between two looks at the running processes */
     public const int POLL_INTERVAL_MICROSECONDS = 100_000;
 
+    /** @var float Seconds between two reads of the live row's stop request */
+    public const float STOP_CHECK_INTERVAL_SECONDS = 2.0;
+
+    /** @var string The option that names the run row of a run started in the admin */
+    public const string OPTION_EVAL_RUN_ID = 'evalRunId';
+
+    /** @var string The option that runs without the run slot */
+    public const string OPTION_IGNORE_RUN_LOCK = 'ignore-run-lock';
+
+    /** @var int The exit code of a console run that found the run slot taken (it started nothing) */
+    public const int EXIT_ANOTHER_RUN_ACTIVE = 5;
+
+    /** @var AgentEvalSuiteRun|null The live row this command opened or runs, while it is open */
+    protected ?AgentEvalSuiteRun $openAgentEvalSuiteRun = null;
+
     /** @var int Seconds a stopped process gets before it is killed */
     public const int STOP_TIMEOUT_SECONDS = 3;
 
@@ -188,7 +226,9 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
             ->addOption('performance-tolerance', null, InputOption::VALUE_OPTIONAL, 'Percent a performance number may grow over the baseline before it counts as a regression.', (string)AgentEvalBaselineComparison::DEFAULT_TOLERANCE_PERCENT)
             ->addOption('label', null, InputOption::VALUE_OPTIONAL, 'A short label for the run folder (e.g. effort-low).')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Print the plan (tasks, lanes, waves, the estimated wall time) and start nothing.')
-            ->addOption('json', null, InputOption::VALUE_NONE, 'Print the suite record as JSON at the end instead of the report.');
+            ->addOption('json', null, InputOption::VALUE_NONE, 'Print the suite record as JSON at the end instead of the report.')
+            ->addOption(static::OPTION_EVAL_RUN_ID, null, InputOption::VALUE_REQUIRED, 'Run the eval run started in the admin with this id (its worker passes it): selection, cap and harness models come from its row.')
+            ->addOption(static::OPTION_IGNORE_RUN_LOCK, null, InputOption::VALUE_NONE, 'Run even while another eval run holds the run slot of this stage (the live row is written without the slot).');
         $this->configureBudgetOption();
         $this->configureMaxDurationOption();
         $this->configureCostLimitOptions();
@@ -237,6 +277,7 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
     public function handleSignal(int $signal, int|false $previousExitCode = 0): int|false
     {
         if (!$this->casesStarted) {
+            $this->closeOpenRunBeforeCases(AgentEvalSuiteRun::END_REASON_STOPPED_BY_USER);
             return 128 + $signal;
         }
         return parent::handleSignal($signal, $previousExitCode);
@@ -246,6 +287,15 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
     {
         ini_set('memory_limit', '2G');
         set_time_limit(0);
+        $this->openAgentEvalSuiteRun = null;
+        $agentEvalSuiteRunOfAdmin = null;
+        if ($this->stringOption($input, static::OPTION_EVAL_RUN_ID) !== null) {
+            $agentEvalSuiteRunOfAdmin = $this->findClaimedRunOfOption($input, $output);
+            if ($agentEvalSuiteRunOfAdmin === null) {
+                return Command::INVALID;
+            }
+            $this->applyRunOfAdminToInput($input, $agentEvalSuiteRunOfAdmin);
+        }
         $asJson = (bool)$input->getOption('json');
         $agentEvalSuiteDefinitions = $this->findSuiteDefinitions();
         $suites = $this->parseList((string)$input->getOption('suites'), $agentEvalSuiteDefinitions->getSuiteNames(), 'suites');
@@ -254,7 +304,9 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
         $evalArms = $this->resolveEvalArmOptions($input);
         $visionCapabilityByModelName = $this->buildVisionCapabilityByModelName($modelNames);
         $this->skillNotRegisteredSkipLines = [];
-        $agentEvalSuiteTasks = $this->planTasks($input, $agentEvalSuiteDefinitions, $suites, $modelNames, $flavors, $visionCapabilityByModelName);
+        $agentEvalSuiteTasks = $agentEvalSuiteRunOfAdmin?->selection instanceof AgentEvalRunSelection
+            ? $this->getEstimateService()->planTasksOfSelection($agentEvalSuiteRunOfAdmin->selection)
+            : $this->planTasks($input, $agentEvalSuiteDefinitions, $suites, $modelNames, $flavors, $visionCapabilityByModelName);
         if (!$asJson) {
             foreach ($this->skillNotRegisteredSkipLines as $skipLine) {
                 $output->writeln($skipLine);
@@ -262,6 +314,9 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
         }
         if ($agentEvalSuiteTasks->count() === 0) {
             $output->writeln('<error>No case matched — nothing to run.</error>');
+            if ($agentEvalSuiteRunOfAdmin !== null) {
+                $this->getRunJobsService()->abortRun((int)$agentEvalSuiteRunOfAdmin->id, AgentEvalSuiteRun::END_REASON_START_FAILED);
+            }
             return Command::INVALID;
         }
         $agentEvalSuiteSchedule = AgentEvalSuiteSchedule::forProcesses(
@@ -284,11 +339,24 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
             if ($judgedTaskCount > 0) {
                 $output->writeln('<comment>' . OutputFormatter::escape($this->getRunCostsService()->estimateJudgedRunCost($judgedTaskCount, $maxCostInUSD)->buildEstimateLine()) . '</comment>');
             }
+            $this->writeEstimateLines($output, $this->getEstimateService()->estimateSelection($this->buildSelectionOfInput($input, $suites, $modelNames, $flavors)));
         }
-        if (!$asJson && !$isDryRun
+        if (!$isDryRun) {
+            if ($agentEvalSuiteRunOfAdmin !== null) {
+                $this->openAgentEvalSuiteRun = $agentEvalSuiteRunOfAdmin;
+            } else {
+                $runSlotRefusal = $this->openConsoleRunUnlessSlotTaken($input, $suites, $modelNames, $flavors, $maxCostInUSD, $agentEvalSuiteTasks->count());
+                if ($runSlotRefusal !== null) {
+                    $this->getErrorOutput($output)->writeln('<error>' . OutputFormatter::escape($runSlotRefusal) . '</error>');
+                    return static::EXIT_ANOTHER_RUN_ACTIVE;
+                }
+            }
+        }
+        if (!$asJson && !$isDryRun && $agentEvalSuiteRunOfAdmin === null
             && !$this->confirmJudgedRunEstimate($input, $output, $agentEvalSuiteTasks->countTasksOfFlavor(AgentEvalSuiteTask::FLAVOR_JUDGE), $maxCostInUSD)
         ) {
             $output->writeln('<comment>Not started: declined after the cost estimate.</comment>');
+            $this->closeOpenRunBeforeCases(AgentEvalSuiteRun::END_REASON_START_CANCELLED);
             return static::EXIT_DECLINED;
         }
         if ($isDryRun) {
@@ -297,7 +365,169 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
             }
             return Command::SUCCESS;
         }
-        return $this->runSuite($input, $output, $agentEvalSuiteTasks, $agentEvalSuiteSchedule, $agentEvalSuitePlanSummary, $agentEvalSuiteRecordSettings);
+        try {
+            return $this->runSuite($input, $output, $agentEvalSuiteTasks, $agentEvalSuiteSchedule, $agentEvalSuitePlanSummary, $agentEvalSuiteRecordSettings);
+        } catch (Throwable $runFailure) {
+            // the run cannot close its row itself: it ends now, not at the reaper's heartbeat age
+            if ($this->openAgentEvalSuiteRun !== null) {
+                $this->getRunJobsService()->abortRun((int)$this->openAgentEvalSuiteRun->id, AgentEvalSuiteRun::END_REASON_PROCESS_LOST);
+                $this->openAgentEvalSuiteRun = null;
+            }
+            throw $runFailure;
+        }
+    }
+
+    // ------------------------------------------------------------------ the live record
+
+    /**
+     * The run of `--evalRunId`, claimed by its worker (RUNNING); null (the reason printed) when there is no such run or
+     * it is in another state.
+     */
+    protected function findClaimedRunOfOption(InputInterface $input, OutputInterface $output): ?AgentEvalSuiteRun
+    {
+        $evalRunIdValue = (string)$this->stringOption($input, static::OPTION_EVAL_RUN_ID);
+        $agentEvalSuiteRun = ctype_digit($evalRunIdValue) ? $this->getRunJobsService()->findRun((int)$evalRunIdValue) : null;
+        if ($agentEvalSuiteRun === null) {
+            $output->writeln('<error>--' . static::OPTION_EVAL_RUN_ID . ': no eval run ' . OutputFormatter::escape($evalRunIdValue) . '.</error>');
+            return null;
+        }
+        if ($agentEvalSuiteRun->status !== AgentEvalSuiteRun::STATUS_RUNNING) {
+            $output->writeln('<error>--' . static::OPTION_EVAL_RUN_ID . ': eval run ' . (int)$agentEvalSuiteRun->id . ' is ' . $agentEvalSuiteRun->getEffectiveStatus() . ', not claimed by a worker (RUNNING).</error>');
+            return null;
+        }
+        return $agentEvalSuiteRun;
+    }
+
+    /**
+     * The options a run of the admin takes from its row: the cap, the harness models, the processes of an admin start,
+     * a folder label naming the run, `--yes`.
+     */
+    protected function applyRunOfAdminToInput(InputInterface $input, AgentEvalSuiteRun $agentEvalSuiteRun): void
+    {
+        $agentEvalRunSelection = $agentEvalSuiteRun->selection ?? AgentEvalRunSelection::newInstance();
+        $input->setOption(static::OPTION_MAX_COST, $agentEvalSuiteRun->maxCostInUSD !== null ? (string)$agentEvalSuiteRun->maxCostInUSD : '0');
+        $input->setOption('judge-model', $agentEvalRunSelection->judgeModelName);
+        $input->setOption('driver-model', $agentEvalRunSelection->driverModelName);
+        $input->setOption('suites', $agentEvalRunSelection->suites !== [] ? implode(',', $agentEvalRunSelection->suites) : $input->getOption('suites'));
+        $input->setOption('flavors', implode(',', $agentEvalRunSelection->getPlannedFlavors()));
+        $plannedModelNames = [];
+        foreach ($agentEvalRunSelection->getPlannedModelNames() as $plannedModelName) {
+            $plannedModelNames[] = $plannedModelName ?? static::DEFAULT_MODEL_LABEL;
+        }
+        $input->setOption('models', $agentEvalRunSelection->modelNames !== [] ? implode(',', $plannedModelNames) : $input->getOption('models'));
+        $input->setOption('max-processes', (string)$this->getEstimateService()->getAdminStartMaxProcesses());
+        $input->setOption('label', $this->stringOption($input, 'label') ?? 'run' . (int)$agentEvalSuiteRun->id);
+        $input->setOption(static::OPTION_YES, true);
+    }
+
+    /**
+     * Opens the live row of a console run when the job columns exist; null when it is open (or no live row is kept),
+     * else the refusal line naming the run that holds the slot.
+     *
+     * @param string[] $suites
+     * @param array $modelNames
+     * @param string[] $flavors
+     */
+    protected function openConsoleRunUnlessSlotTaken(InputInterface $input, array $suites, array $modelNames, array $flavors, ?float $maxCostInUSD, int $casesPlanned): ?string
+    {
+        $agentEvalSuiteRunJobsService = $this->getRunJobsService();
+        if (!$agentEvalSuiteRunJobsService->areJobColumnsAvailable()) {
+            return null;
+        }
+        $takesRunSlot = !(bool)$input->getOption(static::OPTION_IGNORE_RUN_LOCK) && $agentEvalSuiteRunJobsService->doesConsoleHonourRunLock();
+        try {
+            $this->openAgentEvalSuiteRun = $agentEvalSuiteRunJobsService->openConsoleRun(
+                (string)$this->getName(),
+                $this->stringOption($input, 'label'),
+                $maxCostInUSD,
+                $this->buildSelectionOfInput($input, $suites, $modelNames, $flavors),
+                null,
+                $casesPlanned,
+                isset(AuthService::instance()->getAccount()->id) ? (int)AuthService::instance()->getAccount()->id : null,
+                $takesRunSlot
+            );
+        } catch (AgentEvalRunAlreadyRunningException $alreadyRunning) {
+            return sprintf(
+                'Not started: %s holds the run slot of this stage. Wait until it ends, stop it, or pass --%s to run beside it (exit code %d).',
+                $alreadyRunning->describeRunningRun(),
+                static::OPTION_IGNORE_RUN_LOCK,
+                static::EXIT_ANOTHER_RUN_ACTIVE
+            );
+        }
+        return null;
+    }
+
+    /**
+     * The selection the console options describe (suites, models, flavors, cases, skill, harness models): stored on the
+     * console run's row (its signature groups runs of the same selection) and estimated by `--dry-run`.
+     *
+     * @param string[] $suites
+     * @param array $modelNames
+     * @param string[] $flavors
+     */
+    protected function buildSelectionOfInput(InputInterface $input, array $suites, array $modelNames, array $flavors): AgentEvalRunSelection
+    {
+        $selectionModelNames = [];
+        foreach ($modelNames as $modelName) {
+            $selectionModelNames[] = (string)$modelName;
+        }
+        $caseIds = $this->stringOption($input, 'case') !== null ? explode(',', (string)$this->stringOption($input, 'case')) : [];
+        $agentEvalRunSelection = AgentEvalRunSelection::fromFilters($suites, $selectionModelNames, $flavors, $caseIds, $this->stringOption($input, 'skill'));
+        $agentEvalRunSelection->judgeModelName = $this->stringOption($input, 'judge-model');
+        $agentEvalRunSelection->driverModelName = $this->stringOption($input, 'driver-model');
+        return $agentEvalRunSelection;
+    }
+
+    /** Closes the open row of a run that ends before its cases started (a decline, a signal): STOPPED. */
+    protected function closeOpenRunBeforeCases(string $endReason): void
+    {
+        if ($this->openAgentEvalSuiteRun === null) {
+            return;
+        }
+        try {
+            $this->getRunJobsService()->abortRun((int)$this->openAgentEvalSuiteRun->id, $endReason, AgentEvalSuiteRun::ACTIVE_STATUSES, AgentEvalSuiteRun::STATUS_STOPPED);
+        } catch (Throwable) {
+            // the reaper ends it after the heartbeat age
+        }
+        $this->openAgentEvalSuiteRun = null;
+    }
+
+    /** The full estimate of `--dry-run`: the lines by part, the range, the skipped write cases, the cap presets, the blockers. */
+    protected function writeEstimateLines(OutputInterface $output, AgentEvalRunEstimate $agentEvalRunEstimate): void
+    {
+        $output->writeln(sprintf(
+            '<comment>Estimate: $%.2f for %d case run(s)%s%s · about %d min with %d processes</comment>',
+            $agentEvalRunEstimate->costInUSD,
+            $agentEvalRunEstimate->countStartedCaseRuns(),
+            $agentEvalRunEstimate->rangeRunCount > 0 ? sprintf(' (former runs: $%.2f–$%.2f of %d)', (float)$agentEvalRunEstimate->rangeMinInUSD, (float)$agentEvalRunEstimate->rangeMaxInUSD, $agentEvalRunEstimate->rangeRunCount) : '',
+            $agentEvalRunEstimate->skippedCaseRuns > 0 ? sprintf(', %d write case run(s) skipped here', $agentEvalRunEstimate->skippedCaseRuns) : '',
+            (int)ceil($agentEvalRunEstimate->estimatedSeconds / 60),
+            $agentEvalRunEstimate->maxProcesses
+        ));
+        foreach ($agentEvalRunEstimate->lines->getElements() as $agentEvalRunEstimateLine) {
+            $output->writeln(sprintf(
+                '  %-16s %-28s %4d × $%.4f = $%.4f  %s',
+                $agentEvalRunEstimateLine->part,
+                $agentEvalRunEstimateLine->part === AgentEvalRunEstimateLine::PART_AGENT ? ($agentEvalRunEstimateLine->modelName ?? static::DEFAULT_MODEL_LABEL) : '',
+                $agentEvalRunEstimateLine->caseRuns,
+                $agentEvalRunEstimateLine->unitCostInUSD,
+                $agentEvalRunEstimateLine->costInUSD,
+                $agentEvalRunEstimateLine->unitSource
+            ));
+        }
+        if (!$agentEvalRunEstimate->isHistoryReadable) {
+            $output->writeln('  <comment>The stored history could not be read: every unit is the default.</comment>');
+        }
+        $capPresetTexts = [];
+        foreach ($agentEvalRunEstimate->capPresets->getElements() as $agentEvalRunCapPreset) {
+            $capPresetTexts[] = sprintf('+%d %% = $%.2f', $agentEvalRunCapPreset->percentAboveEstimate, $agentEvalRunCapPreset->capInUSD);
+        }
+        if ($capPresetTexts !== []) {
+            $output->writeln('  Cap presets: ' . implode(', ', $capPresetTexts));
+        }
+        foreach ($agentEvalRunEstimate->blockers->getElements() as $agentEvalRunEstimateBlocker) {
+            $output->writeln('  <comment>Blocked in the admin (' . $agentEvalRunEstimateBlocker->code . '): ' . OutputFormatter::escape($agentEvalRunEstimateBlocker->message) . '</comment>');
+        }
     }
 
     // ------------------------------------------------------------------ the plan
@@ -319,7 +549,8 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
     }
 
     /**
-     * The models of the run in order: the names of `--models`, else the default model (null = the conversation's own).
+     * The models of the run in order: the names of `--models` (`default` = the conversation's own), else the default
+     * model (null = the conversation's own).
      *
      * @param InputInterface $input
      * @return array model names; null = the conversation default
@@ -330,7 +561,12 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
         if ($modelsOption === null) {
             return [$this->getDefaultModelName()];
         }
-        return $this->parseList((string)$modelsOption, null, 'models');
+        $modelNames = [];
+        foreach ($this->parseList((string)$modelsOption, null, 'models') as $modelName) {
+            // `default` names the conversation's own model (as a run's settings and a selection write it)
+            $modelNames[] = $modelName === static::DEFAULT_MODEL_LABEL ? null : $modelName;
+        }
+        return $modelNames;
     }
 
     /**
@@ -596,6 +832,9 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
             max(0, (int)$input->getOption('head-start-seconds'))
         );
         $agentEvalSuiteRunState->maxCostInUSD = $this->resolveMaxCostInUSD($input);
+        $agentEvalSuiteRunState->liveRun = $this->openAgentEvalSuiteRun;
+        $agentEvalSuiteRunState->estimate = $this->openAgentEvalSuiteRun?->costEstimate;
+        $this->planWriteTasksRefusedOnThisStageAsSkipped($input, $output, $agentEvalSuiteRunState);
         $this->runTasks($input, $output, $agentEvalSuiteRunState);
         $wallSeconds = (int)round(microtime(true) - $startedAtMicrotime);
 
@@ -627,6 +866,27 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
         return $agentEvalSuiteRunState->budgetReachedLine !== null ? static::EXIT_BUDGET_REACHED : Command::SUCCESS;
     }
 
+    /**
+     * The write tasks this stage refuses (the setting `AI.evalSuite.allowWriteCases`, a production stage) start no
+     * child: each is a SKIPPED row ("skipped: write cases not allowed here — …") at once.
+     */
+    protected function planWriteTasksRefusedOnThisStageAsSkipped(InputInterface $input, OutputInterface $output, AgentEvalSuiteRunState $agentEvalSuiteRunState): void
+    {
+        $agentEvalSuitePlanService = $this->getPlanService();
+        $refusalReason = $agentEvalSuitePlanService->findStageReasonToRefuseWriteCases();
+        $refusedTasks = $agentEvalSuitePlanService->buildTasksRefusedOnThisStage($agentEvalSuiteRunState->queue, $refusalReason);
+        foreach ($refusedTasks->getElements() as $refusedTask) {
+            $skippedRow = AgentEvalCaseRow::buildNotApplicable([], AgentEvalNotApplicableReason::buildWriteCasesNotAllowedReason((string)$refusalReason));
+            $skippedRow->stampTask($refusedTask, 0.0);
+            $agentEvalSuiteRunState->queue->removeTask($refusedTask);
+            $agentEvalSuiteRunState->rowsByRun->addRowOfTask($refusedTask, $skippedRow);
+            $agentEvalSuiteRunState->countFinishedRow($skippedRow);
+            if (!(bool)$input->getOption('json')) {
+                $this->writeFinishedCaseLines($output, $agentEvalSuiteRunState, $refusedTask, $skippedRow);
+            }
+        }
+    }
+
     /** Starts, watches and collects the case processes until the queue is empty and nothing runs. */
     protected function runTasks(InputInterface $input, OutputInterface $output, AgentEvalSuiteRunState $agentEvalSuiteRunState): void
     {
@@ -649,10 +909,12 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
     protected function applyStopRequests(InputInterface $input, OutputInterface $output, AgentEvalSuiteRunState $agentEvalSuiteRunState): void
     {
         $this->requestStopForStopFilesOrDeadline($agentEvalSuiteRunState->suiteDirectory);
+        $this->requestStopForLiveRunWhenDue($agentEvalSuiteRunState);
         if ($this->isStopRequested() && $agentEvalSuiteRunState->queue->count() > 0) {
             if (!(bool)$input->getOption('json')) {
                 $output->writeln('<comment>' . $this->describeStopRequest($agentEvalSuiteRunState->queue->count()) . '</comment>');
             }
+            $this->keepDroppedQueueAsNotRun($input, $output, $agentEvalSuiteRunState);
             $agentEvalSuiteRunState->queue->clear();
             foreach ($agentEvalSuiteRunState->runningCases->getElements() as $agentEvalSuiteRunningCase) {
                 if (!$agentEvalSuiteRunningCase->task->writesLiveState()) {
@@ -665,6 +927,61 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
                 $agentEvalSuiteRunningCase->process->stop(static::STOP_TIMEOUT_SECONDS);
             }
         }
+    }
+
+    /**
+     * Asks the live row for a stop at most every {@see STOP_CHECK_INTERVAL_SECONDS}: a stop asked there (an operator in
+     * the admin, the worker's SIGTERM) counts as a first stop signal. A failing read is skipped (the next pass reads
+     * again).
+     */
+    protected function requestStopForLiveRunWhenDue(AgentEvalSuiteRunState $agentEvalSuiteRunState): void
+    {
+        if ($agentEvalSuiteRunState->liveRun === null || $this->isStopRequested()
+            || microtime(true) - $agentEvalSuiteRunState->lastStopCheckAtMicrotime < static::STOP_CHECK_INTERVAL_SECONDS
+        ) {
+            return;
+        }
+        $agentEvalSuiteRunState->lastStopCheckAtMicrotime = microtime(true);
+        try {
+            if ($this->getRunJobsService()->isStopRequested((int)$agentEvalSuiteRunState->liveRun->id)) {
+                $agentEvalSuiteRunState->stopRequestedOnLiveRun = true;
+                $this->requestStop();
+            }
+        } catch (Throwable) {
+            // the next pass asks again
+        }
+    }
+
+    /**
+     * Keeps every queued task of a stop as a NOT_RUN row (neither a pass nor a fail; a follow-up of the rest runs
+     * them); a queued second attempt keeps its first attempt as its row, as at the cost limit.
+     */
+    protected function keepDroppedQueueAsNotRun(InputInterface $input, OutputInterface $output, AgentEvalSuiteRunState $agentEvalSuiteRunState): void
+    {
+        $runStoppedReason = AgentEvalNotApplicableReason::buildRunStoppedReason($this->describeStopReason($agentEvalSuiteRunState));
+        foreach ($agentEvalSuiteRunState->queue->getElements() as $queuedTask) {
+            $agentEvalSuiteRetriedCase = $agentEvalSuiteRunState->retriedCases->getByTaskId($queuedTask->taskId);
+            if ($agentEvalSuiteRetriedCase !== null) {
+                $firstAttemptRow = $agentEvalSuiteRetriedCase->firstAttemptRow;
+                $agentEvalSuiteRunState->rowsByRun->addRowOfTask($queuedTask, $firstAttemptRow);
+                $agentEvalSuiteRunState->countFinishedRow($firstAttemptRow);
+                continue;
+            }
+            $notRunRow = AgentEvalCaseRow::buildNotApplicable([], $runStoppedReason);
+            $notRunRow->stampTask($queuedTask, 0.0);
+            $agentEvalSuiteRunState->rowsByRun->addRowOfTask($queuedTask, $notRunRow);
+            $agentEvalSuiteRunState->countFinishedRow($notRunRow);
+        }
+    }
+
+    /** Why the run stopped, as the NOT_RUN rows of its dropped queue say it. */
+    protected function describeStopReason(AgentEvalSuiteRunState $agentEvalSuiteRunState): string
+    {
+        return match (true) {
+            $this->isStoppedAtMaxDuration() => 'max duration reached',
+            $agentEvalSuiteRunState->stopRequestedOnLiveRun => 'stop requested on the run',
+            default => 'stop requested',
+        };
     }
 
     /**
@@ -978,6 +1295,96 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
         $agentEvalSuiteProgress->queued = $agentEvalSuiteRunState->queue->count();
         $agentEvalSuiteProgress->runningTasks = $agentEvalSuiteRunState->runningCases->buildRunningTasks(microtime(true));
         $this->getResultFilesService()->writeProgressOfSuiteRun($agentEvalSuiteRunState->suiteDirectory, $agentEvalSuiteProgress);
+        $this->writeLiveRunProgress($agentEvalSuiteRunState, AgentEvalSuiteRun::STATUS_RUNNING);
+    }
+
+    /**
+     * With a live row: appends the case rows not stored yet, then writes the heartbeat and the progress. Best effort: a
+     * failing write is skipped (the next pass writes again; the rows stay pending).
+     */
+    protected function writeLiveRunProgress(AgentEvalSuiteRunState $agentEvalSuiteRunState, string $phase): void
+    {
+        if ($agentEvalSuiteRunState->liveRun === null) {
+            return;
+        }
+        try {
+            $this->appendPendingRowsToLiveRun($agentEvalSuiteRunState);
+            $this->getRunJobsService()->writeHeartbeatAndProgress($agentEvalSuiteRunState->liveRun, $this->buildLiveRunProgress($agentEvalSuiteRunState, $phase));
+        } catch (Throwable) {
+            // the next pass writes again
+        }
+    }
+
+    /** Appends the rows of the run not stored on the live row yet; they count as stored once written. */
+    protected function appendPendingRowsToLiveRun(AgentEvalSuiteRunState $agentEvalSuiteRunState): void
+    {
+        if ($agentEvalSuiteRunState->liveRun === null) {
+            return;
+        }
+        $pendingRows = AgentEvalCaseRows::newInstance();
+        foreach ($agentEvalSuiteRunState->rowsByRun->buildAllRows()->getElements() as $agentEvalCaseRow) {
+            if (!isset($agentEvalSuiteRunState->storedRowObjectIds[spl_object_id($agentEvalCaseRow)])) {
+                $pendingRows->add($agentEvalCaseRow);
+            }
+        }
+        if ($pendingRows->count() === 0) {
+            return;
+        }
+        if ($this->getSuiteRunsService()->appendCases($agentEvalSuiteRunState->liveRun, $pendingRows)) {
+            foreach ($pendingRows->getElements() as $storedRow) {
+                $agentEvalSuiteRunState->storedRowObjectIds[spl_object_id($storedRow)] = true;
+            }
+        }
+    }
+
+    /**
+     * The progress of the live row: the counts per verdict of the rows so far, what runs and waits, the cost so far
+     * (measured plus charged, as the cap is checked) by part, and the projection: the cost so far plus the estimate's
+     * mean unit for every case run not finished.
+     */
+    protected function buildLiveRunProgress(AgentEvalSuiteRunState $agentEvalSuiteRunState, string $phase): AgentEvalSuiteRunProgress
+    {
+        $agentEvalSuiteRunProgress = AgentEvalSuiteRunProgress::newInstance();
+        $agentEvalSuiteRunProgress->takenAt = DateTime::fromTimestamp(time());
+        $agentEvalSuiteRunProgress->takenAt->setTimezone(new \DateTimeZone('UTC'));
+        $agentEvalSuiteRunProgress->phase = $phase;
+        $agentEvalSuiteRunProgress->casesPlanned = $agentEvalSuiteRunState->totalTasks;
+        foreach ($agentEvalSuiteRunState->rowsByRun->buildAllRows()->getElements() as $agentEvalCaseRow) {
+            $agentEvalSuiteRunProgress->casesFinished++;
+            match (AgentEvalSuiteCase::fromEvalCaseRow($agentEvalCaseRow)->verdict) {
+                AgentEvalSuiteCase::VERDICT_PASS => $agentEvalSuiteRunProgress->casesPassed++,
+                AgentEvalSuiteCase::VERDICT_ERROR => $agentEvalSuiteRunProgress->casesErrored++,
+                AgentEvalSuiteCase::VERDICT_NOT_APPLICABLE => $agentEvalSuiteRunProgress->casesNotApplicable++,
+                AgentEvalSuiteCase::VERDICT_NOT_RUN => $agentEvalSuiteRunProgress->casesNotRun++,
+                AgentEvalSuiteCase::VERDICT_SKIPPED => $agentEvalSuiteRunProgress->casesSkipped++,
+                AgentEvalSuiteCase::VERDICT_NO_VERDICT => $agentEvalSuiteRunProgress->casesWithoutVerdict++,
+                default => $agentEvalSuiteRunProgress->casesFailed++,
+            };
+        }
+        $agentEvalSuiteRunProgress->casesQueued = $agentEvalSuiteRunState->queue->count();
+        $agentEvalSuiteRunProgress->casesRunning = $agentEvalSuiteRunState->runningCases->count();
+        foreach ($agentEvalSuiteRunState->runningCases->buildTasks()->getElements() as $runningTask) {
+            $runningCaseRun = AgentEvalRunSelectedCaseRun::forTask($runningTask);
+            $agentEvalSuiteRunProgress->runningCaseRuns->add($runningCaseRun);
+        }
+        foreach ($agentEvalSuiteRunState->queue->getElements() as $queuedTask) {
+            $queuedCaseRun = AgentEvalRunSelectedCaseRun::forTask($queuedTask);
+            $agentEvalSuiteRunProgress->queuedCaseRuns->add($queuedCaseRun);
+        }
+        $agentEvalRunCosts = $this->measureCostsOfRunSoFar($agentEvalSuiteRunState);
+        $agentEvalSuiteRunProgress->runCosts = $agentEvalRunCosts;
+        $agentEvalSuiteRunProgress->costSoFarInUSD = round($agentEvalRunCosts->getTotalCostUsd(), 6);
+        $agentEvalSuiteRunProgress->chargedCostInUSD = round($agentEvalRunCosts->chargedCostUsd, 6);
+        $agentEvalSuiteRunProgress->maxCostInUSD = $agentEvalSuiteRunState->maxCostInUSD;
+        $agentEvalRunEstimate = $agentEvalSuiteRunState->estimate;
+        if ($agentEvalRunEstimate !== null && $agentEvalRunEstimate->countStartedCaseRuns() > 0) {
+            $meanUnitInUSD = $agentEvalRunEstimate->costInUSD / $agentEvalRunEstimate->countStartedCaseRuns();
+            $agentEvalSuiteRunProgress->projectedCostInUSD = round(
+                $agentEvalSuiteRunProgress->costSoFarInUSD + $meanUnitInUSD * ($agentEvalSuiteRunProgress->casesQueued + $agentEvalSuiteRunProgress->casesRunning),
+                6
+            );
+        }
+        return $agentEvalSuiteRunProgress;
     }
 
     // ------------------------------------------------------------------ the child processes
@@ -1130,8 +1537,21 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
     /** The run's record in the database, for readers without this host's files; best effort, prints nothing. */
     protected function recordStoredRun(?string $label, int $startedAtTimestamp, AgentEvalSuiteRecord $agentEvalSuiteRecord, string $suiteDirectory, AgentEvalSuiteRunState $agentEvalSuiteRunState): void
     {
-        /** @var AgentEvalSuiteRunsService $agentEvalSuiteRunsService */
-        $agentEvalSuiteRunsService = DDDService::instance()->getService(AgentEvalSuiteRunsService::class);
+        $agentEvalSuiteRunsService = $this->getSuiteRunsService();
+        if ($agentEvalSuiteRunState->liveRun !== null) {
+            $this->appendPendingRowsToLiveRun($agentEvalSuiteRunState);
+            $agentEvalSuiteRunsService->closeSuiteRun(
+                $agentEvalSuiteRunState->liveRun,
+                $agentEvalSuiteRunState->rowsByRun->buildAllRows(),
+                $this->isStopRequested() ? AgentEvalSuiteRun::STATUS_STOPPED : AgentEvalSuiteRun::STATUS_FINISHED,
+                $this->findEndReasonOfRun($agentEvalSuiteRunState),
+                AgentEvalStoredRunOptions::forSuiteRecord($agentEvalSuiteRecord),
+                basename($suiteDirectory),
+                $this->buildLiveRunProgress($agentEvalSuiteRunState, AgentEvalSuiteRun::STATUS_FINISHED)
+            );
+            $this->openAgentEvalSuiteRun = null;
+            return;
+        }
         $agentEvalSuiteRunsService->recordSuiteRun(
             (string)$this->getName(),
             $label,
@@ -1140,6 +1560,17 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
             basename($suiteDirectory),
             $agentEvalSuiteRunState->rowsByRun->buildAllRows()
         );
+    }
+
+    /** Why the run ended: max duration, a stop, the cost cap, or every case ran. */
+    protected function findEndReasonOfRun(AgentEvalSuiteRunState $agentEvalSuiteRunState): string
+    {
+        return match (true) {
+            $this->isStoppedAtMaxDuration() => AgentEvalSuiteRun::END_REASON_MAX_DURATION,
+            $this->isStopRequested() => AgentEvalSuiteRun::END_REASON_STOPPED_BY_USER,
+            $agentEvalSuiteRunState->budgetReachedLine !== null => AgentEvalSuiteRun::END_REASON_CAP_REACHED,
+            default => AgentEvalSuiteRun::END_REASON_COMPLETED,
+        };
     }
 
     // ------------------------------------------------------------------ the report
@@ -1383,6 +1814,27 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
     }
 
     /** The model catalog of `mgamadeus/ddd-ai`. */
+    protected function getSuiteRunsService(): AgentEvalSuiteRunsService
+    {
+        /** @var AgentEvalSuiteRunsService $agentEvalSuiteRunsService */
+        $agentEvalSuiteRunsService = DDDService::instance()->getService(AgentEvalSuiteRunsService::class);
+        return $agentEvalSuiteRunsService;
+    }
+
+    protected function getRunJobsService(): AgentEvalSuiteRunJobsService
+    {
+        /** @var AgentEvalSuiteRunJobsService $agentEvalSuiteRunJobsService */
+        $agentEvalSuiteRunJobsService = DDDService::instance()->getService(AgentEvalSuiteRunJobsService::class);
+        return $agentEvalSuiteRunJobsService;
+    }
+
+    protected function getEstimateService(): AgentEvalRunEstimateService
+    {
+        /** @var AgentEvalRunEstimateService $agentEvalRunEstimateService */
+        $agentEvalRunEstimateService = DDDService::instance()->getService(AgentEvalRunEstimateService::class);
+        return $agentEvalRunEstimateService;
+    }
+
     protected function getAIModelsService(): AIModelsService
     {
         /** @var AIModelsService $aIModelsService */

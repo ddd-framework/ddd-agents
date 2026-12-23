@@ -1,4 +1,4 @@
-# The eight agent transports (DDD\Domain\AI\MessageHandlers\AgentMessengerTransports) run synchronously: the reference
+# The nine agent transports (DDD\Domain\AI\MessageHandlers\AgentMessengerTransports) run synchronously: the reference
 # application has no worker and no broker, so a dispatched turn runs inside the request that dispatched it.
 framework:
   messenger:
@@ -12,3 +12,4 @@ framework:
       ai_activity_lines: 'sync://'
       ai_background_jobs: 'sync://'
       ai_tool_call_jobs: 'sync://'
+      ai_eval_runs: 'sync://'

@@ -4,7 +4,9 @@
     "package": "mgamadeus/ddd-agents",
     "scanDirectories": [
         "src/Domain/AI/Entities/Conversations/Agent/Decisions/OwnerConsent/StepTexts",
-        "src/Domain/AI/Entities/Conversations/Agent/RunReportTexts"
+        "src/Domain/AI/Entities/Conversations/Agent/RunReportTexts",
+        "src/Presentation/Api/Admin/Quality",
+        "src/Domain/AI/Exceptions/Evals"
     ],
     "excludedFiles": [],
     "keys": [
@@ -57,6 +59,14 @@
             ]
         },
         {
+            "key": "Another eval run is still running here: wait until it ends or stop it first.",
+            "text": "Another eval run is still running here: wait until it ends or stop it first.",
+            "hint": "Admin, eval runs screen: the start of a run was refused because another eval run of this stage still runs (one at a time).",
+            "origins": [
+                "AgentEvalRunRefusalTexts"
+            ]
+        },
+        {
             "key": "Blocked: %items%.",
             "text": "Blocked: %items%.",
             "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: line listing the blocked task items (%items%: the item lines joined by \" | \"). %placeholders% stay.",
@@ -70,6 +80,22 @@
             "hint": "AI agent chat, closing message after the agent's task plan ended: how many steps of the plan are done (singular key; the plural wording \"Done: %done% of %total% steps.\" is its MANY value). %placeholders% stay.",
             "origins": [
                 "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "Eval runs cannot be started here yet: the database lacks the columns of the run record.",
+            "text": "Eval runs cannot be started here yet: the database lacks the columns of the run record.",
+            "hint": "Admin, eval runs screen: the start was refused because the database update for eval runs has not been applied yet.",
+            "origins": [
+                "AgentEvalRunRefusalTexts"
+            ]
+        },
+        {
+            "key": "Eval runs cannot be started here: the AI usage log is switched off, so their cost can be neither measured nor capped.",
+            "text": "Eval runs cannot be started here: the AI usage log is switched off, so their cost can be neither measured nor capped.",
+            "hint": "Admin, eval runs screen: the start was refused because the AI cost log is off in this environment, so no cost cap would work.",
+            "origins": [
+                "AgentEvalRunRefusalTexts"
             ]
         },
         {
@@ -217,6 +243,78 @@
             ]
         },
         {
+            "key": "Set a cost cap before you start the eval run.",
+            "text": "Set a cost cap before you start the eval run.",
+            "hint": "Admin, eval runs screen: the start was refused because the operator chose no cost cap in US dollars.",
+            "origins": [
+                "AgentEvalRunRefusalTexts"
+            ]
+        },
+        {
+            "key": "Starting or stopping eval runs of the agent is not available for this account.",
+            "text": "Starting or stopping eval runs of the agent is not available for this account.",
+            "hint": "Admin, eval runs screen: the signed-in account may look at eval runs but not start or stop them (they spend money).",
+            "origins": [
+                "AdminAgentEvalsTrait::throwForbiddenUnlessAgentEvalRunStartAllowed"
+            ]
+        },
+        {
+            "key": "The agent quality view is not available for this account.",
+            "text": "The agent quality view is not available for this account.",
+            "hint": "Admin, agent quality screen: the signed-in account may not see the quality figures and the eval results of the AI agent.",
+            "origins": [
+                "AdminAgentQualityTrait::throwForbiddenUnlessAgentQualityAllowed"
+            ]
+        },
+        {
+            "key": "The cost cap is below the estimate of this eval run: raise the cap or select fewer cases.",
+            "text": "The cost cap is below the estimate of this eval run: raise the cap or select fewer cases.",
+            "hint": "Admin, eval runs screen: the start was refused because the chosen cost cap in US dollars is lower than the cost estimate.",
+            "origins": [
+                "AgentEvalRunRefusalTexts"
+            ]
+        },
+        {
+            "key": "The estimate of this eval run changed since it was shown: check the new estimate and confirm again.",
+            "text": "The estimate of this eval run changed since it was shown: check the new estimate and confirm again.",
+            "hint": "Admin, eval runs screen: the start was refused because the cost estimate changed after the operator saw it; the new one is shown.",
+            "origins": [
+                "AgentEvalRunRefusalTexts"
+            ]
+        },
+        {
+            "key": "The eval runs of the agent are not available for this account.",
+            "text": "The eval runs of the agent are not available for this account.",
+            "hint": "Admin, eval runs screen: the signed-in account may not see, estimate or follow the eval (test) runs of the AI agent.",
+            "origins": [
+                "AdminAgentEvalsTrait::throwForbiddenUnlessAgentEvalsAllowed"
+            ]
+        },
+        {
+            "key": "The kind of a follow-up run must be REST or REPEAT.",
+            "text": "The kind of a follow-up run must be REST or REPEAT.",
+            "hint": "Admin, eval runs screen: a follow-up run of an earlier run was asked with a kind other than the rest (REST) or a repeat (REPEAT); keep the two words.",
+            "origins": [
+                "AgentEvalRunRefusalTexts"
+            ]
+        },
+        {
+            "key": "The selection names a model the model catalog does not know.",
+            "text": "The selection names a model the model catalog does not know.",
+            "hint": "Admin, eval runs screen: the selected AI model of a run is not one of the models this application knows.",
+            "origins": [
+                "AgentEvalRunRefusalTexts"
+            ]
+        },
+        {
+            "key": "The selection names a suite this application does not define.",
+            "text": "The selection names a suite this application does not define.",
+            "hint": "Admin, eval runs screen: a selected test suite of a run is not one this application configures.",
+            "origins": [
+                "AgentEvalRunRefusalTexts"
+            ]
+        },
+        {
             "key": "The task is done as far as I could take it.",
             "text": "The task is done as far as I could take it.",
             "hint": "AI agent chat, closing message after the agent's task plan ended: first line when the plan ended with some items blocked: everything else is done.",
@@ -230,6 +328,14 @@
             "hint": "AI agent chat, closing message after the agent's task plan ended: first line when every item of the agent's task plan is done.",
             "origins": [
                 "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "This selection plans no case that can run here.",
+            "text": "This selection plans no case that can run here.",
+            "hint": "Admin, eval runs screen: the selected suites, models and cases give no test case that can run in this environment.",
+            "origins": [
+                "AgentEvalRunRefusalTexts"
             ]
         },
         {

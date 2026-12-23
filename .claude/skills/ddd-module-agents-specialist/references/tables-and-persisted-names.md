@@ -30,7 +30,7 @@ an Argus load.
 | `AIConversationTaskPushNotificationConfig` (`AIConversationTaskPushNotificationConfigs`) | the push target of an external agent | `ddd-module-agents-widgets-specialist` |
 | `AIConversationTraceEvent` (`AIConversationTraceEvents`) | one trace event of a run | `ddd-module-agents-observability-specialist` |
 | `AIConversationTurnEvent` (`AIConversationTurnEvents`), `AIConversationTurnEventSnapshot` (`AIConversationTurnEventSnapshots`) | the timed events of one turn | `ddd-module-agents-observability-specialist` |
-| `AgentEvalSuiteRun` (`AgentEvalSuiteRuns`) | one finished evaluation run: command, label, host, times, counts, options, result folder | `ddd-module-agents-observability-specialist` |
+| `AgentEvalSuiteRun` (`AgentEvalSuiteRuns`) | one evaluation run: command, label, host, times, counts, options, result folder; since 3.19.0 its live record (state, end reason, origin, starter, run slot, cap, estimate, selection, heartbeat, progress) | `ddd-module-agents-observability-specialist` |
 | `AgentEvalSuiteCase` (`AgentEvalSuiteCases`) | one case of a stored evaluation run with its verdict and figures | `ddd-module-agents-observability-specialist` |
 | `AgentVoiceCall` (`AgentVoiceCalls`) | one voice call: its account, its conversation, the provider's session, its times, its end reason, its booked seconds (required only while `AI.agentVoice.enabled` is on and the call store is `entity`) | `ddd-module-agents-voice-specialist` |
 | `AIConversationSubjectBinding` (`AIConversationSubjectBindings`) | the record of the host a conversation is about (its subject), with space and purpose copied at creation | `ddd-module-agents-skills-and-purposes-specialist` |
@@ -99,6 +99,74 @@ before that DDL: the columns are probed (`AgentEvalSuiteRunCostSchemaService`, r
 reads leave them at their defaults and writes leave them out until they exist, so a run is stored without its cost
 and the estimate falls back to its constant. Apply it through the schema diff of the entities (MariaDB `INT DEFAULT 0`,
 `DOUBLE`, `JSON`; PostgreSQL `integer DEFAULT 0`, `double precision`, `json`); no data migration, no backfill.
+
+`AgentEvalSuiteRuns` gets the nineteen job columns of the live record in 3.19.0 (`AgentEvalSuiteRunJobSchemaService::JOB_COLUMNS`),
+all nullable or with a default, and two indexes besides the plain ones: a UNIQUE index on `activeRunSlot` (one active
+run per slot; NULL repeats freely on both engines) and plain indexes on `status`, `startedByAccountId` and
+`selectionSignature`. The code runs before that DDL: the columns are probed as one group
+(`AgentEvalSuiteRunJobSchemaService`, beside the cost group; `AgentEvalSuiteRunAddedColumnsSchemaService` merges both
+for the repository), reads and writes leave them out, a console run keeps no live record and takes no slot, the admin
+start answers `eval_run_schema_missing`, and the counts `casesSkipped` / `casesWithoutVerdict` fold into
+`casesNotApplicable`. Rows written before read `status` null = FINISHED. No data migration, no backfill. The verdict
+column of `AgentEvalSuiteCases` (VARCHAR(16)) takes the new values `SKIPPED` and `NO_VERDICT` without DDL. The
+statements (table name with the host's prefix):
+
+```sql
+-- MariaDB
+ALTER TABLE `AgentEvalSuiteRuns`
+    ADD COLUMN IF NOT EXISTS `status` VARCHAR(16) DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS `endReason` VARCHAR(24) DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS `origin` VARCHAR(16) DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS `startedByAccountId` INT DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS `stopRequestedAt` DATETIME DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS `stopRequestedByAccountId` INT DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS `heartbeatAt` DATETIME DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS `activeRunSlot` VARCHAR(64) DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS `maxCostInUSD` DOUBLE DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS `estimatedCostInUSD` DOUBLE DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS `costEstimate` JSON DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS `selection` JSON DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS `selectionSignature` VARCHAR(64) DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS `casesPlanned` INT DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS `casesSkipped` INT DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS `casesWithoutVerdict` INT DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS `progress` JSON DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS `stage` VARCHAR(32) DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS `followUpOfAgentEvalSuiteRunId` INT DEFAULT NULL;
+CREATE INDEX IF NOT EXISTS `idx_status` ON `AgentEvalSuiteRuns` (`status`);
+CREATE INDEX IF NOT EXISTS `idx_startedByAccountId` ON `AgentEvalSuiteRuns` (`startedByAccountId`);
+CREATE UNIQUE INDEX IF NOT EXISTS `uniq_activeRunSlot` ON `AgentEvalSuiteRuns` (`activeRunSlot`);
+CREATE INDEX IF NOT EXISTS `idx_selectionSignature` ON `AgentEvalSuiteRuns` (`selectionSignature`);
+
+-- PostgreSQL
+ALTER TABLE "AgentEvalSuiteRuns"
+    ADD COLUMN IF NOT EXISTS "status" varchar(16) COLLATE "ddd_ci_ai",
+    ADD COLUMN IF NOT EXISTS "endReason" varchar(24) COLLATE "ddd_ci_ai",
+    ADD COLUMN IF NOT EXISTS "origin" varchar(16) COLLATE "ddd_ci_ai",
+    ADD COLUMN IF NOT EXISTS "startedByAccountId" integer,
+    ADD COLUMN IF NOT EXISTS "stopRequestedAt" timestamp(0) without time zone,
+    ADD COLUMN IF NOT EXISTS "stopRequestedByAccountId" integer,
+    ADD COLUMN IF NOT EXISTS "heartbeatAt" timestamp(0) without time zone,
+    ADD COLUMN IF NOT EXISTS "activeRunSlot" varchar(64) COLLATE "ddd_ci_ai",
+    ADD COLUMN IF NOT EXISTS "maxCostInUSD" double precision,
+    ADD COLUMN IF NOT EXISTS "estimatedCostInUSD" double precision,
+    ADD COLUMN IF NOT EXISTS "costEstimate" json,
+    ADD COLUMN IF NOT EXISTS "selection" json,
+    ADD COLUMN IF NOT EXISTS "selectionSignature" varchar(64) COLLATE "ddd_ci_ai",
+    ADD COLUMN IF NOT EXISTS "casesPlanned" integer DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS "casesSkipped" integer DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS "casesWithoutVerdict" integer DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS "progress" json,
+    ADD COLUMN IF NOT EXISTS "stage" varchar(32) COLLATE "ddd_ci_ai",
+    ADD COLUMN IF NOT EXISTS "followUpOfAgentEvalSuiteRunId" integer;
+CREATE INDEX IF NOT EXISTS "AgentEvalSuiteRuns_idx_status" ON "AgentEvalSuiteRuns" ("status");
+CREATE INDEX IF NOT EXISTS "AgentEvalSuiteRuns_idx_startedByAccountId" ON "AgentEvalSuiteRuns" ("startedByAccountId");
+CREATE UNIQUE INDEX IF NOT EXISTS "AgentEvalSuiteRuns_uniq_activeRunSlot" ON "AgentEvalSuiteRuns" ("activeRunSlot");
+CREATE INDEX IF NOT EXISTS "AgentEvalSuiteRuns_idx_selectionSignature" ON "AgentEvalSuiteRuns" ("selectionSignature");
+```
+
+The stored class name of the message `DDD\Domain\AI\MessageHandlers\Evals\AgentEvalSuiteRunMessage` (3.19.0) is a
+persisted name like every Messenger message class.
 
 `AIConversationFileChanges` gets three nullable columns for downloaded files (`sourceUrl`, `agentBackgroundJobId`
 with an index, `fileRole`) in 0.46.0. The code runs before that DDL: the columns are probed

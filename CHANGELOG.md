@@ -1,5 +1,125 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Eval runs in the admin: start, watch, stop.** An operator starts a suite run from the admin, watches its progress
+  and cost while it runs and stops it; the console keeps the same live record.
+  - **Live run row.** `AgentEvalSuiteRuns` gains the job columns (`status` PREPARING / RUNNING / STOPPING / STOPPED /
+    ABORTED / FINISHED, `endReason` COMPLETED / CAP_REACHED / STOPPED_BY_USER / MAX_DURATION / START_CANCELLED /
+    START_FAILED / PROCESS_LOST / SLOT_RELEASED, `origin` ADMIN / CONSOLE, `startedByAccountId`, `stopRequestedAt`,
+    `stopRequestedByAccountId`, `heartbeatAt`, `activeRunSlot` UNIQUE, `maxCostInUSD`, `estimatedCostInUSD`,
+    `costEstimate`, `selection`, `selectionSignature`, `casesPlanned`, `casesSkipped`, `casesWithoutVerdict`,
+    `progress`, `stage`, `followUpOfAgentEvalSuiteRunId`). `AgentEvalSuiteRunsService::openSuiteRun()` (strict
+    insert), `appendCases()`, `closeSuiteRun()`, `writeColumnsOfRun()`; `recordSuiteRun()` is unchanged for every other
+    command. A row without `status` reads FINISHED (`AgentEvalSuiteRun::getEffectiveStatus()`, `isActive()`).
+  - **One run per stage.** `activeRunSlot` (the stage's name, else `default`) is held while a run is active; a second
+    run fails the strict insert: 409 `eval_run_already_running` in the admin (`AgentEvalRunAlreadyRunningException`
+    with the running run's id, origin, starter, start and state), exit code 5
+    (`AgentEvalSuiteCommand::EXIT_ANOTHER_RUN_ACTIVE`) at once on the console, naming the running run.
+    `--ignore-run-lock` / `AI.evalSuite.consoleHonoursRunLock` false run beside it.
+  - **Selection and estimate** (`Entities/Evals/Runs/`): `AgentEvalRunSelection` (suites, models, flavors, cases,
+    skill, harness models, or exact case runs `AgentEvalRunSelectedCaseRun(s)`; canonical SHA-256 signature),
+    `AgentEvalRunEstimate` with `AgentEvalRunEstimateLine(s)` (per part: AGENT per model, JUDGE, SIMULATED_OWNER,
+    DECISION_MODEL, ADVISOR, OTHER; units MEASURED / ASSUMED / DEFAULT), `AgentEvalRunEstimateBlocker(s)`,
+    `AgentEvalRunCapPreset(s)`, `AgentEvalSuiteRunProgress`, `AgentEvalRunEnvironment`, `AgentEvalSuiteCatalogEntry(ies)`
+    / `AgentEvalSuiteCatalogCase(s)`; the refusal sentences `Exceptions/Evals/AgentEvalRunRefusalTexts` (listed in
+    `i18n/server-messages.json`). `AgentEvalRunEstimateService::estimateSelection()`
+    plans through the new `AgentEvalSuitePlanService::planTasksOfSelection()` (kept 60 s), prices each case run by its
+    own history, else its model's mean in the flavor, else `AI.evalSuite.unmeasuredCaseCostInUSD`, adds the range of
+    former runs of the same signature, the wall time, skipped write cases, cap presets and blockers; an unreadable
+    history prices everything at the default. `--dry-run` of the suite command prints it.
+  - **Job service** `AgentEvalSuiteRunJobsService`: `startRun()` with its gates in order (`eval_run_schema_missing`,
+    `usage_log_off`, `cap_missing`, `nothing_to_run` / `unknown_suite` / `unknown_model`, `cap_below_estimate`,
+    `estimate_changed`, slot; 422 `AgentEvalRunStartRefusedException` with `refusalCode` and the fresh `estimate`),
+    `claimRun()` (once), `runClaimedRunInWorker()`, `requestStop()` (PREPARING → STOPPED / START_CANCELLED, RUNNING →
+    STOPPING), `writeHeartbeatAndProgress()`, `abortRun()`, `closeLostRun()`, `reapStaleRuns()` (lazy: unclaimed after
+    `startClaimTimeoutSeconds` → START_FAILED; heartbeat older than `heartbeatStaleSeconds` → PROCESS_LOST, running
+    cases ERROR and charged, queued NOT_RUN, slot freed), `releaseRunSlot()`, `buildFollowUpSelection()` (REST / REPEAT),
+    `buildSelectionForCase()`, `buildRunEnvironment()`, `findActiveRun()`.
+  - **Messenger:** `AgentEvalSuiteRunMessage` (run id only) and `AgentEvalSuiteRunHandler` on the new transport
+    `AgentMessengerTransports::EVAL_RUNS` (`ai_eval_runs`, in `ALL` and `ROUTING_BY_MESSAGE_CLASS`). The handler refuses
+    outside the CLI (START_FAILED), claims the run, runs `app:agent:eval-suite --evalRunId=<id>` as a child process,
+    turns a SIGTERM of the worker into a stop request and ends a run its child left open as PROCESS_LOST.
+  - **Suite command:** `--evalRunId` (selection, cap and harness models from the row), `--ignore-run-lock`, the live
+    row of console runs, the stop asked on the row (read every 2 s), NOT_RUN rows for the queue a stop drops (reason
+    `AgentEvalNotApplicableReason::REASON_RUN_STOPPED`, `buildRunStoppedReason()`, `AgentEvalCaseRow::isNotRun()`),
+    heartbeat, progress and new case rows every 5 s, the cost so far and the projection, write cases a production stage
+    refuses planned as SKIPPED rows without a child (`AgentEvalSuitePlanService::buildTasksRefusedOnThisStage()`,
+    `findStageReasonToRefuseWriteCases()`, `AgentEvalRunnerService::findSettingOrStageReasonToRefuseWriteCases()`).
+  - **Verdicts:** `SKIPPED` (a write case the stage refuses; not counted) and `NO_VERDICT` (the judge gave none; counted,
+    not passed) on the stored cases (`AgentEvalSuiteCase::VERDICT_SKIPPED`, `VERDICT_NO_VERDICT`).
+  - **Admin routes:** `AdminAgentEvalsTrait` — `GET /suites`, `POST /estimates`, `POST /runs` (201),
+    `GET /runs/active`, `GET /runs/{evalRunId}/progress`, `POST /runs/{evalRunId}/stop`,
+    `GET /runs/{evalRunId}/followUpSelection?kind=REST|REPEAT`, `GET /cases/{evalCaseId}/followUpSelection`; DTOs
+    `AdminAgentEval*Dto`. The quality summaries (`AgentQualityEvalRunSummary`) carry `status`, `endReason`, `origin`,
+    `startedByAccountId`, `maxCostInUSD`, `estimatedCostInUSD`, `totalCostInUSD`, `runCosts`, `casesNotRun`,
+    `casesSkipped`, `casesWithoutVerdict`, `followUpOfEvalRunId`; the newest run of `GET /summary` is the newest
+    finished one (`findEvalRunSummaries(…, finishedOnly: true)`, `findNewestSuiteRuns(…, finishedOnly)`).
+  - **`app:agent:eval-run-release-slot [<evalRunId>] [--force]`**: frees the slot of a stuck run by hand (ABORTED /
+    SLOT_RELEASED, logged as a warning); without an id it prints who holds the slot.
+  - **Settings** (`config/app/AI/evalSuite.php`): `adminStartMaxProcesses` 8, `startClaimTimeoutSeconds` 120,
+    `heartbeatStaleSeconds` 300, `capPresetPercents` [10, 25, 50], `estimateToleranceForConfirmPercent` 5,
+    `consoleHonoursRunLock` true.
+  - **Override points:** `AgentEvalSuitePlanService::buildFixturesOfSuiteForSelection()`,
+    `completePlanOptionsOfSelection()`; `AgentEvalRunEstimateService::findCaseCostHistory()`,
+    `findModelFlavorMeanCosts()`, `findSummedRunCosts()`, `applyRangeOfFormerRuns()`, `planTasksOfSelection()`,
+    `isUsageLogEnabled()`; `AgentEvalSuiteRunJobsService::buildChildProcessArguments()`, `dispatchRunMessage()`,
+    `buildRunSlot()`, `isRunningInCli()`, `waitForChildProcess()`; the access hooks of `AdminAgentEvalsTrait`.
+  - Schema probe `AgentEvalSuiteRunJobSchemaService` (the job columns) beside the cost group, merged for the repository
+    by `AgentEvalSuiteRunAddedColumnsSchemaService`; `AgentEvalRunCostsService::findSummedCostsOfNewestStoredRuns()`.
+
+### Changed
+
+- A stop of `app:agent:eval-suite` keeps every dropped queued case as a NOT_RUN row (before: no row); a case whose
+  judge gave no verdict is stored as `NO_VERDICT` (before: `NOT_APPLICABLE`) and a write case refused on the stage as
+  `SKIPPED` (before: `NOT_APPLICABLE`) once the job columns exist; before their DDL the run counts both as not
+  applicable, as before. `AgentEvalSuiteRun::getCountedCases()` leaves out the skipped cases. `--models` of the suite
+  takes `default` for the conversation's own model.
+- `AgentEvalConsoleCommand::findDefaultAgentModelName()` delegates to `AgentEvalSuitePlanService::findDefaultAgentModelName()`.
+
+### Adoption
+
+- **DDL** (additive; the code runs before it: until it ran, a console run records as before without the live row and
+  the slot, and the admin start answers `eval_run_schema_missing`): the nineteen job columns on `AgentEvalSuiteRuns`
+  and the indexes `idx_status`, `idx_startedByAccountId`, `idx_selectionSignature` and the UNIQUE `uniq_activeRunSlot`
+  — the statements for MariaDB and PostgreSQL are in `ddd-module-agents-specialist` › tables-and-persisted-names.
+  Apply them through the schema diff of the entities. No data migration; old rows read FINISHED. A host with a table
+  prefix or `tableNames` regenerates its models (`app:generate-doctrine-models-for-entities`).
+- **Transport `ai_eval_runs`** in the Messenger configuration, `max_retries: 0`, and the routing
+  `DDD\Domain\AI\MessageHandlers\Evals\AgentEvalSuiteRunMessage: ai_eval_runs`; the package's transport contract
+  test (`MessengerTransportsHaveWorkerBlocksContract`) fails until both are there.
+- **One consumer** for it (`examples/workers.yaml`): `replicas: 1`, `limit: 1`, `busySilentSeconds` above the longest
+  run you allow. The consumer itself is small, but each run starts the suite command (up to 2 GB) and up to
+  `AI.evalSuite.adminStartMaxProcesses` case processes (8 as shipped, up to 2 GB each) as its children on the same
+  host: size that host's memory for 1 + 1 + 8 PHP processes or lower the setting.
+- **Stop grace of at least 900 s** for that consumer (supervisor `stopwaitsecs`, Kubernetes
+  `terminationGracePeriodSeconds`): the longest running write case must finish and restore its agent space. Signal
+  the worker only, not its process group (no supervisor `stopasgroup` / `killasgroup` for this program): the case
+  processes must not get SIGTERM themselves, the suite command ends them in order.
+- **A worker restart mid-run** (every deploy or package update) sends SIGTERM: the worker writes a stop request, the
+  suite command drops its queue as NOT_RUN, ends the running read cases, lets the running writes finish and restore and
+  closes the run STOPPED (STOPPED_BY_USER); a hard kill leaves it RUNNING until the reaper ends it ABORTED /
+  PROCESS_LOST. Start the follow-up of the rest afterwards (`GET …/runs/{id}/followUpSelection?kind=REST`).
+- **A stuck slot** resolves by itself: the reaper runs on every read of the eval routes, before every start and
+  before a console run takes the slot; it ends a run not claimed within `startClaimTimeoutSeconds` (120 s) as
+  START_FAILED and a run without heartbeat for `heartbeatStaleSeconds` (300 s; the heartbeat comes every 5 s) as
+  PROCESS_LOST. By hand: `app:agent:eval-run-release-slot <id>` (`--force` for a fresh heartbeat), logged as a warning.
+- **Mount `AdminAgentEvalsTrait`** on an admin controller of the host (e.g. `/ai/agentEvals`) and override both access
+  hooks: `throwForbiddenUnlessAgentEvalsAllowed()` (reads) and `throwForbiddenUnlessAgentEvalRunStartAllowed()`
+  (start and stop; they spend money). Both refuse by default.
+- **Route classification:** where the host classifies its admin routes, `POST /runs` and `POST /runs/{evalRunId}/stop`
+  are writes; `GET /suites`, `POST /estimates` (computes only), `GET /runs/active`, `GET /runs/{evalRunId}/progress` and
+  both `followUpSelection` routes are reads.
+- **The usage log must be on** (`AI.usageLog.enabled`) for an admin start (`usage_log_off` otherwise).
+- A host whose suite cases need a fallback agent space or account (the console's `--agentSpaceId` / `--accountId`)
+  sets them for admin runs in a same-path `AgentEvalSuitePlanService::completePlanOptionsOfSelection()`, or adds the
+  options to the child in `AgentEvalSuiteRunJobsService::buildChildProcessArguments()`.
+- A host override of `AgentEvalSuiteCommand::buildPlanOptions()` / `buildFixturesOfSuite()` does not apply to runs
+  started in the admin (they plan through the plan service).
+- A host's own contract test fixtures that list the agent's handlers per folder add `MessageHandlers/Evals/`.
+
 ## 3.18.0 (2026-12-23)
 
 ### Fixed

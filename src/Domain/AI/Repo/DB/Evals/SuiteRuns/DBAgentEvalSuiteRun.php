@@ -7,7 +7,7 @@ namespace DDD\Domain\AI\Repo\DB\Evals\SuiteRuns;
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteRun;
 use DDD\Domain\AI\Repo\DB\Connections\AgentConnectionAddedColumnsRepoTrait;
 use DDD\Domain\AI\Services\Connections\AgentConnectionAddedColumnsSchemaService;
-use DDD\Domain\AI\Services\Eval\AgentEvalSuiteRunCostSchemaService;
+use DDD\Domain\AI\Services\Eval\AgentEvalSuiteRunAddedColumnsSchemaService;
 use DDD\Domain\Base\Entities\DefaultObject;
 use DDD\Domain\Base\Repo\DB\Attributes\EntityCache;
 use DDD\Domain\Base\Repo\DB\DBEntity;
@@ -27,8 +27,9 @@ use DDD\Infrastructure\Services\AuthService;
 class DBAgentEvalSuiteRun extends DBEntity
 {
     /**
-     * Before the host ran the DDL of the cost columns (`casesNotRun`, `totalCostInUSD`, `runCosts`) reads select only
-     * the columns the table has and the three stay unset, writes leave them out ({@see AgentEvalSuiteRunCostSchemaService}).
+     * Before the host ran the DDL of the cost columns (`casesNotRun`, `totalCostInUSD`, `runCosts`) or of the job
+     * columns (`status` … `followUpOfAgentEvalSuiteRunId`), reads select only the columns the table has and the missing
+     * ones stay unset, writes leave them out ({@see AgentEvalSuiteRunAddedColumnsSchemaService}).
      */
     use AgentConnectionAddedColumnsRepoTrait;
 
@@ -37,9 +38,9 @@ class DBAgentEvalSuiteRun extends DBEntity
 
     public static function getAddedColumnsSchemaService(): AgentConnectionAddedColumnsSchemaService
     {
-        /** @var AgentEvalSuiteRunCostSchemaService $agentEvalSuiteRunCostSchemaService */
-        $agentEvalSuiteRunCostSchemaService = DDDService::instance()->getService(AgentEvalSuiteRunCostSchemaService::class);
-        return $agentEvalSuiteRunCostSchemaService;
+        /** @var AgentEvalSuiteRunAddedColumnsSchemaService $agentEvalSuiteRunAddedColumnsSchemaService */
+        $agentEvalSuiteRunAddedColumnsSchemaService = DDDService::instance()->getService(AgentEvalSuiteRunAddedColumnsSchemaService::class);
+        return $agentEvalSuiteRunAddedColumnsSchemaService;
     }
 
     /**

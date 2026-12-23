@@ -34,6 +34,7 @@ class MessengerTransportsContractFixtureTest extends TestCase
         $handlerFiles = [
             ...(glob($handlerDirectory . '*Handler.php') ?: []),
             ...(glob($handlerDirectory . 'BackgroundJobs/*Handler.php') ?: []),
+            ...(glob($handlerDirectory . 'Evals/*Handler.php') ?: []),
         ];
         $checkedMessageClasses = [];
         foreach ($handlerFiles as $handlerFile) {

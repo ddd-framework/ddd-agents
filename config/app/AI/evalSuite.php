@@ -55,6 +55,23 @@ declare(strict_types=1);
  *   estimate of its judge's cost ({@see \DDD\Domain\AI\Services\Eval\AgentEvalRunCostsService::isEstimateConfirmationRequested()});
  *   a run without a terminal (standard input no terminal) only prints it. Default true; false never asks. A decline
  *   exits with 4.
+ * `adminStartMaxProcesses`: the case processes an eval run started in the admin runs at the same time (its suite
+ *   command's `--max-processes`), read by
+ *   {@see \DDD\Domain\AI\Services\Eval\AgentEvalRunEstimateService::getAdminStartMaxProcesses()}. Each is a PHP
+ *   process of up to 2 GB beside the worker and the suite command: size the host of the `ai_eval_runs` consumer for it.
+ *   Default 8.
+ * `startClaimTimeoutSeconds`: how long a run started in the admin waits for its worker (`ai_eval_runs`) before the
+ *   reaper ends it ABORTED / START_FAILED (the transport has no consumer, or the message was lost). Default 120.
+ * `heartbeatStaleSeconds`: after how many seconds without a heartbeat (written every 5 s by the suite command) a
+ *   running run counts as lost: the reaper ends it ABORTED / PROCESS_LOST, its running cases ERROR and charged, its
+ *   queued ones NOT_RUN, and frees the run slot. Default 300; keep it well above the heartbeat interval.
+ * `capPresetPercents`: the cost caps the start screen offers, in percent above the estimate (the top of the range of
+ *   former runs when that is higher). Default [10, 25, 50].
+ * `estimateToleranceForConfirmPercent`: how far the estimate an operator confirmed may be from the fresh one made at
+ *   the start before the start answers `estimate_changed`. Default 5.
+ * `consoleHonoursRunLock`: whether a console run of `app:agent:eval-suite` takes the run slot of the stage (one run at
+ *   a time, admin or console; a console run that finds it taken ends at once with exit code 5). false: console runs
+ *   keep their live record without the slot (as `--ignore-run-lock`). Default true.
  */
 return [
     'resultsDirectory' => 'var/agent-evals',
@@ -68,4 +85,10 @@ return [
     'maxCostInUSD' => 20.0,
     'unmeasuredCaseCostInUSD' => 1.0,
     'confirmCostEstimate' => true,
+    'adminStartMaxProcesses' => 8,
+    'startClaimTimeoutSeconds' => 120,
+    'heartbeatStaleSeconds' => 300,
+    'capPresetPercents' => [10, 25, 50],
+    'estimateToleranceForConfirmPercent' => 5,
+    'consoleHonoursRunLock' => true,
 ];

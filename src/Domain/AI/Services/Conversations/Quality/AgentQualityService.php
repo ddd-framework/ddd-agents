@@ -241,7 +241,8 @@ class AgentQualityService extends Service
             $unavailableParts[] = $this->noteUnavailablePart(self::PART_PURPOSE_RUNS, $readError);
         }
         try {
-            $agentQualitySummary->latestEvalRun = $this->findEvalRunSummaries(1)->first();
+            // the newest run that ended on its own: never a running, stopped or aborted one
+            $agentQualitySummary->latestEvalRun = $this->findEvalRunSummaries(1, 0, true)->first();
         } catch (Throwable $readError) {
             $unavailableParts[] = $this->noteUnavailablePart(self::PART_EVAL_RUNS, $readError);
         }
@@ -255,13 +256,14 @@ class AgentQualityService extends Service
      *
      * @param int $limit how many runs, 1–200
      * @param int $offset how many of the newest runs to skip
+     * @param bool $finishedOnly only runs that ended on their own (FINISHED, or a row without status)
      * @return AgentQualityEvalRunSummaries
      */
-    public function findEvalRunSummaries(int $limit = 20, int $offset = 0): AgentQualityEvalRunSummaries
+    public function findEvalRunSummaries(int $limit = 20, int $offset = 0, bool $finishedOnly = false): AgentQualityEvalRunSummaries
     {
         DDDService::instance()->deactivateEntityRightsRestrictions();
         try {
-            $agentEvalSuiteRuns = $this->getEvalSuiteRunsService()->findNewestSuiteRuns($limit, $offset);
+            $agentEvalSuiteRuns = $this->getEvalSuiteRunsService()->findNewestSuiteRuns($limit, $offset, $finishedOnly);
         } finally {
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
         }
