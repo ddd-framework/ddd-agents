@@ -1518,7 +1518,10 @@ export const agentEvalsApi = createAgentEvalsApi({ baseApi: adminApi, apiPrefix:
   `urlStateAdapter?` with `AGENT_EVAL_RUN_URL_KEYS`, `pageSize?`): preparing ("Cancel start"), running (progress by
   state, time left, cost so far against the cap with projection and estimate, cost by part, the case runs running now,
   "Stop run" with `EvalStopDialog`), stopping, and after the end why it ended with "Prepare rest run" and "Prepare
-  repeat" (also per failed case run), its figures, cost and case runs. `AgentQualityEvalRunScreen` keeps its props
+  repeat" (also per failed case run), its figures, cost and case runs; when the repeat names no case run (with
+  `useEvalFollowUpSelectionQuery` in `evalsApi`, optional since 3.22.2) "Prepare repeat" is disabled with the reason
+  (`EvalFollowUpEmptyReason`, `isEmptyEvalFollowUpSelection`); the start screen states it instead of an empty choice.
+  `AgentQualityEvalRunScreen` keeps its props
   (`api`) and renders this screen; pass `evalsApi` to make it live.
 - The texts are keys of `i18n-keys.json` (contexts `agent-eval-run-state`, `agent-eval-cost-part`, `agent-eval-cost`,
   `agent-eval-run`, `agent-eval-start`, `agent-eval-flavor`, `agent-eval-unit`, `agent-eval-progress`,

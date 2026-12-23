@@ -472,6 +472,7 @@ Start, watch and stop eval runs (`AdminAgentEvalsTrait`); the routes and the hos
 | `EVAL_RUN_POLLING_INTERVAL_MS` | constant | How often an active run is read again (4000 ms; the process writes its progress every 5 s). |
 | `evalRunPollingIntervalOf` | function | The polling interval for a run: `EVAL_RUN_POLLING_INTERVAL_MS` while PREPARING, RUNNING or STOPPING, else 0. |
 | `isActiveEvalRunStatus` | function | Whether a state holds the run slot (PREPARING, RUNNING, STOPPING). |
+| `isEmptyEvalFollowUpSelection` | function | Whether a follow-up selection names nothing to prepare: `emptyReasonCode` set, or an exact selection with `caseRunCount` 0; false while it loads and for a selection by filters (since 3.22.2). |
 | `effectiveEvalRunStatusOf` | function | The state of a run; a row without one reads FINISHED. |
 | `AgentEvalRunOutcome` | type | How a run shows: PREPARING, RUNNING, STOPPING, STOPPED, CAP_REACHED, MAX_DURATION, START_CANCELLED, START_FAILED, ABORTED, GREEN, NOT_GREEN, NOTHING_JUDGED. |
 | `AgentEvalRunOutcomeFields` | type | The fields `evalRunOutcomeOf` reads (a run row or a quality run summary). |
@@ -534,7 +535,8 @@ Start, watch and stop eval runs (`AdminAgentEvalsTrait`); the routes and the hos
 | `AgentEvalEstimateResponse` | type | `POST {prefix}/estimates`. |
 | `AgentEvalRunResponse` | type | `POST {prefix}/runs`, `GET …/progress`, `POST …/stop`. |
 | `AgentEvalActiveRunResponse` | type | `GET {prefix}/runs/active`. |
-| `AgentEvalFollowUpSelectionResponse` | type | The answer of a follow-up selection read. |
+| `AgentEvalFollowUpSelectionResponse` | type | The answer of a follow-up selection read; `emptyReasonCode` / `emptyReason` when it names no case run (since 3.22.2). |
+| `AgentEvalFollowUpEmptyReasonCode` | type | Why a follow-up selection names no case run: `nothing_left`, `no_cases`, `cases_without_suite` (since 3.22.2). |
 | `AgentEvalRunStartRefusal` | type | A refused start as the screens read it. |
 | `EVAL_CAP_EPSILON_IN_USD` | constant | Below this difference (half a cent) two amounts count as equal. |
 | `parseEvalCapInput` | function | The cap a person typed in USD (dot or comma, `$`, `USD`, grouped thousands); null for empty, not a number or not above zero. |
@@ -558,6 +560,7 @@ Start, watch and stop eval runs (`AdminAgentEvalsTrait`); the routes and the hos
 | `EvalCapMeter` | component | An amount against a run's cap: the meter with the budget meters' levels, marks for estimate and projection, headroom or the amount over the cap. |
 | `EvalCapMeterMark` | type | A mark on `EvalCapMeter` (estimate, projection). |
 | `EvalCostBreakdown` | component | What a run costs, line by line, with case runs, unit and unit source, and the sum; also a run's measured cost by part. |
+| `EvalFollowUpEmptyReason` | component | The sentence why a follow-up has nothing to prepare: the server's `emptyReason` (a server message), else the package's sentence of `emptyReasonCode` (since 3.22.2). |
 | `EvalStopDialog` | component | The stop of a run with its question first (what ends, what finishes, what no longer starts); cancels the start of a run being prepared. |
 
 <a id="conversations"></a>
