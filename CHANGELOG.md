@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.19.0 (2026-12-23)
+## Unreleased
 
 ### Added (team spaces beside the application's spaces)
 
@@ -52,6 +52,8 @@
   of `buildNewPersonalAgentSpace()` / `buildNewSharedAgentSpace()` — otherwise the first start in such a space fails.
 - Web: offer the preview before a confirmed move (`previewMove`), and `truncatesLabelWhenNarrow` where team spaces
   look alike by icon.
+
+## 3.19.0 (2026-12-23)
 
 ### Added
 
