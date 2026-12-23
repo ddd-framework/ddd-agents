@@ -22,6 +22,7 @@ use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
+use Doctrine\DBAL\ArrayParameterType;
 use Throwable;
 
 /**
@@ -96,33 +97,89 @@ class AgentEvalRunCostsService extends Service
      * Closes the recording of a case and returns what the case cost (see the class): its row's `costUsd` as the agent's,
      * the recorded bookings and the stored overhead of its conversation tree by usage scope; without the usage log the
      * row's own figures.
+     *
+     * A case that drove several conversations ({@see AgentEvalCaseRow::getConversationIdsOfCase()}: `conversationIds`
+     * beside `conversationId`) is measured over all of them: the agent's steps of every further conversation tree are
+     * added to the row's `costUsd` ({@see findAgentCostOfConversationTrees()}) and the row carries the sum from then on
+     * ({@see AgentEvalCaseRow::applyAgentCostOfEveryConversation()}: the stored case, the cost cap and later estimates
+     * read it), and the overhead, the supervisor and the tool call bookings of every tree are added.
      */
     public function finishMeasuringCaseCosts(AIUsageBookedCosts $caseBookedCosts, AgentEvalCaseRow $agentEvalCaseRow): AgentEvalRunCosts
     {
         $this->stopMeasuringCaseCosts($caseBookedCosts);
+        $conversationIdsOfCase = $agentEvalCaseRow->getConversationIdsOfCase();
+        $this->addAgentCostOfFurtherConversationsToRow($agentEvalCaseRow, $conversationIdsOfCase);
         if (!$this->isUsageLogEnabled()) {
             $rowFieldsWithoutRunCosts = $agentEvalCaseRow->toArray();
             unset($rowFieldsWithoutRunCosts[AgentEvalRunCosts::ROW_KEY]);
             $agentEvalRunCosts = AgentEvalRunCosts::fromRowFields($rowFieldsWithoutRunCosts);
-            $conversationId = $agentEvalCaseRow->getValue('conversationId');
-            if (is_numeric($conversationId) && (int)$conversationId > 0) {
+            foreach ($conversationIdsOfCase as $conversationId) {
                 // the supervisor's model steps are message rows: known without the usage log too
-                $this->addSupervisorCostsOfConversation($agentEvalRunCosts, (int)$conversationId);
+                $this->addSupervisorCostsOfConversation($agentEvalRunCosts, $conversationId);
             }
             return $agentEvalRunCosts;
         }
         $agentEvalRunCosts = AgentEvalRunCosts::newInstance();
         $agentEvalRunCosts->agentCostUsd = (float)($agentEvalCaseRow->getValue('costUsd') ?? 0.0);
         $this->addBookedCostsByUsageScope($agentEvalRunCosts, $caseBookedCosts);
-        $conversationId = $agentEvalCaseRow->getValue('conversationId');
-        if (is_numeric($conversationId) && (int)$conversationId > 0) {
-            $this->addOverheadCostsOfConversationTree($agentEvalRunCosts, (int)$conversationId);
-            $this->addSupervisorCostsOfConversation($agentEvalRunCosts, (int)$conversationId);
-            $agentEvalRunCosts->moveToolCallCostsOfOwnPartsOutOfAgentCost($this->findToolCallBookedCostsOfConversationTree((int)$conversationId));
+        foreach ($conversationIdsOfCase as $conversationId) {
+            $this->addOverheadCostsOfConversationTree($agentEvalRunCosts, $conversationId);
+            $this->addSupervisorCostsOfConversation($agentEvalRunCosts, $conversationId);
+            $agentEvalRunCosts->moveToolCallCostsOfOwnPartsOutOfAgentCost($this->findToolCallBookedCostsOfConversationTree($conversationId));
         }
         $agentEvalRunCosts->measuredCases = 1;
         $agentEvalRunCosts->judgedCases = $agentEvalRunCosts->judgeCostUsd > 0.0 ? 1 : 0;
         return $agentEvalRunCosts;
+    }
+
+    /**
+     * Adds the agent's steps of every conversation of the case but the row's own `conversationId` (whose cost the row's
+     * `costUsd` already holds) to the row's `costUsd`. Nothing for a case of one conversation; a failing read adds
+     * nothing.
+     *
+     * @param int[] $conversationIdsOfCase
+     */
+    protected function addAgentCostOfFurtherConversationsToRow(AgentEvalCaseRow $agentEvalCaseRow, array $conversationIdsOfCase): void
+    {
+        $measuredConversationId = $agentEvalCaseRow->getValue('conversationId');
+        $measuredConversationId = is_numeric($measuredConversationId) ? (int)$measuredConversationId : null;
+        $furtherConversationIds = array_values(array_diff($conversationIdsOfCase, $measuredConversationId !== null ? [$measuredConversationId] : []));
+        if ($furtherConversationIds === []) {
+            return;
+        }
+        $furtherAgentCostInUSD = $this->findAgentCostOfConversationTrees($furtherConversationIds);
+        if ($furtherAgentCostInUSD === null) {
+            return;
+        }
+        $agentEvalCaseRow->applyAgentCostOfEveryConversation((float)($agentEvalCaseRow->getValue('costUsd') ?? 0.0) + $furtherAgentCostInUSD);
+    }
+
+    /**
+     * What the agent's steps of conversation trees cost (the roots and their delegation children, each model step with
+     * what its tool call booked while it ran; the supervisor's conversations are "other" and left out), in USD; null
+     * when the read fails. Override point.
+     *
+     * @param int[] $rootConversationIds
+     */
+    protected function findAgentCostOfConversationTrees(array $rootConversationIds): ?float
+    {
+        if ($rootConversationIds === []) {
+            return 0.0;
+        }
+        try {
+            $agentCostInUSD = EntityManagerFactory::getInstance()->getConnection()->fetchOne(
+                'SELECT COALESCE(SUM(' . DBAIConversationMessage::buildCostInUSDIncludingToolCallExecutionSql('m') . '), 0)'
+                . ' FROM `' . DBAIConversationMessageModel::getTableName() . '` `m`'
+                . ' INNER JOIN `' . DBAIConversationModel::getTableName() . '` `c` ON `c`.`id` = `m`.`aiConversationId`'
+                . ' WHERE (`c`.`id` IN (:rootConversationIds) OR `c`.`rootConversationId` IN (:rootConversationIds))'
+                . ' AND `c`.`supervisedConversationId` IS NULL',
+                ['rootConversationIds' => array_values($rootConversationIds)],
+                ['rootConversationIds' => ArrayParameterType::INTEGER]
+            );
+        } catch (Throwable) {
+            return null;
+        }
+        return round((float)$agentCostInUSD, 6);
     }
 
     /** Stamps the costs of a case on its row (`runCosts`). */

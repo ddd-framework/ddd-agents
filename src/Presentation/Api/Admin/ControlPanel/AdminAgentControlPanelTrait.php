@@ -84,7 +84,12 @@ use Throwable;
  * SHORT-LIVED CACHE. The assembled statistics, spaces and budgets are served from the cache for
  * {@see self::findAgentControlPanelCacheSeconds()} seconds per range and options
  * ({@see AgentAdminReadCacheService}); the list of spaces also per signed-in account, because it is labelled under
- * that account's rights.
+ * that account's rights; the statistics also per reader partition
+ * ({@see self::buildAgentControlPanelStatisticsReaderPartitionKey()}: one entry shared by the readers of all agent
+ * rows, else one per account), because the costliest conversations show another account's title, account and space
+ * only to a reader who may see them ({@see AgentControlPanelStatisticsService::isReaderOfOtherAccountsConversationDetails()}).
+ * A host whose `isAccountReaderOfAllAgentRows()` is wide (true for every agent user) must override that hook with its
+ * oversight right, otherwise every agent user sees other accounts' titles again.
  *
  * RUNTIME SETTINGS. They act on conversations created after the change, in the current environment; a running
  * conversation keeps what it was created with. Another process sees a change within
@@ -116,6 +121,7 @@ trait AdminAgentControlPanelTrait
             'excludeTestUsers' => $requestDto->excludeTestUsers,
             'topConversationsOrderBy' => $requestDto->topConversationsOrderBy,
             'population' => $agentConversationPopulation->buildCacheKeyPart(),
+            'reader' => $this->buildAgentControlPanelStatisticsReaderPartitionKey(),
         ]);
         $cachedStatistics = $this->readAgentControlPanelCache($cacheKey);
         if ($cachedStatistics instanceof AgentControlPanelStatistics) {
@@ -451,6 +457,19 @@ trait AdminAgentControlPanelTrait
     protected function describeAgentRuntimeEnvironment(string $environment): string
     {
         return $environment;
+    }
+
+    /**
+     * The reader part of the cache key of the statistics: readers who may see different details of the top
+     * conversations never share an entry. Default: the statistics service's partition
+     * ({@see AgentControlPanelStatisticsService::buildReaderPartitionKey()}: one shared entry for readers of other
+     * accounts' conversation details, else one per account). An application that filters the statistics further per
+     * reader returns its own partition here (e.g. a tenant id), never an empty string for readers that see different
+     * figures.
+     */
+    protected function buildAgentControlPanelStatisticsReaderPartitionKey(): string
+    {
+        return $this->getAgentControlPanelStatisticsServiceOfEndpoints()->buildReaderPartitionKey();
     }
 
     /**

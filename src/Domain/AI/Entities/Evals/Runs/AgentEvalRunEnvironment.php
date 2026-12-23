@@ -45,6 +45,9 @@ class AgentEvalRunEnvironment extends ValueObject
     /** @var float The unit of a case run without history in USD */
     public float $defaultCaseRunCostInUSD = 0.0;
 
+    /** @var float|null The highest cap an admin start accepts in USD; null = no maximum */
+    public ?float $maxCapInUSD = null;
+
     /** @var int[] The cap presets in percent above the estimate */
     public array $capPresetPercents = [];
 

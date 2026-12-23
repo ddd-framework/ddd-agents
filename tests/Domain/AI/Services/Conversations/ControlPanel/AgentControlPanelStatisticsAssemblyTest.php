@@ -24,6 +24,8 @@ use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\AI\Services\Conversations\ControlPanel\AgentControlPanelStatisticsService;
 use DDD\Infrastructure\Base\DateTime\Date;
 use DDD\Infrastructure\Exceptions\BadRequestException;
+use DDD\Infrastructure\Services\AuthService;
+use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Tests\Agents\Support\IntegrationTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -111,6 +113,57 @@ class AgentControlPanelStatisticsAssemblyTest extends IntegrationTestCase
             $statistics->totals->scheduledRunCount,
         ]);
         self::assertSame([], $statisticsService->degradedParts);
+    }
+
+    public function testAReaderWithoutOversightSeesNoTitleAccountOrSpaceOfAConversationItCannotRead(): void
+    {
+        $accountBefore = AuthService::instance()->getAccount();
+        $readerAccount = new Account();
+        $readerAccount->id = 2;
+        AuthService::instance()->setAccount($readerAccount);
+        try {
+            $statisticsService = new ControlPanelStatisticsServiceWithScriptedReadsDouble();
+            $statisticsService->scriptedIsReaderOfOtherAccountsConversationDetails = false;
+            $statisticsService->scriptedTopConversations = new AgentConversationStats();
+            foreach ([71 => 1, 72 => 2, 73 => 3] as $conversationId => $accountId) {
+                $agentConversationStat = $this->buildConversationStat($conversationId);
+                $agentConversationStat->accountId = $accountId;
+                $agentConversationStat->agentSpaceId = 90 + $accountId;
+                $statisticsService->scriptedTopConversations->add($agentConversationStat);
+            }
+            $statisticsService->scriptedTitlesByConversationId = [71 => 'Other account', 72 => 'Own', 73 => 'Shared space'];
+            $statisticsService->scriptedReadableConversationIds = [72, 73];
+
+            $readable = $this->buildTopConversationDetails($statisticsService);
+            self::assertSame([71 => [null, null, null], 72 => ['Own', 2, 92], 73 => ['Shared space', 3, 93]], $readable, 'the figures stay, the details only where the reader can read');
+
+            $statisticsService->scriptedReadableConversationIds = null;
+            self::assertSame(
+                [71 => [null, null, null], 72 => ['Own', 2, 92], 73 => [null, null, null]],
+                $this->buildTopConversationDetails($statisticsService),
+                'a failing rights read keeps only the reader\'s own details'
+            );
+
+            $statisticsService->scriptedIsReaderOfOtherAccountsConversationDetails = true;
+            self::assertSame(['Other account', 1, 91], $this->buildTopConversationDetails($statisticsService)[71], 'the hook answers for a reader of all rows');
+        } finally {
+            AuthService::instance()->setAccount($accountBefore);
+        }
+    }
+
+    /** @return array<int, array{0: ?string, 1: ?int, 2: ?int}> */
+    protected function buildTopConversationDetails(ControlPanelStatisticsServiceWithScriptedReadsDouble $statisticsService): array
+    {
+        foreach ($statisticsService->scriptedTopConversations->getElements() as $agentConversationStat) {
+            $agentConversationStat->accountId ??= $agentConversationStat->conversationId - 70;
+            $agentConversationStat->agentSpaceId ??= 90 + $agentConversationStat->accountId;
+        }
+        $statistics = $statisticsService->buildStatistics(AgentControlPanelRange::forDays('2026-11-01', '2026-11-28'), AgentControlPanelStatistics::GRANULARITY_DAY, false, new AgentAIUsagePerBucket());
+        $detailsByConversationId = [];
+        foreach ($statistics->topConversations->getElements() as $agentConversationStat) {
+            $detailsByConversationId[$agentConversationStat->conversationId] = [$agentConversationStat->title, $agentConversationStat->accountId, $agentConversationStat->agentSpaceId];
+        }
+        return $detailsByConversationId;
     }
 
     public function testThePreviousTotalsAreTheFiguresOfTheRangeOfEqualLengthRightBefore(): void

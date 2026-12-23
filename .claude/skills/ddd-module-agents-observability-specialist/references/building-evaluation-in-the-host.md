@@ -219,14 +219,23 @@ history (MEASURED: the mean of its newest 20 stored cases of the same model and 
 flavor (ASSUMED), else `AI.evalSuite.unmeasuredCaseCostInUSD` (DEFAULT); the judge, the simulated owner, the decision
 model, the advisor and the rest per case from the newest stored runs' costs by part. It adds the range of the
 finished former runs of the same signature, the wall time for `AI.evalSuite.adminStartMaxProcesses`, the write cases
-this stage skips, the cap presets (`AI.evalSuite.capPresetPercents` above the estimate or the top of the range) and
-the blockers. An unreadable history prices everything at the default: the cap must cover that. `--dry-run` of the
+this stage skips, the cap presets (`AI.evalSuite.capPresetPercents` above the estimate or the top of the range, none
+above the highest cap a start accepts — `AgentEvalRunEstimateService::getAdminStartMaxCapInUSD()`: the application's
+`AI.evalSuite.adminStartMaxCapInUSD`, else its `maxCostInUSD`, else none — and one preset at exactly that cap when a
+share was left out for it, `AgentEvalRunCapPreset::atCap()`) and the blockers (an estimate above that cap:
+`estimate_above_maximum_cap`, no preset). The highest cap travels as `AgentEvalRunEstimate::$maxCapInUSD` and
+`AgentEvalRunEnvironment::$maxCapInUSD` (null = none); the setting is
+`AgentEvalRunEstimateService::ADMIN_START_MAX_CAP_SETTING` below `AgentEvalRunEstimateService::EVAL_SUITE_SETTINGS_PATH`,
+and amounts within `AgentEvalRunEstimateService::CAP_EPSILON_IN_USD` (half a cent) count as equal. The codes are
+`AgentEvalRunStartRefusedException::CODE_ESTIMATE_ABOVE_MAXIMUM_CAP` and `AgentEvalRunStartRefusedException::CODE_CAP_ABOVE_MAXIMUM`,
+their sentences `AgentEvalRunRefusalTexts::ESTIMATE_ABOVE_MAXIMUM_CAP_MESSAGE` and
+`AgentEvalRunRefusalTexts::CAP_ABOVE_MAXIMUM_MESSAGE`. An unreadable history prices everything at the default: the cap must cover that. `--dry-run` of the
 suite command prints the same estimate.
 
 **The start** (`AgentEvalSuiteRunJobsService::startRun()`), refused in this order: the job columns
 (`eval_run_schema_missing`), the usage log (`usage_log_off`: no cost could be measured or capped), the cap
-(`cap_missing`), the plan (`nothing_to_run`, `unknown_suite`, `unknown_model`), the cap against the fresh estimate
-(`cap_below_estimate`), the estimate the operator confirmed (`estimate_changed`, beyond
+(`cap_missing`), the plan (`nothing_to_run`, `unknown_suite`, `unknown_model`, `estimate_above_maximum_cap`), a cap
+above the highest cap allowed (`cap_above_maximum`), the cap against the fresh estimate (`cap_below_estimate`), the estimate the operator confirmed (`estimate_changed`, beyond
 `AI.evalSuite.estimateToleranceForConfirmPercent`), the slot (409). Then the row is written PREPARING and
 `AgentEvalSuiteRunMessage` is dispatched to `ai_eval_runs`.
 
@@ -271,7 +280,13 @@ ABORTED / SLOT_RELEASED the same way and logs the release as a warning to the is
 closed row is never closed again by its process (eval-safety › "The first close wins").
 
 **Follow-ups.** REST (the NOT_RUN case runs of a run), REPEAT (its selection again), one stored case
-(`/cases/{evalCaseId}/followUpSelection`); start them with `followUpOfEvalRunId`.
+(`/cases/{evalCaseId}/followUpSelection`); start them with `followUpOfEvalRunId`. A run without a stored selection (a
+console run, also one from before the eval-run feature) repeats its stored cases' case runs; a stored case without its
+suite (the rows of `app:agent:eval-tools`, `eval-selection`, `eval-recall` carry none) takes the run's only suite
+(`suites` of its options), else the one configured suite of the command's task kind
+(`AgentEvalSuiteRunJobsService::SUITE_TASK_KIND_BY_SINGLE_EVAL_COMMAND`); one without its flavor the run's `flavor` (or
+its only entry of `flavors`). Cases that leave neither are left out (override points
+`findSuiteNameOfRunForCasesWithoutSuite()`, `findFlavorOfRunForCasesWithoutFlavor()`).
 
 **Verdicts.** Besides PASS, FAIL, ERROR, NOT_APPLICABLE, EXPECTED_FAIL and NOT_RUN (the cost cap or a stop came first):
 SKIPPED — a write case this stage refuses (a production stage without `AI.evalSuite.allowWriteCases`), planned as a

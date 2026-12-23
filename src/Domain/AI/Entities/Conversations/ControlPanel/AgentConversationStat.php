@@ -18,8 +18,11 @@ class AgentConversationStat extends ValueObject
     /** @var int The ROOT conversation's id (the admin inspector target). */
     public int $conversationId;
 
-    /** @var int The owning account. */
-    public int $accountId;
+    /**
+     * @var int|null The owning account; null when the reader may not see another account's conversation details
+     * ({@see \DDD\Domain\AI\Services\Conversations\ControlPanel\AgentControlPanelStatisticsService::isReaderOfOtherAccountsConversationDetails()}).
+     */
+    public ?int $accountId = null;
 
     /** @var int|null The id of the space the conversation works for; null = a conversation at account level (no space). */
     public ?int $agentSpaceId = null;

@@ -267,6 +267,14 @@
             ]
         },
         {
+            "key": "The cost cap is above the highest cap allowed here: choose a lower cap.",
+            "text": "The cost cap is above the highest cap allowed here: choose a lower cap.",
+            "hint": "Admin, eval runs screen: the start was refused because the chosen cost cap in US dollars is higher than the highest cap this environment accepts.",
+            "origins": [
+                "AgentEvalRunRefusalTexts"
+            ]
+        },
+        {
             "key": "The cost cap is below the estimate of this eval run: raise the cap or select fewer cases.",
             "text": "The cost cap is below the estimate of this eval run: raise the cap or select fewer cases.",
             "hint": "Admin, eval runs screen: the start was refused because the chosen cost cap in US dollars is lower than the cost estimate.",
@@ -278,6 +286,14 @@
             "key": "The estimate of this eval run changed since it was shown: check the new estimate and confirm again.",
             "text": "The estimate of this eval run changed since it was shown: check the new estimate and confirm again.",
             "hint": "Admin, eval runs screen: the start was refused because the cost estimate changed after the operator saw it; the new one is shown.",
+            "origins": [
+                "AgentEvalRunRefusalTexts"
+            ]
+        },
+        {
+            "key": "The estimate of this eval run is above the highest cost cap allowed here: select fewer cases.",
+            "text": "The estimate of this eval run is above the highest cost cap allowed here: select fewer cases.",
+            "hint": "Admin, eval runs screen: the start is blocked because the cost estimate in US dollars is higher than the highest cap this environment accepts, so no cap can cover it.",
             "origins": [
                 "AgentEvalRunRefusalTexts"
             ]

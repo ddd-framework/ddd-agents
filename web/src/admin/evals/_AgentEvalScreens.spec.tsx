@@ -93,6 +93,33 @@ describe("AgentEvalRunStartScreen", () => {
     expect(continueButton(container).disabled).toBe(false);
   });
 
+  it("offers no cap above the highest cap allowed and blocks a typed cap above it", async () => {
+    const api = evalsApi({
+      suites: () => suites({ environment: { ...suites().environment, maxCapInUSD: 32 } }),
+      estimate: () => ({ estimate: estimateOf({ maxCapInUSD: 32, capPresets: { elements: [{ percentAboveEstimate: 10, capInUSD: 30.44 }, { percentAboveEstimate: 15, capInUSD: 32 }] } }) }),
+    });
+    const { container } = render(withProviders(<AgentEvalRunStartScreen evalsApi={api} estimateDelayMs={0} />));
+    await chooseSuiteAndWaitForEstimate(container);
+    expect([...container.querySelectorAll("[data-slot='agent-eval-start-cap-preset']")].map((preset) => preset.textContent)).toHaveLength(2);
+    expect(container.querySelector("[data-slot='agent-eval-start-cap-maximum']")?.textContent).toContain("Highest cap allowed here");
+    fireEvent.change(container.querySelector("[data-slot='agent-eval-start-cap-input']") as HTMLInputElement, { target: { value: "51" } });
+    expect(blockerCodes(container)).toEqual(["cap_above_maximum"]);
+    expect(continueButton(container).disabled).toBe(true);
+  });
+
+  it("shows no preset when the estimate is above the highest cap allowed", async () => {
+    const api = evalsApi({
+      estimate: () => ({
+        estimate: estimateOf({ costInUSD: 46, maxCapInUSD: 5, capPresets: { elements: [] }, blockers: { elements: [{ code: "estimate_above_maximum_cap", message: "above" }] } }),
+      }),
+    });
+    const { container } = render(withProviders(<AgentEvalRunStartScreen evalsApi={api} estimateDelayMs={0} />));
+    await chooseSuiteAndWaitForEstimate(container);
+    expect(container.querySelectorAll("[data-slot='agent-eval-start-cap-preset']")).toHaveLength(0);
+    expect(blockerCodes(container)).toContain("estimate_above_maximum_cap");
+    expect(continueButton(container).disabled).toBe(true);
+  });
+
   it("confirms with every line, sends the confirmed estimate and shows a 409 as the already-running banner", async () => {
     const startRun = vi.fn(() => {
       throw { status: 409, data: { error: "Another run is running.", refusalCode: "eval_run_already_running", evalRunId: 3421, origin: "ADMIN", startedByAccountId: 7, startedAt: "2026-12-21 09:12:04", status: "RUNNING" } };

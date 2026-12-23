@@ -78,6 +78,8 @@ export interface AgentEvalRunEnvironment {
   /** The unit a case run without any measurement is priced at. */
   defaultCaseRunCostInUSD?: number;
   capPresetPercents?: number[];
+  /** The highest cap a start accepts in USD; null = no maximum (`AI.evalSuite.adminStartMaxCapInUSD`). */
+  maxCapInUSD?: number | null;
   /** How far the confirmed estimate may lie from a fresh one at the start, in percent. */
   estimateTolerancePercent?: number;
   startClaimTimeoutSeconds?: number;
@@ -152,6 +154,8 @@ export interface AgentEvalRunEstimate {
   /** False: the measurements of former runs could not be read; every unit is the default. */
   isHistoryReadable?: boolean;
   defaultCaseRunCostInUSD?: number;
+  /** The highest cap a start accepts in USD; null = no maximum. The presets stay at or below it. */
+  maxCapInUSD?: number | null;
   stage?: string | null;
   estimatedAt?: string | null;
 }

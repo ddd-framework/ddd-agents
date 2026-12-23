@@ -29,6 +29,15 @@ class AgentEvalRunCapPreset extends ValueObject
         return $agentEvalRunCapPreset;
     }
 
+    /** The preset at exactly `$capInUSD` (the highest cap allowed), its share above `$baseInUSD` rounded down. */
+    public static function atCap(float $baseInUSD, float $capInUSD): static
+    {
+        $agentEvalRunCapPreset = new static();
+        $agentEvalRunCapPreset->capInUSD = round($capInUSD, 2);
+        $agentEvalRunCapPreset->percentAboveEstimate = $baseInUSD > 0.0 ? max(0, (int)floor(round(($capInUSD / $baseInUSD - 1) * 100, 6))) : 0;
+        return $agentEvalRunCapPreset;
+    }
+
     public function uniqueKey(): string
     {
         return static::uniqueKeyStatic((string)$this->percentAboveEstimate);

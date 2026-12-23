@@ -49,8 +49,9 @@ use Throwable;
  * that ({@see AgentEvalRunEstimate::$isHistoryReadable} false). The range: the smallest and the largest total of the
  * finished, completed former runs of the same signature (needs the job columns). The wall time: the schedule's plan of
  * the started tasks for `AI.evalSuite.adminStartMaxProcesses`. The cap presets: the amount to cover plus each share of
- * `AI.evalSuite.capPresetPercents`. Blockers: the job columns missing, the usage log off, an unknown suite or model,
- * nothing to run.
+ * `AI.evalSuite.capPresetPercents`, none above the highest cap allowed ({@see getAdminStartMaxCapInUSD()}; one preset
+ * at that cap instead). Blockers: the job columns missing, the usage log off, an unknown suite or model, nothing to run,
+ * an amount to cover above the highest cap allowed (`estimate_above_maximum_cap`).
  *
  * Override points: {@see findCaseCostHistory()}, {@see findModelFlavorMeanCosts()}, {@see findSummedRunCosts()},
  * {@see applyRangeOfFormerRuns()} (the history reads), {@see planTasksOfSelection()} (the plan).
@@ -74,6 +75,15 @@ class AgentEvalRunEstimateService extends Service
 
     /** @var int The processes of an admin-started run when the setting names none */
     public const int DEFAULT_ADMIN_START_MAX_PROCESSES = 8;
+
+    /** @var string The settings of the eval suite */
+    public const string EVAL_SUITE_SETTINGS_PATH = 'AI.evalSuite';
+
+    /** @var string The setting of the highest cap an admin start accepts, in USD ({@see getAdminStartMaxCapInUSD()}) */
+    public const string ADMIN_START_MAX_CAP_SETTING = 'AI.evalSuite.adminStartMaxCapInUSD';
+
+    /** @var float Below this difference two amounts in USD count as equal (half a cent) */
+    public const float CAP_EPSILON_IN_USD = 0.005;
 
     /** @var string The setting of the cap presets in percent above the estimate */
     public const string CAP_PRESET_PERCENTS_SETTING = 'AI.evalSuite.capPresetPercents';
@@ -133,11 +143,65 @@ class AgentEvalRunEstimateService extends Service
         $agentEvalRunEstimate->estimatedSeconds = $startedTasks->count() > 0
             ? AgentEvalSuiteSchedule::forProcesses($agentEvalRunEstimate->maxProcesses, static::START_STAGGER_SECONDS)->summarizePlan($startedTasks)->estimatedWallSeconds
             : 0;
+        $agentEvalRunEstimate->maxCapInUSD = $this->getAdminStartMaxCapInUSD();
+        $this->addCapPresetsAndMaximumCapBlocker($agentEvalRunEstimate);
+        return $agentEvalRunEstimate;
+    }
+
+    /**
+     * The cap presets of the estimate: the amount to cover plus each share of `AI.evalSuite.capPresetPercents`, none
+     * above the highest cap allowed ({@see AgentEvalRunEstimate::$maxCapInUSD}); when a share was left out for it and
+     * the highest cap still covers the amount, one preset at exactly that cap. When the amount to cover is above the
+     * highest cap, no preset and the blocker `estimate_above_maximum_cap` (no cap can start the selection).
+     */
+    protected function addCapPresetsAndMaximumCapBlocker(AgentEvalRunEstimate $agentEvalRunEstimate): void
+    {
+        $costToCoverInUSD = $agentEvalRunEstimate->getCostToCoverInUSD();
+        $maxCapInUSD = $agentEvalRunEstimate->maxCapInUSD;
+        if ($maxCapInUSD !== null && $costToCoverInUSD > $maxCapInUSD + static::CAP_EPSILON_IN_USD) {
+            $agentEvalRunEstimate->blockers->addBlocker(
+                AgentEvalRunStartRefusedException::CODE_ESTIMATE_ABOVE_MAXIMUM_CAP,
+                AgentEvalRunRefusalTexts::ESTIMATE_ABOVE_MAXIMUM_CAP_MESSAGE
+            );
+            return;
+        }
+        $presetLeftOutForMaximum = false;
         foreach ($this->getCapPresetPercents() as $capPresetPercent) {
-            $agentEvalRunCapPreset = AgentEvalRunCapPreset::abovePercent($agentEvalRunEstimate->getCostToCoverInUSD(), $capPresetPercent);
+            $agentEvalRunCapPreset = AgentEvalRunCapPreset::abovePercent($costToCoverInUSD, $capPresetPercent);
+            if ($maxCapInUSD !== null && $agentEvalRunCapPreset->capInUSD > $maxCapInUSD + static::CAP_EPSILON_IN_USD) {
+                $presetLeftOutForMaximum = true;
+                continue;
+            }
             $agentEvalRunEstimate->capPresets->add($agentEvalRunCapPreset);
         }
-        return $agentEvalRunEstimate;
+        if ($presetLeftOutForMaximum && $maxCapInUSD > 0.0) {
+            $maximumCapPreset = AgentEvalRunCapPreset::atCap($costToCoverInUSD, $maxCapInUSD);
+            if ($agentEvalRunEstimate->capPresets->getByUniqueKey($maximumCapPreset->uniqueKey()) === null) {
+                $agentEvalRunEstimate->capPresets->add($maximumCapPreset);
+            }
+        }
+    }
+
+    /**
+     * The highest cap an admin start accepts, in USD; null = no maximum. `AI.evalSuite.adminStartMaxCapInUSD` when the
+     * application's config names it (null, 0 or a negative value: no maximum); else the run cost limit
+     * `AI.evalSuite.maxCostInUSD` when the application's config names it (the limit a console run has without
+     * `--max-cost`); else none (the package's own default limit of a console run does not bound an admin start). A value
+     * that is no number counts as no maximum. Override point.
+     */
+    public function getAdminStartMaxCapInUSD(): ?float
+    {
+        $applicationEvalSuiteSettings = Config::getApplicationValue(static::EVAL_SUITE_SETTINGS_PATH);
+        $applicationEvalSuiteSettings = is_array($applicationEvalSuiteSettings) ? $applicationEvalSuiteSettings : [];
+        foreach ([static::ADMIN_START_MAX_CAP_SETTING, AgentEvalRunCostsService::MAX_COST_SETTING] as $settingPath) {
+            $settingKey = substr($settingPath, strlen(static::EVAL_SUITE_SETTINGS_PATH) + 1);
+            if (!array_key_exists($settingKey, $applicationEvalSuiteSettings)) {
+                continue;
+            }
+            $maxCapInUSD = $applicationEvalSuiteSettings[$settingKey];
+            return is_numeric($maxCapInUSD) && (float)$maxCapInUSD > 0.0 ? round((float)$maxCapInUSD, 2) : null;
+        }
+        return null;
     }
 
     /**

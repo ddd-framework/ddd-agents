@@ -19,18 +19,21 @@ use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentToolResponseStats;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Metrics\AIConversationMetrics;
 use DDD\Domain\AI\Entities\Conversations\Quality\AgentQualityPeriodFigures;
+use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversation;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessage;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\AI\Services\Conversations\Quality\AgentQualityService;
+use DDD\Domain\AI\Services\Conversations\Rights\AgentAccountRightsService;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Domain\Common\Entities\Charts\DateValue;
 use DDD\Domain\Common\Entities\Charts\DateValueSequence;
 use DDD\Infrastructure\Base\DateTime\Date;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
+use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
 use Doctrine\DBAL\ArrayParameterType;
@@ -55,7 +58,9 @@ use Throwable;
  * conversation here.
  *
  * Every part that reads an optional column or table degrades on its own — it is logged and left empty — instead of
- * failing the whole panel. Who may see the statistics is the caller's check.
+ * failing the whole panel. Who may see the statistics is the caller's check; what of another account's conversation the
+ * top list shows is this service's ({@see isReaderOfOtherAccountsConversationDetails()}: title, account and space only
+ * for a reader of all agent rows or of that conversation).
  */
 class AgentControlPanelStatisticsService extends Service
 {
@@ -64,6 +69,9 @@ class AgentControlPanelStatisticsService extends Service
 
     /** @var int Days of the rolling window of the monthly active accounts */
     public const int MONTHLY_ACTIVE_WINDOW_DAYS = 30;
+
+    /** @var string The reader partition of the cache shared by every reader of other accounts' conversation details */
+    public const string READER_PARTITION_ALL = 'all';
 
     /** @var string[] The orderings of the top conversations */
     public const array TOP_CONVERSATIONS_ORDERINGS = ['totalCostInUSD', 'totalTokens', 'messageCount'];
@@ -134,6 +142,7 @@ class AgentControlPanelStatisticsService extends Service
         } catch (Throwable $titlesError) {
             $this->logDegradedPart('the titles of the top conversations', $titlesError);
         }
+        $this->omitConversationDetailsTheReaderMayNotSee($topConversations);
         $agentControlPanelStatistics->topConversations = $topConversations;
 
         // The tool-size columns are generated columns an application applies with its DDL; without them the
@@ -515,6 +524,98 @@ class AgentControlPanelStatisticsService extends Service
         foreach ($agentConversationStats->getElements() as $agentConversationStat) {
             $agentConversationStat->title = $titlesByConversationId[$agentConversationStat->conversationId] ?? null;
         }
+    }
+
+    /**
+     * Whether the reader of the statistics (the authenticated account) sees the title, account and space of every
+     * conversation of the top list, also other accounts' ones. Default: a reader of all agent rows
+     * ({@see AgentAccountRightsService::isAuthenticatedAccountReaderOfAllAgentRows()}). Otherwise those details are
+     * left out of every conversation the reader cannot read under the conversation read rights
+     * ({@see findConversationIdsReadableByReader()}); its figures (cost, tokens, messages) stay.
+     *
+     * Override point. A host whose `isAccountReaderOfAllAgentRows()` is wide (true for every agent user) must override
+     * this hook with its oversight right, otherwise every agent user sees other accounts' titles again.
+     */
+    protected function isReaderOfOtherAccountsConversationDetails(): bool
+    {
+        /** @var AgentAccountRightsService $agentAccountRightsService */
+        $agentAccountRightsService = DDDService::instance()->getService(AgentAccountRightsService::class);
+        return $agentAccountRightsService->isAuthenticatedAccountReaderOfAllAgentRows();
+    }
+
+    /**
+     * The part of a cache key of the statistics that separates readers who see different details: `all` for a reader
+     * of other accounts' conversation details ({@see isReaderOfOtherAccountsConversationDetails()}: one shared entry),
+     * else `account:<id>` of the authenticated account (`account:none` without one). Override point together with the
+     * hook.
+     */
+    public function buildReaderPartitionKey(): string
+    {
+        if ($this->isReaderOfOtherAccountsConversationDetails()) {
+            return static::READER_PARTITION_ALL;
+        }
+        $authAccountId = AuthService::instance()->getAccount()?->id;
+        return 'account:' . ($authAccountId !== null ? (string)$authAccountId : 'none');
+    }
+
+    /**
+     * Leaves the title, the account and the space out of every top conversation the reader may not see in detail
+     * ({@see isReaderOfOtherAccountsConversationDetails()}): kept for the conversations the reader can read under the
+     * conversation read rights, left out of all others. Fails closed: when the rights read fails, only the reader's
+     * own conversations keep their details.
+     */
+    protected function omitConversationDetailsTheReaderMayNotSee(AgentConversationStats $agentConversationStats): void
+    {
+        if ($agentConversationStats->count() === 0 || $this->isReaderOfOtherAccountsConversationDetails()) {
+            return;
+        }
+        $conversationIds = [];
+        foreach ($agentConversationStats->getElements() as $agentConversationStat) {
+            $conversationIds[] = $agentConversationStat->conversationId;
+        }
+        $authAccountId = AuthService::instance()->getAccount()?->id;
+        try {
+            $readableConversationIds = array_flip($this->findConversationIdsReadableByReader($conversationIds));
+        } catch (Throwable $rightsError) {
+            $this->logDegradedPart('the read rights of the top conversations (only the reader\'s own keep their details)', $rightsError);
+            $readableConversationIds = [];
+        }
+        foreach ($agentConversationStats->getElements() as $agentConversationStat) {
+            $isOwnConversation = $authAccountId !== null && $agentConversationStat->accountId === (int)$authAccountId;
+            if ($isOwnConversation || isset($readableConversationIds[$agentConversationStat->conversationId])) {
+                continue;
+            }
+            $agentConversationStat->title = null;
+            $agentConversationStat->accountId = null;
+            $agentConversationStat->agentSpaceId = null;
+        }
+    }
+
+    /**
+     * The ids among `$conversationIds` the reader can read: one id query through the conversation repository with its
+     * read rights ({@see \DDD\Domain\AI\Repo\DB\Conversations\DBAIConversation::applyReadRightsQuery()}, the host's
+     * repository when it has one). Override point.
+     *
+     * @param int[] $conversationIds
+     * @return int[]
+     */
+    protected function findConversationIdsReadableByReader(array $conversationIds): array
+    {
+        $conversationIds = array_values(array_unique(array_filter(array_map('intval', $conversationIds))));
+        if ($conversationIds === []) {
+            return [];
+        }
+        $conversationRepo = AIConversation::getRepoClassInstance();
+        if (!$conversationRepo instanceof DBAIConversation) {
+            return [];
+        }
+        $queryBuilder = $conversationRepo::createQueryBuilder(true);
+        $baseModelAlias = $conversationRepo::getBaseModelAlias();
+        $queryBuilder->select("{$baseModelAlias}.id")
+            ->andWhere("{$baseModelAlias}.id IN (:readableConversationIds)")
+            ->setParameter('readableConversationIds', $conversationIds);
+        $conversationRepo::applyReadRightsQuery($queryBuilder);
+        return array_map('intval', $queryBuilder->getQuery()->getSingleColumnResult());
     }
 
     /**

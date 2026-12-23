@@ -65,6 +65,12 @@ class AgentEvalRunEstimate extends ValueObject
     /** @var float The unit of a case run without history in USD (`AI.evalSuite.unmeasuredCaseCostInUSD`) */
     public float $defaultCaseRunCostInUSD = 0.0;
 
+    /**
+     * @var float|null The highest cap an admin start accepts on this stage, in USD; null = no maximum. The cap presets
+     * stay at or below it.
+     */
+    public ?float $maxCapInUSD = null;
+
     /** @var string|null The stage this estimate was made on (`APP_STAGE`) */
     public ?string $stage = null;
 

@@ -12,6 +12,7 @@ use DDD\Domain\AI\Exceptions\Evals\AgentEvalRunAlreadyRunningException;
 use DDD\Domain\AI\Exceptions\Evals\AgentEvalRunStartRefusedException;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\BadRequestException;
+use DDD\Infrastructure\Libs\Config;
 use DDD\Tests\Agents\Support\UnitTestCase;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -59,6 +60,28 @@ class AgentEvalSuiteRunJobsServiceTest extends UnitTestCase
             self::assertSame('eval run #12 (CONSOLE, started by account 3, since 2026-12-23 10:00 UTC, RUNNING)', $alreadyRunning->describeRunningRun());
         }
         self::assertSame([], $agentEvalSuiteRunJobsService->dispatchedRunIds);
+    }
+
+    public function testACapAboveTheHighestCapAllowedIsRefusedAndAnEstimateAboveItBlocksTheStart(): void
+    {
+        $agentEvalSuiteRunJobsService = $this->buildJobsServiceWithOneCaseOfOneDollar();
+        $agentEvalRunSelection = AgentEvalRunSelection::fromFilters(['tools'], [], ['call']);
+        Config::overrideSettingForTest('AI.evalSuite.adminStartMaxCapInUSD', 1.5);
+        try {
+            self::assertSame('cap_above_maximum', $this->findRefusalCode($agentEvalSuiteRunJobsService, $agentEvalRunSelection, 2.0, 1.0));
+            self::assertSame('cap_below_estimate', $this->findRefusalCode($agentEvalSuiteRunJobsService, $agentEvalRunSelection, 0.99, 1.0), 'a cap within the maximum is checked against the estimate');
+            self::assertSame(1.5, $agentEvalSuiteRunJobsService->buildRunEnvironment()->maxCapInUSD, 'the start screen learns the maximum');
+
+            Config::overrideSettingForTest('AI.evalSuite.adminStartMaxCapInUSD', 0.5);
+            self::assertSame('estimate_above_maximum_cap', $this->findRefusalCode($agentEvalSuiteRunJobsService, $agentEvalRunSelection, 0.5, 1.0));
+            self::assertSame([], $agentEvalSuiteRunJobsService->dispatchedRunIds, 'nothing started');
+
+            Config::overrideSettingForTest('AI.evalSuite.adminStartMaxCapInUSD', 1.5);
+            $agentEvalSuiteRun = $agentEvalSuiteRunJobsService->startRun($agentEvalRunSelection, 1.5, 1.0, 7);
+            self::assertSame(1.5, $agentEvalSuiteRun->maxCostInUSD, 'a cap of exactly the maximum starts');
+        } finally {
+            Config::resetSettingOverridesForTest();
+        }
     }
 
     public function testAStartWithinTheToleranceWritesThePreparingRunAndDispatchesIt(): void

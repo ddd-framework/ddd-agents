@@ -106,6 +106,52 @@ class AgentEvalRunCostsOverheadDatabaseTest extends DatabaseTestCase
         self::assertEqualsWithDelta(1.01, $agentEvalRunCosts->getTotalCostUsd(), 1e-9, 'the row, the tree\'s overhead; the advisor moved, not added');
     }
 
+    public function testACaseOfThreeConversationsIsPricedOverAllThree(): void
+    {
+        // three conversations of one case: 600 (with a delegation child 601 and a supervisor 602), 610 and 620 (the row's own)
+        $this->insertConversation(600, null, null, [AgentAIUsageScope::AI_AGENT_DECIDE_TURN => 0.01]);
+        $this->insertConversation(601, 600, null, []);
+        $this->insertConversation(602, null, 600, []);
+        $this->insertConversation(610, null, null, [AgentAIUsageScope::AI_AGENT_DECIDE_TURN => 0.02]);
+        $this->insertConversation(620, null, null, [AgentAIUsageScope::AI_AGENT_DECIDE_TURN => 0.03]);
+        $this->insertMessage(9201, 600, 0, 0.4);
+        $this->insertMessage(9202, 601, 0, 0.1);
+        $this->insertMessage(9203, 602, 0, 0.05);
+        $this->insertMessage(9204, 610, 0, 0.2);
+        $this->insertMessage(9205, 620, 0, 0.3);
+        /** @var AgentEvalRunCostsService $agentEvalRunCostsService */
+        $agentEvalRunCostsService = DDDService::instance()->getService(AgentEvalRunCostsService::class);
+
+        $agentEvalCaseRow = AgentEvalCaseRow::fromArray([
+            'case' => 'c',
+            'passed' => true,
+            'costUsd' => 0.3,
+            'conversationId' => 620,
+            'performance' => ['costUsd' => 0.3, 'modelCalls' => 1],
+        ]);
+        $agentEvalCaseRow->addConversationIdOfCase(600);
+        $agentEvalCaseRow->addConversationIdOfCase(610);
+        $agentEvalCaseRow->addConversationIdOfCase(620);
+        $agentEvalCaseRow->addConversationIdOfCase(610);
+        self::assertSame([600, 610, 620], $agentEvalCaseRow->getConversationIdsOfCase());
+
+        $caseBookedCosts = $agentEvalRunCostsService->startMeasuringCaseCosts();
+        $agentEvalRunCosts = $agentEvalRunCostsService->finishMeasuringCaseCosts($caseBookedCosts, $agentEvalCaseRow);
+
+        self::assertEqualsWithDelta(1.0, $agentEvalRunCosts->agentCostUsd, 1e-9, 'the row\'s 0.3 and the agent steps of the two earlier trees (0.4 + 0.1 + 0.2); not the supervisor');
+        self::assertEqualsWithDelta(0.06, $agentEvalRunCosts->decisionModelCostUsd, 1e-9, 'the overhead of every tree');
+        self::assertEqualsWithDelta(0.05, $agentEvalRunCosts->otherCostUsd, 1e-9, 'the supervisor of the first conversation');
+        self::assertEqualsWithDelta(1.11, $agentEvalRunCosts->getTotalCostUsd(), 1e-9, 'what the cost cap counts');
+        self::assertEqualsWithDelta(1.0, (float)$agentEvalCaseRow->getValue('costUsd'), 1e-9, 'the row carries the agent cost of every conversation');
+        self::assertEqualsWithDelta(1.0, $agentEvalCaseRow->getPerformanceNumber('costUsd'), 1e-9, 'the stored case and the estimates read it');
+
+        Config::overrideSettingForTest(AIUsageLogsService::CONFIG_ENABLED, false);
+        $rowWithoutUsageLog = AgentEvalCaseRow::fromArray(['case' => 'c', 'passed' => true, 'costUsd' => 0.3, 'conversationId' => 620, 'conversationIds' => [600, 610]]);
+        $caseBookedCosts = $agentEvalRunCostsService->startMeasuringCaseCosts();
+        $agentEvalRunCostsWithoutUsageLog = $agentEvalRunCostsService->finishMeasuringCaseCosts($caseBookedCosts, $rowWithoutUsageLog);
+        self::assertEqualsWithDelta(1.05, $agentEvalRunCostsWithoutUsageLog->getTotalCostUsd(), 1e-9, 'without the usage log: the agent steps of every tree and the supervisor');
+    }
+
     /** @param array<string, mixed>|null $executionCosts */
     protected function insertToolCallMessage(int $messageId, int $conversationId, int $indexInConversation, string $toolName, ?array $executionCosts): void
     {

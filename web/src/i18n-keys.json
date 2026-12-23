@@ -13643,6 +13643,18 @@
       ]
     },
     {
+      "key": "Highest cap allowed here: %max%.",
+      "defaultText": "Highest cap allowed here: %max%.",
+      "placeholders": [
+        "max"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): note under the cap field: the highest cost cap this environment accepts, an amount in US dollars. Placeholders %max% are filled by the app and stay as they are. Plain and short."
+    },
+    {
       "key": "Highest cost",
       "defaultText": "Highest cost",
       "placeholders": [],
@@ -28743,6 +28755,18 @@
       ]
     },
     {
+      "key": "The cap is above the highest cap allowed here (%max%).",
+      "defaultText": "The cap is above the highest cap allowed here (%max%).",
+      "placeholders": [
+        "max"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): reason the start is blocked: the typed cost cap is higher than the highest cap this environment accepts. Placeholders %max% are filled by the app and stay as they are. Plain and short."
+    },
+    {
       "key": "The cap is not an amount in USD.",
       "defaultText": "The cap is not an amount in USD.",
       "placeholders": [],
@@ -29328,6 +29352,18 @@
         "src/admin/evals/AgentEvalRunStartScreen.tsx"
       ],
       "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): reason the start is blocked: the cap is below the estimate. Placeholders %cover% are filled by the app and stay as they are. Plain and short."
+    },
+    {
+      "key": "The estimate is above the highest cap allowed here (%max%). Choose fewer case runs.",
+      "defaultText": "The estimate is above the highest cap allowed here (%max%). Choose fewer case runs.",
+      "placeholders": [
+        "max"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): reason the start is blocked: the estimated cost is higher than the highest cap this environment accepts, so no cap can cover it; the person must choose fewer case runs. Placeholders %max% are filled by the app and stay as they are. Plain and short."
     },
     {
       "key": "The estimate is being calculated.",

@@ -1,5 +1,73 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Eval runs: "Prepare repeat" of an older console run opens its case runs, not an empty start page.** A run without a
+  stored selection (every console run, also one from before the eval-run feature) repeats the case runs of its stored
+  cases; the cases of a single evaluation command (`app:agent:eval-tools`, `eval-selection`, `eval-recall`) carry no
+  suite and were all left out, so `followUpSelection` answered no case run. A case without its suite now takes the
+  run's only suite (`suites` of its options), else the one configured suite of the command's task kind
+  (`AgentEvalSuiteRunJobsService::SUITE_TASK_KIND_BY_SINGLE_EVAL_COMMAND`); one without its flavor the run's `flavor`
+  (or its only `flavors` entry). Override points: `findSuiteNameOfRunForCasesWithoutSuite()`,
+  `findFlavorOfRunForCasesWithoutFlavor()`. REST follow-ups use the same rule.
+- **Eval runs: no cap above the highest cap allowed.** The start screen offered caps above the run cost limit (51 to
+  70 USD at a limit of 5 for an estimate of 46) and the start accepted them. The highest cap an admin start accepts is
+  `AI.evalSuite.adminStartMaxCapInUSD` when the application names it (null, 0 = none), else the application's
+  `AI.evalSuite.maxCostInUSD` when its file names that key, else none
+  (`AgentEvalRunEstimateService::getAdminStartMaxCapInUSD()`; the package's 20.0 console default bounds no admin start).
+  The estimate carries it (`AgentEvalRunEstimate::$maxCapInUSD`, also `AgentEvalRunEnvironment::$maxCapInUSD`), offers
+  no preset above it (one preset at exactly it instead), and an estimate above it is the blocker
+  `estimate_above_maximum_cap` (no preset); a typed cap above it is refused with 422 `cap_above_maximum`. The web start
+  screen bounds its presets the same way (`evalMaxCapOf()`, `evalCapPresetsOf(…, maxCapInUSD)`), blocks a cap above it
+  and names the highest cap under the field.
+- **Control panel: the costliest conversations no longer show other accounts' titles and account ids to every reader
+  of the panel.** `findTitlesByConversationId()` read the titles by raw SQL without a rights filter, and
+  `topConversations` carried title and `accountId` for whoever passed the control panel gate. The new protected hook
+  `AgentControlPanelStatisticsService::isReaderOfOtherAccountsConversationDetails()` (default: a reader of all agent
+  rows, `AgentAccountRightsService::isAuthenticatedAccountReaderOfAllAgentRows()`) decides; any other reader keeps
+  `title`, `accountId` and `agentSpaceId` only for its own conversations and those the conversation read rights let it
+  read (`findConversationIdsReadableByReader()`, one id query); the figures stay. A failing rights read keeps only the
+  reader's own (fail closed). `AgentConversationStat::$accountId` is nullable now (the web type already was).
+- **Control panel: the cached statistics are kept per reader.** The cache key of `GET /statistics` had no reader
+  part, so a per-reader answer could be served to another reader. It now carries
+  `AdminAgentControlPanelTrait::buildAgentControlPanelStatisticsReaderPartitionKey()` (default
+  `AgentControlPanelStatisticsService::buildReaderPartitionKey()`: one shared entry for the readers of other accounts'
+  conversation details, else one per account).
+- **Eval costs of a case with several conversations.** `finishMeasuringCaseCosts()` priced only the conversation of the
+  row's `conversationId`: the cost cap, the reserve and later estimates missed the earlier ones. A row names every
+  conversation of its case (`AgentEvalCaseRow::addConversationIdOfCase()`, key `conversationIds`,
+  `getConversationIdsOfCase()`); the measurement adds the agent's steps of every further conversation tree to the row's
+  `costUsd` (and its `performance.costUsd`, `applyAgentCostOfEveryConversation()`) and counts the overhead, the
+  supervisor and the tool call bookings of every tree. A row with one conversation is measured as before.
+
+### Added
+
+- **Installation check `oversightAdminTraits`** (`AgentOversightAdminTraitsInstallationCheckService`,
+  `AgentOversightAdminTrait`, `AgentOversightAdminTraits`): `app:agent:check-installation` finds the controllers of the
+  routes that mount an operator-only admin trait (`SandboxesControllerTrait`, `BrowserSessionsControllerTrait`,
+  `AdminAgentQualityTrait`, `AdminAgentEvalsTrait`), calls the trait's access hook with probe accounts (role `login`; for
+  the sandbox and browser traits also `admin`) and reports a WARNING when one passes (the trait's empty default
+  included) or when the hook cannot be judged outside a request (naming the trait and the access it needs).
+
+### Adoption (hosts)
+
+- **Control panel hook:** `AgentControlPanelStatisticsService::isReaderOfOtherAccountsConversationDetails()`. A host
+  whose isAccountReaderOfAllAgentRows() is wide (true for every agent user) must override the hook with its oversight
+  right, otherwise every agent user sees other accounts' titles again. A host that filters the statistics further per
+  reader returns its own partition from `buildAgentControlPanelStatisticsReaderPartitionKey()`.
+- **Highest eval cap:** a host whose `AI.evalSuite.maxCostInUSD` is a console guard below the caps its operators start
+  in the admin sets `AI.evalSuite.adminStartMaxCapInUSD` (or null for none) in `config/app/AI/evalSuite.php`; otherwise
+  admin starts above `maxCostInUSD` are now refused (`cap_above_maximum`).
+- **Eval cases of several conversations:** a case of the application's own shape (`runCaseOfOwnShape()`) names its
+  other conversations with `AgentEvalCaseRow::addConversationIdOfCase()` and keeps `costUsd` the cost of
+  `conversationId` alone (the package adds the others); a host that collected the conversations itself drops that
+  code.
+- **Operator-only traits:** run `app:agent:check-installation`; a WARNING `oversightAdminTraits` means a mounted
+  sandbox, browser, quality or eval trait lets a non-operator through — override its access hook in the controller, or
+  accept the finding when `access_control` already restricts the path.
+
 ## 3.21.2 (2026-12-23)
 
 ### Fixed

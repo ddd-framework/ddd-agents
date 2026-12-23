@@ -20,6 +20,10 @@ class AgentEvalRunRefusalTexts
 
     public const string CAP_BELOW_ESTIMATE_MESSAGE = 'The cost cap is below the estimate of this eval run: raise the cap or select fewer cases.';
 
+    public const string CAP_ABOVE_MAXIMUM_MESSAGE = 'The cost cap is above the highest cap allowed here: choose a lower cap.';
+
+    public const string ESTIMATE_ABOVE_MAXIMUM_CAP_MESSAGE = 'The estimate of this eval run is above the highest cost cap allowed here: select fewer cases.';
+
     public const string ESTIMATE_CHANGED_MESSAGE = 'The estimate of this eval run changed since it was shown: check the new estimate and confirm again.';
 
     public const string NOTHING_TO_RUN_MESSAGE = 'This selection plans no case that can run here.';

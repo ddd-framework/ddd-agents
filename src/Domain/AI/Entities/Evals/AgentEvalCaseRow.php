@@ -52,6 +52,12 @@ class AgentEvalCaseRow extends ValueObject
     /** @var string The error of the row a parent writes for a child process whose output holds no result */
     public const string CHILD_OUTPUT_UNPARSEABLE_ERROR = 'no parseable JSON from child process';
 
+    /**
+     * @var string The key of the further conversations a case drove besides `conversationId` (a case of an application's
+     * own shape that runs several conversations): their ids, in the order they ran ({@see addConversationIdOfCase()})
+     */
+    public const string CONVERSATION_IDS_KEY = 'conversationIds';
+
     /** @var string The flavor a judged run writes into its rows */
     public const string FLAVOR_JUDGE = AgentEvalSuiteTask::FLAVOR_JUDGE;
 
@@ -540,6 +546,55 @@ class AgentEvalCaseRow extends ValueObject
     public function getPerformanceNumber(string $key): float
     {
         return $this->getPerformance()->getNumber($key);
+    }
+
+    /**
+     * Records one more conversation the case drove (appended to `conversationIds` once). A case that runs several
+     * conversations names every one of them, so its cost is measured over all
+     * ({@see \DDD\Domain\AI\Services\Eval\AgentEvalRunCostsService::finishMeasuringCaseCosts()}); `conversationId`
+     * stays the one the row's `costUsd` and figures measure.
+     */
+    public function addConversationIdOfCase(int $conversationId): void
+    {
+        if ($conversationId <= 0) {
+            return;
+        }
+        $conversationIds = $this->rowFields[static::CONVERSATION_IDS_KEY] ?? [];
+        $conversationIds = is_array($conversationIds) ? array_values($conversationIds) : [];
+        if (!in_array($conversationId, array_map('intval', $conversationIds), true)) {
+            $conversationIds[] = $conversationId;
+        }
+        $this->rowFields[static::CONVERSATION_IDS_KEY] = $conversationIds;
+    }
+
+    /**
+     * Every conversation the case drove, each once: those of `conversationIds` in their order, then `conversationId`
+     * when it is not among them; empty for a case without a stored conversation.
+     *
+     * @return int[]
+     */
+    public function getConversationIdsOfCase(): array
+    {
+        $conversationIds = [];
+        $listedConversationIds = $this->rowFields[static::CONVERSATION_IDS_KEY] ?? [];
+        foreach ([...(is_array($listedConversationIds) ? $listedConversationIds : []), $this->rowFields['conversationId'] ?? null] as $conversationId) {
+            if (is_numeric($conversationId) && (int)$conversationId > 0) {
+                $conversationIds[(int)$conversationId] = (int)$conversationId;
+            }
+        }
+        return array_values($conversationIds);
+    }
+
+    /**
+     * Sets the agent's cost of the case over all its conversations: `costUsd` and, when the row carries one, the
+     * `costUsd` of its `performance` block (the stored case and the estimates read them).
+     */
+    public function applyAgentCostOfEveryConversation(float $agentCostInUSD): void
+    {
+        $this->rowFields['costUsd'] = round($agentCostInUSD, 6);
+        if ($this->hasPerformance() && array_key_exists('costUsd', $this->rowFields['performance'])) {
+            $this->rowFields['performance']['costUsd'] = round($agentCostInUSD, 6);
+        }
     }
 
     /** Whether the row carries a measured wall-clock `durationMs` (the rows the totals of a run average over). */

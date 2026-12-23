@@ -8,6 +8,7 @@ use DateTimeZone;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRow;
 use DDD\Domain\AI\Entities\Evals\AgentEvalCaseRows;
 use DDD\Domain\AI\Entities\Evals\AgentEvalNotApplicableReason;
+use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteTask;
 use DDD\Domain\AI\Entities\Evals\AgentEvalRunCosts;
 use DDD\Domain\AI\Entities\Evals\Runs\AgentEvalRunEnvironment;
 use DDD\Domain\AI\Entities\Evals\Runs\AgentEvalRunEstimate;
@@ -45,8 +46,9 @@ use Throwable;
  *
  * START ({@see startRun()}), gates in this order (the access hook is the controller's): the job columns exist
  * (`eval_run_schema_missing`), the usage log is on (`usage_log_off`), a cap is given (`cap_missing`), a fresh estimate
- * of the selection ({@see AgentEvalRunEstimateService}) plans something (`nothing_to_run`, another blocker's code), the
- * cap covers it (`cap_below_estimate`), the estimate the operator confirmed is within
+ * of the selection ({@see AgentEvalRunEstimateService}) plans something (`nothing_to_run`, another blocker's code, among
+ * them `estimate_above_maximum_cap`), the cap is not above the highest cap allowed
+ * ({@see AgentEvalRunEstimateService::getAdminStartMaxCapInUSD()}, `cap_above_maximum`), the cap covers it (`cap_below_estimate`), the estimate the operator confirmed is within
  * `AI.evalSuite.estimateToleranceForConfirmPercent` of it (`estimate_changed`), the slot is free: a strict insert of
  * the row `PREPARING` with `activeRunSlot` = the stage (else `default`); the UNIQUE column refuses a second run
  * ({@see AgentEvalRunAlreadyRunningException}, 409, the running run's id). Then the message
@@ -71,6 +73,16 @@ use Throwable;
  */
 class AgentEvalSuiteRunJobsService extends Service
 {
+    /**
+     * @var array<string, string> The task kind a single evaluation command evaluates, by command name: the suite of its
+     * stored cases (which carry none) is the one configured suite of that kind ({@see buildFollowUpSelection()})
+     */
+    public const array SUITE_TASK_KIND_BY_SINGLE_EVAL_COMMAND = [
+        'app:agent:eval-tools' => AgentEvalSuiteTask::KIND_TOOLS_CASE,
+        'app:agent:eval-selection' => AgentEvalSuiteTask::KIND_SELECTION_CASE,
+        'app:agent:eval-recall' => AgentEvalSuiteTask::KIND_RECALL_CASE,
+    ];
+
     /** @var string The setting of the seconds a started run may wait for its worker */
     public const string START_CLAIM_TIMEOUT_SETTING = 'AI.evalSuite.startClaimTimeoutSeconds';
 
@@ -155,6 +167,9 @@ class AgentEvalSuiteRunJobsService extends Service
         $firstBlocker = $agentEvalRunEstimate->blockers->first();
         if ($firstBlocker !== null) {
             throw AgentEvalRunStartRefusedException::withCode($firstBlocker->code, $firstBlocker->message, $agentEvalRunEstimate);
+        }
+        if ($agentEvalRunEstimate->maxCapInUSD !== null && $maxCostInUSD > $agentEvalRunEstimate->maxCapInUSD + AgentEvalRunEstimateService::CAP_EPSILON_IN_USD) {
+            throw AgentEvalRunStartRefusedException::withCode(AgentEvalRunStartRefusedException::CODE_CAP_ABOVE_MAXIMUM, AgentEvalRunRefusalTexts::CAP_ABOVE_MAXIMUM_MESSAGE, $agentEvalRunEstimate);
         }
         if ($maxCostInUSD < $agentEvalRunEstimate->getCostToCoverInUSD()) {
             throw AgentEvalRunStartRefusedException::withCode(AgentEvalRunStartRefusedException::CODE_CAP_BELOW_ESTIMATE, AgentEvalRunRefusalTexts::CAP_BELOW_ESTIMATE_MESSAGE, $agentEvalRunEstimate);
@@ -678,7 +693,9 @@ class AgentEvalSuiteRunJobsService extends Service
 
     /**
      * The selection of a follow-up of a run: REST — exactly the case runs the run did not run (its NOT_RUN cases); REPEAT
-     * — the run's own selection (a console run without one: its stored cases' case runs).
+     * — the run's own selection (a console run without one: its stored cases' case runs). A stored case without its
+     * suite or flavor (a run of a single evaluation command such as `app:agent:eval-tools`, whose rows carry no `suite`)
+     * takes the run's ({@see findSuiteNameOfRunForCasesWithoutSuite()}, {@see findFlavorOfRunForCasesWithoutFlavor()}).
      *
      * @throws BadRequestException for another kind
      */
@@ -735,19 +752,81 @@ class AgentEvalSuiteRunJobsService extends Service
         }
         $caseRows = EntityManagerFactory::getInstance()->getConnection()->fetchAllAssociative($sql . ' ORDER BY `c`.`id`', $parameters, $types);
         $agentEvalRunSelectedCaseRuns = AgentEvalRunSelectedCaseRuns::newInstance();
+        $suiteNameOfRun = false;
+        $flavorOfRun = false;
+        $modelNameOfRun = $agentEvalSuiteRun->getRunOptions()->getModelName();
         foreach ($caseRows as $caseRow) {
-            if ((string)($caseRow['suiteName'] ?? '') === '' || (string)($caseRow['flavor'] ?? '') === '') {
+            $suiteName = trim((string)($caseRow['suiteName'] ?? ''));
+            if ($suiteName === '') {
+                $suiteNameOfRun = $suiteNameOfRun === false ? $this->findSuiteNameOfRunForCasesWithoutSuite($agentEvalSuiteRun) : $suiteNameOfRun;
+                $suiteName = (string)$suiteNameOfRun;
+            }
+            $flavor = trim((string)($caseRow['flavor'] ?? ''));
+            if ($flavor === '') {
+                $flavorOfRun = $flavorOfRun === false ? $this->findFlavorOfRunForCasesWithoutFlavor($agentEvalSuiteRun) : $flavorOfRun;
+                $flavor = (string)$flavorOfRun;
+            }
+            if ($suiteName === '' || $flavor === '' || trim((string)($caseRow['caseId'] ?? '')) === '') {
                 continue;
             }
-            $agentEvalRunSelectedCaseRun = AgentEvalRunSelectedCaseRun::forCaseRun(
-                (string)$caseRow['suiteName'],
-                (string)$caseRow['caseId'],
-                $caseRow['modelName'] !== null ? (string)$caseRow['modelName'] : null,
-                (string)$caseRow['flavor']
-            );
+            $modelName = $caseRow['modelName'] !== null ? (string)$caseRow['modelName'] : $modelNameOfRun;
+            $agentEvalRunSelectedCaseRun = AgentEvalRunSelectedCaseRun::forCaseRun($suiteName, (string)$caseRow['caseId'], $modelName, $flavor);
             $agentEvalRunSelectedCaseRuns->add($agentEvalRunSelectedCaseRun);
         }
         return $agentEvalRunSelectedCaseRuns;
+    }
+
+    /**
+     * The suite of a run's stored cases that carry none (rows of a single evaluation command, or of a run before the
+     * rows carried their suite): the run's only suite (`suites` of its options with one entry), else the one configured
+     * suite (`AI.evalSuite.suites`) whose task kind the run's command evaluates
+     * ({@see SUITE_TASK_KIND_BY_SINGLE_EVAL_COMMAND}); null when neither names exactly one suite (those cases are left
+     * out of the follow-up). Override point for an application that maps its own commands.
+     */
+    protected function findSuiteNameOfRunForCasesWithoutSuite(AgentEvalSuiteRun $agentEvalSuiteRun): ?string
+    {
+        $runOptions = $agentEvalSuiteRun->getRunOptions();
+        $suitesOfRun = $runOptions->getValue('suites');
+        if (is_array($suitesOfRun)) {
+            $suiteNames = AgentEvalRunSelection::normalizeList($suitesOfRun);
+            if (count($suiteNames) === 1) {
+                return $suiteNames[0];
+            }
+        }
+        $taskKind = static::SUITE_TASK_KIND_BY_SINGLE_EVAL_COMMAND[(string)$agentEvalSuiteRun->command] ?? null;
+        if ($taskKind === null) {
+            return null;
+        }
+        /** @var AgentEvalSuitePlanService $agentEvalSuitePlanService */
+        $agentEvalSuitePlanService = DDDService::instance()->getService(AgentEvalSuitePlanService::class);
+        $suiteNamesOfTaskKind = [];
+        foreach ($agentEvalSuitePlanService->getSuiteDefinitions()->getElements() as $agentEvalSuiteDefinition) {
+            if ($agentEvalSuiteDefinition->taskKind === $taskKind) {
+                $suiteNamesOfTaskKind[] = $agentEvalSuiteDefinition->suiteName;
+            }
+        }
+        return count($suiteNamesOfTaskKind) === 1 ? $suiteNamesOfTaskKind[0] : null;
+    }
+
+    /**
+     * The flavor of a run's stored cases that carry none: the run's `flavor` option, else its only entry of `flavors`;
+     * null otherwise (those cases are left out of the follow-up). Override point.
+     */
+    protected function findFlavorOfRunForCasesWithoutFlavor(AgentEvalSuiteRun $agentEvalSuiteRun): ?string
+    {
+        $runOptions = $agentEvalSuiteRun->getRunOptions();
+        $flavor = trim((string)$runOptions->getFlavor());
+        if ($flavor !== '') {
+            return $flavor;
+        }
+        $flavorsOfRun = $runOptions->getValue('flavors');
+        if (is_array($flavorsOfRun)) {
+            $flavors = AgentEvalRunSelection::normalizeList($flavorsOfRun);
+            if (count($flavors) === 1) {
+                return $flavors[0];
+            }
+        }
+        return null;
     }
 
     /** What the admin start screen needs to know of this environment ({@see AgentEvalRunEnvironment}). */
@@ -774,6 +853,7 @@ class AgentEvalSuiteRunJobsService extends Service
         }
         $agentEvalRunEnvironment->defaultCaseRunCostInUSD = $agentEvalRunEstimateService->getDefaultCaseRunCostInUSD();
         $agentEvalRunEnvironment->capPresetPercents = $agentEvalRunEstimateService->getCapPresetPercents();
+        $agentEvalRunEnvironment->maxCapInUSD = $agentEvalRunEstimateService->getAdminStartMaxCapInUSD();
         $agentEvalRunEnvironment->estimateTolerancePercent = $this->getEstimateTolerancePercent();
         $agentEvalRunEnvironment->startClaimTimeoutSeconds = $this->getStartClaimTimeoutSeconds();
         $agentEvalRunEnvironment->heartbeatStaleSeconds = $this->getHeartbeatStaleSeconds();

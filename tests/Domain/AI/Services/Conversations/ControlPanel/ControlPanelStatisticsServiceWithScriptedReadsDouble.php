@@ -46,6 +46,12 @@ class ControlPanelStatisticsServiceWithScriptedReadsDouble extends AgentControlP
     /** @var array<int, string> */
     public array $scriptedTitlesByConversationId = [];
 
+    /** Whether the reader sees other accounts' conversation details (the scripted answer of the hook) */
+    public bool $scriptedIsReaderOfOtherAccountsConversationDetails = true;
+
+    /** @var int[]|null the conversations the reader can read; null = the read fails */
+    public ?array $scriptedReadableConversationIds = [];
+
     public int $scriptedScheduledRunCount = 0;
 
     public int $scriptedFailedMessageCount = 0;
@@ -158,6 +164,19 @@ class ControlPanelStatisticsServiceWithScriptedReadsDouble extends AgentControlP
     {
         $this->scopesByRead['failedCallCounts'] = $populationScope;
         return $this->scriptedFailedCallCountsByToolName;
+    }
+
+    protected function isReaderOfOtherAccountsConversationDetails(): bool
+    {
+        return $this->scriptedIsReaderOfOtherAccountsConversationDetails;
+    }
+
+    protected function findConversationIdsReadableByReader(array $conversationIds): array
+    {
+        if ($this->scriptedReadableConversationIds === null) {
+            throw new RuntimeException('the rights read failed');
+        }
+        return array_values(array_intersect($conversationIds, $this->scriptedReadableConversationIds));
     }
 
     protected function findTitlesByConversationId(array $conversationIds): array

@@ -47,7 +47,7 @@ import {
   parseAgentEvalFollowUpReference,
 } from "./agent-evals-format";
 import type { AgentEvalFlavor, AgentEvalFollowUpReference, AgentEvalRun, AgentEvalRunEstimate, AgentEvalRunStartRefusal, AgentEvalSuiteCatalogEntry } from "./agent-evals-types";
-import { evalCapCheckOf, evalCapPresetsOf, evalCostToCoverOf, type EvalStartBlocker, evalStartBlockersOf, evalStartedCaseRunsOf, parseEvalCapInput } from "./eval-cap";
+import { evalCapCheckOf, evalCapPresetsOf, evalCostToCoverOf, evalMaxCapOf, type EvalStartBlocker, evalStartBlockersOf, evalStartedCaseRunsOf, parseEvalCapInput } from "./eval-cap";
 import { EvalCapMeter } from "./EvalCapMeter";
 import { EvalCostBreakdown } from "./EvalCostBreakdown";
 
@@ -220,7 +220,8 @@ export const AgentEvalRunStartScreen = ({
   const blockers = evalStartBlockersOf({ environment, activeRun, hasSelection, estimate, capText });
   const capInUSD = parseEvalCapInput(capText);
   const capCheck = evalCapCheckOf(capInUSD, estimate);
-  const presets = evalCapPresetsOf(estimate, environment?.capPresetPercents ?? undefined);
+  const maxCapInUSD = evalMaxCapOf(estimate, environment);
+  const presets = evalCapPresetsOf(estimate, environment?.capPresetPercents ?? undefined, maxCapInUSD);
   const costLines = evalCostLinesOfEstimate(estimate);
   const units = evalEstimateUnitCountsOf(estimate);
   const stage = estimate?.stage ?? environment?.stage ?? null;
@@ -262,6 +263,10 @@ export const AgentEvalRunStartScreen = ({
         return t("Set a cap: without one no run starts.");
       case "cap_invalid":
         return t("The cap is not an amount in USD.");
+      case "cap_above_maximum":
+        return t("The cap is above the highest cap allowed here (%max%).", { replacements: { max: formatUsdAmount(maxCapInUSD ?? 0, locale) } });
+      case "estimate_above_maximum_cap":
+        return t("The estimate is above the highest cap allowed here (%max%). Choose fewer case runs.", { replacements: { max: formatUsdAmount(maxCapInUSD ?? 0, locale) } });
       case "cap_below_estimate":
         return t("The estimate is above the cap. Choose less, or raise the cap to at least %cover%.", { replacements: { cover: formatUsdAmount(capCheck.costToCoverInUSD, locale) } });
       default:
@@ -625,6 +630,12 @@ export const AgentEvalRunStartScreen = ({
               </div>
               <p className="mt-2 text-xs text-muted-foreground">
                 {t("From this amount on no further case run starts. Running case runs are finished and can raise the total above it. The cap must cover at least the estimate.")}
+                {maxCapInUSD !== null && (
+                  <span data-slot="agent-eval-start-cap-maximum">
+                    {" "}
+                    {t("Highest cap allowed here: %max%.", { replacements: { max: formatUsdAmount(maxCapInUSD, locale) } })}
+                  </span>
+                )}
               </p>
             </CardContent>
           </Card>

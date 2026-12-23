@@ -22,6 +22,10 @@ class AgentEvalRunStartRefusedException extends BadRequestException
     public const string CODE_CAP_MISSING = 'cap_missing';
     public const string CODE_CAP_BELOW_ESTIMATE = 'cap_below_estimate';
     public const string CODE_ESTIMATE_CHANGED = 'estimate_changed';
+    /** The cap is above the highest cap allowed on this stage ({@see \DDD\Domain\AI\Services\Eval\AgentEvalRunEstimateService::getAdminStartMaxCapInUSD()}) */
+    public const string CODE_CAP_ABOVE_MAXIMUM = 'cap_above_maximum';
+    /** The amount a cap must cover is above the highest cap allowed: an estimate blocker, no cap can start the selection */
+    public const string CODE_ESTIMATE_ABOVE_MAXIMUM_CAP = 'estimate_above_maximum_cap';
     public const string CODE_NOTHING_TO_RUN = 'nothing_to_run';
     public const string CODE_UNKNOWN_SUITE = 'unknown_suite';
     public const string CODE_UNKNOWN_MODEL = 'unknown_model';

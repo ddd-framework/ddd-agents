@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentEvalRunEstimate } from "./agent-evals-types";
-import { evalCapAbovePercent, evalCapCheckOf, evalCapPresetsOf, evalCostToCoverOf, evalStartBlockersOf, evalStartedCaseRunsOf, isEvalEstimateConfirmedBy, parseEvalCapInput } from "./eval-cap";
+import { evalCapAbovePercent, evalCapCheckOf, evalCapPresetsOf, evalCostToCoverOf, evalMaxCapOf, evalStartBlockersOf, evalStartedCaseRunsOf, isEvalEstimateConfirmedBy, parseEvalCapInput } from "./eval-cap";
 
 const estimate = (further: Partial<AgentEvalRunEstimate> = {}): AgentEvalRunEstimate => ({
   plannedCaseRuns: 84,
@@ -69,6 +69,25 @@ describe("evalCapPresetsOf", () => {
     expect(evalCapPresetsOf(estimate({ costInUSD: 0 }))).toEqual([]);
     expect(evalCapPresetsOf(null)).toEqual([]);
   });
+
+  it("offers no preset above the highest cap allowed: one at exactly that cap instead, none when the estimate is above it", () => {
+    // an estimate of 46 at a highest cap of 5: no cap can cover it, so no preset (51 to 70 were offered before)
+    expect(evalCapPresetsOf(estimate({ costInUSD: 46, maxCapInUSD: 5 }), [10, 25, 50])).toEqual([]);
+    // the server's presets are bounded too
+    expect(evalCapPresetsOf(estimate({ costInUSD: 46, capPresets: { elements: [{ percentAboveEstimate: 10, capInUSD: 50.6 }] } }), [10], 5)).toEqual([]);
+    expect(evalCapPresetsOf(estimate({ costInUSD: 4, maxCapInUSD: 5.5 }), [10, 25, 50])).toEqual([
+      { percentAboveEstimate: 10, capInUSD: 4.4 },
+      { percentAboveEstimate: 25, capInUSD: 5 },
+      { percentAboveEstimate: 37, capInUSD: 5.5 },
+    ]);
+    expect(evalCapPresetsOf(estimate({ costInUSD: 4, maxCapInUSD: 5 }), [10, 25, 50])).toEqual([
+      { percentAboveEstimate: 10, capInUSD: 4.4 },
+      { percentAboveEstimate: 25, capInUSD: 5 },
+    ]);
+    expect(evalCapPresetsOf(estimate({ costInUSD: 4, maxCapInUSD: null }), [10])).toEqual([{ percentAboveEstimate: 10, capInUSD: 4.4 }]);
+    expect(evalMaxCapOf(estimate({ maxCapInUSD: null }), { maxCapInUSD: 7 })).toBe(7);
+    expect(evalMaxCapOf(estimate({ maxCapInUSD: 0 }))).toBeNull();
+  });
 });
 
 describe("evalStartBlockersOf", () => {
@@ -85,6 +104,19 @@ describe("evalStartBlockersOf", () => {
     expect(codesOf({ environment, hasSelection: true, estimate: estimate(), capText: "20" })).toEqual(["cap_below_estimate"]);
     // the range of former runs must be covered too
     expect(codesOf({ environment, hasSelection: true, estimate: estimate({ rangeMinInUSD: 27, rangeMaxInUSD: 36 }), capText: "35" })).toEqual(["cap_below_estimate"]);
+  });
+
+  it("blocks a cap above the highest cap allowed, and passes an estimate above it on", () => {
+    expect(codesOf({ environment: { ...environment, maxCapInUSD: 30 }, hasSelection: true, estimate: estimate(), capText: "35" })).toEqual(["cap_above_maximum"]);
+    expect(codesOf({ environment, hasSelection: true, estimate: estimate({ maxCapInUSD: 30 }), capText: "30" })).toEqual([]);
+    expect(
+      codesOf({
+        environment,
+        hasSelection: true,
+        estimate: estimate({ costInUSD: 46, maxCapInUSD: 5, blockers: { elements: [{ code: "estimate_above_maximum_cap", message: "above" }] } }),
+        capText: "5",
+      }),
+    ).toEqual(["estimate_above_maximum_cap", "cap_below_estimate"]);
   });
 
   it("blocks while a run holds the slot, the job columns are missing or the cost log is off, in the server's order", () => {

@@ -78,20 +78,40 @@ export interface EvalCapPresetChoice {
 /** `base` raised by `percent` %, rounded up to the cent (as `AgentEvalRunCapPreset::abovePercent()`). */
 export const evalCapAbovePercent = (baseInUSD: number, percent: number): number => Math.ceil(Number((Math.max(0, baseInUSD) * (100 + percent)).toFixed(6))) / 100;
 
+/** The highest cap a start accepts in USD: the estimate's, else the environment's; null = no maximum. */
+export const evalMaxCapOf = (estimate: Pick<AgentEvalRunEstimate, "maxCapInUSD"> | null | undefined, environment?: Pick<AgentEvalRunEnvironment, "maxCapInUSD"> | null): number | null => {
+  const maxCap = wireNumberOf(estimate?.maxCapInUSD) ?? wireNumberOf(environment?.maxCapInUSD);
+  return maxCap !== null && maxCap > 0 ? maxCap : null;
+};
+
 /**
  * The cap presets of an estimate: the ones the estimate carries, else `percents` above the cost to cover (the stage's
- * `capPresetPercents`, default 10, 25 and 50). Empty without an estimate or for a cost of zero.
+ * `capPresetPercents`, default 10, 25 and 50). None lies above the highest cap (`maxCapInUSD`): a share above it is left
+ * out and one preset at exactly that cap takes its place, as long as that cap covers the cost; a cost to cover above it
+ * leaves no preset. Empty without an estimate or for a cost of zero.
  */
-export const evalCapPresetsOf = (estimate: AgentEvalRunEstimate | null | undefined, percents: readonly number[] = [10, 25, 50]): EvalCapPresetChoice[] => {
+export const evalCapPresetsOf = (
+  estimate: AgentEvalRunEstimate | null | undefined,
+  percents: readonly number[] = [10, 25, 50],
+  maxCapInUSD: number | null = evalMaxCapOf(estimate),
+): EvalCapPresetChoice[] => {
   if (estimate === null || estimate === undefined) return [];
+  const base = evalCostToCoverOf(estimate);
   const carried = wireElementsOf(estimate.capPresets)
     .map((preset) => ({ percentAboveEstimate: wireNumberOf(preset.percentAboveEstimate) ?? 0, capInUSD: wireNumberOf(preset.capInUSD) ?? 0 }))
     .filter((preset) => preset.capInUSD > 0);
-  if (carried.length > 0) return carried;
-  const base = evalCostToCoverOf(estimate);
-  if (base <= 0) return [];
-  return percents.map((percent) => ({ percentAboveEstimate: percent, capInUSD: evalCapAbovePercent(base, percent) }));
+  const presets = carried.length > 0 ? carried : base > 0 ? percents.map((percent) => ({ percentAboveEstimate: percent, capInUSD: evalCapAbovePercent(base, percent) })) : [];
+  if (maxCapInUSD === null) return presets;
+  if (base > maxCapInUSD + EVAL_CAP_EPSILON_IN_USD) return [];
+  const withinMaximum = presets.filter((preset) => preset.capInUSD <= maxCapInUSD + EVAL_CAP_EPSILON_IN_USD);
+  if (withinMaximum.length === presets.length || withinMaximum.some((preset) => Math.abs(preset.capInUSD - maxCapInUSD) < EVAL_CAP_EPSILON_IN_USD)) return withinMaximum;
+  const percentAtMaximum = base > 0 ? Math.max(0, Math.floor(Number(((maxCapInUSD / base - 1) * 100).toFixed(6)))) : 0;
+  return [...withinMaximum, { percentAboveEstimate: percentAtMaximum, capInUSD: Math.round(maxCapInUSD * 100) / 100 }];
 };
+
+/** Whether a cap lies above the highest cap a start accepts (never without a maximum). */
+export const isEvalCapAboveMaximum = (capInUSD: number | null, maxCapInUSD: number | null): boolean =>
+  capInUSD !== null && maxCapInUSD !== null && capInUSD > maxCapInUSD + EVAL_CAP_EPSILON_IN_USD;
 
 /** Why the start screen cannot start now. Codes of the server's estimate blockers pass through as they are. */
 export type EvalStartBlockerCode =
@@ -104,6 +124,8 @@ export type EvalStartBlockerCode =
   | "cap_missing"
   | "cap_invalid"
   | "cap_below_estimate"
+  | "cap_above_maximum"
+  | "estimate_above_maximum_cap"
   | (string & {});
 
 /** One reason the start is blocked; `message` is the server's sentence for a server blocker. */
@@ -128,7 +150,8 @@ export interface EvalStartGateInput {
 /**
  * Every reason the start is blocked now, in the order the server checks them: a run holds the slot, the job columns
  * are missing, the cost log is off, nothing chosen, no current estimate, the estimate's own blockers (nothing to run,
- * an unknown suite or model, …), then the cap (missing, not a number, below the cost to cover). Empty: the person may
+ * an unknown suite or model, an estimate above the highest cap, …), then the cap (missing, not a number, above the
+ * highest cap a start accepts, below the cost to cover). Empty: the person may
  * confirm and start.
  */
 export const evalStartBlockersOf = ({ environment, activeRun, hasSelection, estimate, capText }: EvalStartGateInput): EvalStartBlocker[] => {
@@ -155,6 +178,7 @@ export const evalStartBlockersOf = ({ environment, activeRun, hasSelection, esti
   const capInUSD = parseEvalCapInput(capText);
   if (capText.trim() === "") blockers.push({ code: "cap_missing" });
   else if (capInUSD === null) blockers.push({ code: "cap_invalid" });
+  else if (isEvalCapAboveMaximum(capInUSD, evalMaxCapOf(estimate, environment))) blockers.push({ code: "cap_above_maximum" });
   else if (!evalCapCheckOf(capInUSD, estimate).isCovered) blockers.push({ code: "cap_below_estimate" });
   return blockers;
 };

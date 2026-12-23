@@ -318,6 +318,62 @@ class AgentEvalSuiteRunJobsDatabaseTest extends DatabaseTestCase
         self::assertNotContains((int)$openRun->id, $finishedRunIds, 'the newest run of the quality view is a finished one');
     }
 
+    public function testARepeatOfAConsoleRunWithoutSelectionTakesItsCaseRunsAlsoWhenItsCasesCarryNoSuite(): void
+    {
+        Config::overrideSettingForTest('AI.evalSuite.suites', [
+            'tools' => ['folder' => 'var/fixtures/tools', 'kind' => 'toolsCase'],
+            'selection' => ['folder' => 'var/fixtures/selection', 'kind' => 'selectionCase'],
+        ]);
+        $suiteRun = $this->getSuiteRunsService()->recordSuiteRun(
+            'app:agent:eval-suite',
+            'old suite run',
+            1_761_658_758,
+            AgentEvalStoredRunOptions::fromStoredDocument(['models' => ['VENDOR.MODEL_A'], 'flavors' => ['judge'], 'suites' => ['tools']]),
+            'run-folder-suite',
+            AgentEvalCaseRows::fromRows(
+                AgentEvalCaseRow::fromArray(['case' => 'catalog.pass', 'suite' => 'tools', 'model' => 'VENDOR.MODEL_A', 'flavor' => 'judge', 'passed' => true]),
+                AgentEvalCaseRow::fromArray(['case' => 'catalog.fail', 'model' => 'VENDOR.MODEL_A', 'passed' => false])
+            )
+        );
+        $toolsRun = $this->getSuiteRunsService()->recordSuiteRun(
+            'app:agent:eval-tools',
+            'old tools run',
+            1_761_658_758,
+            AgentEvalStoredRunOptions::forSingleModelRun('VENDOR.MODEL_B', 'call', []),
+            'run-folder-tools',
+            AgentEvalCaseRows::fromRows(
+                AgentEvalCaseRow::fromArray(['case' => 'catalog.pass', 'passed' => true]),
+                AgentEvalCaseRow::fromArray(['case' => 'catalog.retry', 'passed' => false])
+            )
+        );
+        $unknownCommandRun = $this->getSuiteRunsService()->recordSuiteRun(
+            'app:agent:eval-guard',
+            'old guard run',
+            1_761_658_758,
+            AgentEvalStoredRunOptions::forSingleModelRun(null, 'call', []),
+            'run-folder-guard',
+            AgentEvalCaseRows::fromRows(AgentEvalCaseRow::fromArray(['case' => 'guard.one', 'passed' => true]))
+        );
+        DoctrineEntityRegistry::clear();
+
+        $suiteRepeat = $this->getJobsService()->buildFollowUpSelection($this->getJobsService()->findRun((int)$suiteRun?->id), AgentEvalSuiteRunJobsService::FOLLOW_UP_KIND_REPEAT);
+        self::assertSame(
+            ['tools|catalog.fail|VENDOR.MODEL_A|judge', 'tools|catalog.pass|VENDOR.MODEL_A|judge'],
+            $suiteRepeat->caseRuns?->getSortedCaseRunKeys(),
+            'a stored case without its suite takes the run\'s only suite and flavor'
+        );
+
+        $toolsRepeat = $this->getJobsService()->buildFollowUpSelection($this->getJobsService()->findRun((int)$toolsRun?->id), AgentEvalSuiteRunJobsService::FOLLOW_UP_KIND_REPEAT);
+        self::assertSame(2, $toolsRepeat->countCaseRuns(), 'the rows of eval-tools carry no suite: the one configured suite of tools cases');
+        self::assertSame(['tools'], $toolsRepeat->suites);
+        self::assertSame(['VENDOR.MODEL_B'], $toolsRepeat->modelNames);
+        self::assertSame(['call'], $toolsRepeat->flavors);
+        self::assertSame(['catalog.pass', 'catalog.retry'], $toolsRepeat->caseIds);
+
+        $guardRepeat = $this->getJobsService()->buildFollowUpSelection($this->getJobsService()->findRun((int)$unknownCommandRun?->id), AgentEvalSuiteRunJobsService::FOLLOW_UP_KIND_REPEAT);
+        self::assertSame(0, $guardRepeat->countCaseRuns(), 'a command whose cases belong to no suite plans nothing');
+    }
+
     public function testBeforeTheJobColumnsARunIsRecordedAsBeforeAndTheAdminStartIsRefused(): void
     {
         $this->dropTheJobColumns();

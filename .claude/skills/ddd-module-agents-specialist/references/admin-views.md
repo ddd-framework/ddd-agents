@@ -41,6 +41,18 @@ Every route of a trait calls its access hook first. The hooks of the oversight t
 mounted trait without the override answers 403 on every route. The hook complements the firewall
 (`access_control`), it does not replace it.
 
+**Operator-only traits behind a general gate.** The quality view (`AdminAgentQualityTrait`), the eval runs
+(`AdminAgentEvalsTrait`), and the sandboxes and browser sessions of their packages (`SandboxesControllerTrait`,
+`BrowserSessionsControllerTrait`, whose hooks are empty by default) read or act across every account: they are for the
+operators only. A host that mounts one behind its general agent gate opens it to every agent user.
+`app:agent:check-installation` reports it (check `oversightAdminTraits`,
+`AgentOversightAdminTraitsInstallationCheckService`): for every controller of the routes that mounts such a trait it
+calls the access hook with probe accounts (only the role `login`; for the sandbox and browser traits also only `admin`)
+and warns when one passes (the empty default included: then only `access_control` guards the path) or when the hook
+cannot be called outside a request (the finding names the trait and the access it needs). A host whose oversight role
+is another accepts the finding in `config/app/AI/installationCheck.php`; its own oversight traits join through a
+same-path subclass (`buildOversightAdminTraits()`).
+
 ## The traits and their access hooks
 
 | Trait | Routes (below the host's prefix) | Access hook (default) |
@@ -176,6 +188,12 @@ hooks with an empty default: `findAIUsagePerBucket()`, `findAICostPerBucketByOri
 `findBudgetAccountLabels()`, `describeAgentRuntimeEnvironment()`, `findRequestSnapshotRetentionDays()`. An empty hook
 shows its part empty. The figures themselves: `ddd-module-agents-observability-specialist`, control-panel-and-admin-drive.
 
+The costliest conversations of the statistics show another account's title, account and space only to a reader of
+other accounts' conversation details (`AgentControlPanelStatisticsService::isReaderOfOtherAccountsConversationDetails()`,
+default a reader of all agent rows) or of that conversation; the cached statistics are kept per reader partition
+(`buildAgentControlPanelStatisticsReaderPartitionKey()`: one entry for those readers, else one per account).
+A host whose `isAccountReaderOfAllAgentRows()` is wide (true for every agent user) must override the hook with its oversight right, otherwise every agent user sees other accounts' titles again.
+
 **Runtime settings** (`AgentRuntimeSettingsService`, table of `AgentRuntimeSetting`, one row per environment; change
 record `AgentRuntimeSettingChange`, read with `AgentRuntimeSettingChangesService::findNewestChangesOfEnvironment()`):
 the values an operator changes for every NEW conversation of one environment without a release —
@@ -242,9 +260,9 @@ public property of the named class.
 
 | Route | Body / query | Answer |
 |---|---|---|
-| `GET /suites` | — | `AdminAgentEvalSuitesGetResponseDto`: `suites` (`AgentEvalSuiteCatalogEntries`: `{elements: [{suiteName, taskKind, flavors[], isDefault, caseCount, writingCaseCount, unreadableReason, cases: {elements: [{caseId, fixtureName, skillName, access, writes}]}}]}`), `environment` (`AgentEvalRunEnvironment`: `stage`, `runSlot`, `jobColumnsAvailable`, `usageLogEnabled`, `writeCasesRefusalReason`, `maxProcesses`, `defaultModelName`, `defaultJudgeModelName`, `defaultDriverModelName`, `defaultCaseRunCostInUSD`, `capPresetPercents[]`, `estimateTolerancePercent`, `startClaimTimeoutSeconds`, `heartbeatStaleSeconds`), `activeRun` (the run, or null) |
-| `POST /estimates` | `{selection}` (`AgentEvalRunSelection`: `suites[]`, `modelNames[]` (empty = the default model; `default` beside named ones), `flavors[]` (empty = both), `caseIds[]`, `skill`, `judgeModelName`, `driverModelName`, `caseRuns` (`{elements: [{suite, caseId, modelName, flavor}]}` or null)) | `AdminAgentEvalEstimatePostResponseDto`: `selection` (normalized), `estimate` (`AgentEvalRunEstimate`: `selectionSignature`, `plannedCaseRuns`, `writingCaseRuns`, `skippedCaseRuns`, `writeCasesRefusalReason`, `costInUSD`, `rangeMinInUSD`, `rangeMaxInUSD`, `rangeRunCount`, `estimatedSeconds`, `maxProcesses`, `lines` (`{elements: [{part, modelName, caseRuns, unitCostInUSD, costInUSD, unitSource, measuredCaseRuns, assumedCaseRuns, defaultCaseRuns}]}`), `capPresets` (`{elements: [{percentAboveEstimate, capInUSD}]}`), `blockers` (`{elements: [{code, message}]}`), `isHistoryReadable`, `defaultCaseRunCostInUSD`, `stage`, `estimatedAt`) |
-| `POST /runs` | `{selection, maxCostInUSD, confirmedEstimatedCostInUSD, followUpOfEvalRunId}` | 201 `AdminAgentEvalRunResponseDto`: `evalRun` (`AgentEvalSuiteRun`, PREPARING). Refused: 422 `{error, refusalCode, estimate}` (`AgentEvalRunStartRefusedException`: `eval_run_schema_missing`, `usage_log_off`, `cap_missing`, `nothing_to_run`, `unknown_suite`, `unknown_model`, `cap_below_estimate`, `estimate_changed`), 409 `{error, refusalCode: eval_run_already_running, evalRunId, origin, startedByAccountId, startedAt, status}` (`AgentEvalRunAlreadyRunningException`) |
+| `GET /suites` | — | `AdminAgentEvalSuitesGetResponseDto`: `suites` (`AgentEvalSuiteCatalogEntries`: `{elements: [{suiteName, taskKind, flavors[], isDefault, caseCount, writingCaseCount, unreadableReason, cases: {elements: [{caseId, fixtureName, skillName, access, writes}]}}]}`), `environment` (`AgentEvalRunEnvironment`: `stage`, `runSlot`, `jobColumnsAvailable`, `usageLogEnabled`, `writeCasesRefusalReason`, `maxProcesses`, `defaultModelName`, `defaultJudgeModelName`, `defaultDriverModelName`, `defaultCaseRunCostInUSD`, `capPresetPercents[]`, `maxCapInUSD` (the highest cap a start accepts, null = none), `estimateTolerancePercent`, `startClaimTimeoutSeconds`, `heartbeatStaleSeconds`), `activeRun` (the run, or null) |
+| `POST /estimates` | `{selection}` (`AgentEvalRunSelection`: `suites[]`, `modelNames[]` (empty = the default model; `default` beside named ones), `flavors[]` (empty = both), `caseIds[]`, `skill`, `judgeModelName`, `driverModelName`, `caseRuns` (`{elements: [{suite, caseId, modelName, flavor}]}` or null)) | `AdminAgentEvalEstimatePostResponseDto`: `selection` (normalized), `estimate` (`AgentEvalRunEstimate`: `selectionSignature`, `plannedCaseRuns`, `writingCaseRuns`, `skippedCaseRuns`, `writeCasesRefusalReason`, `costInUSD`, `rangeMinInUSD`, `rangeMaxInUSD`, `rangeRunCount`, `estimatedSeconds`, `maxProcesses`, `lines` (`{elements: [{part, modelName, caseRuns, unitCostInUSD, costInUSD, unitSource, measuredCaseRuns, assumedCaseRuns, defaultCaseRuns}]}`), `capPresets` (`{elements: [{percentAboveEstimate, capInUSD}]}`), `blockers` (`{elements: [{code, message}]}`), `isHistoryReadable`, `defaultCaseRunCostInUSD`, `maxCapInUSD`, `stage`, `estimatedAt`) |
+| `POST /runs` | `{selection, maxCostInUSD, confirmedEstimatedCostInUSD, followUpOfEvalRunId}` | 201 `AdminAgentEvalRunResponseDto`: `evalRun` (`AgentEvalSuiteRun`, PREPARING). Refused: 422 `{error, refusalCode, estimate}` (`AgentEvalRunStartRefusedException`: `eval_run_schema_missing`, `usage_log_off`, `cap_missing`, `nothing_to_run`, `unknown_suite`, `unknown_model`, `estimate_above_maximum_cap`, `cap_above_maximum`, `cap_below_estimate`, `estimate_changed`), 409 `{error, refusalCode: eval_run_already_running, evalRunId, origin, startedByAccountId, startedAt, status}` (`AgentEvalRunAlreadyRunningException`) |
 | `GET /runs/active` | — | `AdminAgentEvalActiveRunGetResponseDto`: `evalRun` (or null) |
 | `GET /runs/{evalRunId}/progress` | — | `AdminAgentEvalRunResponseDto`: `evalRun`; 404 `eval_run_not_found` |
 | `POST /runs/{evalRunId}/stop` | — | `AdminAgentEvalRunResponseDto`: `evalRun` (STOPPED / START_CANCELLED, or STOPPING); 404 `eval_run_not_found` |

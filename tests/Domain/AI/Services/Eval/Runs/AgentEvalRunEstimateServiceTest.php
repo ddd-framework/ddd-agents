@@ -122,6 +122,48 @@ class AgentEvalRunEstimateServiceTest extends UnitTestCase
         self::assertSame(13.2, $withRange->capPresets->first()?->capInUSD);
     }
 
+    public function testNoCapPresetLiesAboveTheHighestCapAllowedAndAnEstimateAboveItBlocksTheStart(): void
+    {
+        $agentEvalRunEstimateService = new AgentEvalRunEstimateServiceWithHistoryDouble();
+        $agentEvalRunEstimateService->planTask('catalog.list', null, 'call');
+        $agentEvalRunEstimateService->caseCostHistory = ['catalog.list||call' => 4.0];
+        $selection = AgentEvalRunSelection::fromFilters(['tools'], [], ['call']);
+
+        $unbounded = $agentEvalRunEstimateService->estimateSelection($selection);
+        self::assertNull($unbounded->maxCapInUSD, 'no application setting: no maximum (the package default of a console run does not bound it)');
+        self::assertSame([4.4, 5.0, 6.0], $this->capsOf($unbounded));
+
+        Config::overrideSettingForTest(AgentEvalRunCostsService::MAX_COST_SETTING, 5.0);
+        $boundedByRunLimit = $agentEvalRunEstimateService->estimateSelection($selection);
+        self::assertSame(5.0, $boundedByRunLimit->maxCapInUSD, 'the application\'s run cost limit bounds the caps');
+        self::assertSame([4.4, 5.0], $this->capsOf($boundedByRunLimit), 'the share above the limit is left out, the limit itself is a preset already');
+        self::assertTrue($boundedByRunLimit->isStartable());
+
+        Config::overrideSettingForTest('AI.evalSuite.adminStartMaxCapInUSD', 5.5);
+        $boundedBySetting = $agentEvalRunEstimateService->estimateSelection($selection);
+        self::assertSame(5.5, $boundedBySetting->maxCapInUSD, 'the admin setting wins over the run limit');
+        self::assertSame([4.4, 5.0, 5.5], $this->capsOf($boundedBySetting), 'one preset at exactly the highest cap');
+
+        Config::overrideSettingForTest('AI.evalSuite.adminStartMaxCapInUSD', 0);
+        self::assertNull($agentEvalRunEstimateService->estimateSelection($selection)->maxCapInUSD, '0 = no maximum');
+
+        Config::overrideSettingForTest('AI.evalSuite.adminStartMaxCapInUSD', 3.0);
+        $aboveMaximum = $agentEvalRunEstimateService->estimateSelection($selection);
+        self::assertSame([], $this->capsOf($aboveMaximum), 'no cap can cover it: no preset');
+        self::assertTrue($aboveMaximum->blockers->hasCode(AgentEvalRunStartRefusedException::CODE_ESTIMATE_ABOVE_MAXIMUM_CAP));
+        self::assertFalse($aboveMaximum->isStartable());
+    }
+
+    /** @return float[] */
+    protected function capsOf(\DDD\Domain\AI\Entities\Evals\Runs\AgentEvalRunEstimate $agentEvalRunEstimate): array
+    {
+        $caps = [];
+        foreach ($agentEvalRunEstimate->capPresets->getElements() as $agentEvalRunCapPreset) {
+            $caps[] = $agentEvalRunCapPreset->capInUSD;
+        }
+        return $caps;
+    }
+
     public function testTheBlockersNameWhyAStartWouldBeRefused(): void
     {
         $agentEvalRunEstimateService = new AgentEvalRunEstimateServiceWithHistoryDouble();

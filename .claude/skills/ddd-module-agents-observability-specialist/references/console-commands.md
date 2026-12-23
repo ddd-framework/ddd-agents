@@ -271,7 +271,8 @@ tool calls, unique tool-call ids, contiguous indexes); read-only, rights lifted.
 
 Checks how the application installed the agent packages (`AgentInstallationCheckService`): skill bindings, unbound
 package skills, rights held by nobody, skills that do not name their packages' rights, tool overlays, missing tables,
-renamed config keys, package command names, the skill lint, pending renames, and the checks other packages add. Every
+renamed config keys, package command names, the skill lint, pending renames, operator-only admin traits mounted behind a
+gate that lets other accounts through (`oversightAdminTraits`), and the checks other packages add. Every
 check, its severity and the config that accepts a finding: the entry skill, reference "The installation check".
 
 | Option | Default | Meaning |

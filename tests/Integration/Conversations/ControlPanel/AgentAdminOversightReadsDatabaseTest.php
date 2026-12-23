@@ -149,6 +149,7 @@ class AgentAdminOversightReadsDatabaseTest extends DatabaseTestCase
     public function testTheControlPanelStatisticsCountScheduledRunsFailedRowsTurnsAndCostByOrigin(): void
     {
         $this->insertTheConversationsOfTheFirstWeekOfMarch();
+        $this->authenticateWithRole(Role::SUPERADMIN);
 
         $statistics = $this->getStatisticsService()->buildStatistics(
             AgentControlPanelRange::forDays('2026-03-01', '2026-03-07'),
@@ -182,6 +183,39 @@ class AgentAdminOversightReadsDatabaseTest extends DatabaseTestCase
             $titlesByConversationId[$conversationStat->conversationId] = $conversationStat->title;
         }
         self::assertSame('Check the records', $titlesByConversationId[self::RECORDS_CONVERSATION_ID] ?? null);
+    }
+
+    public function testTheTopConversationsShowAnotherAccountsTitleAndAccountOnlyToAReaderOfAllAgentRows(): void
+    {
+        $this->insertTheConversationsOfTheFirstWeekOfMarch();
+        $connection = $this->getDatabaseConnection();
+        $connection->update($connection->quoteIdentifier((string)DBAIConversationModel::getTableName()), [$connection->quoteIdentifier('summary') => json_encode(['title' => 'My own budget question'])], [$connection->quoteIdentifier('id') => self::BUDGET_CONVERSATION_ID]);
+
+        $this->authenticateWithRole(Role::SUPERADMIN);
+        $detailsByConversationId = $this->readTopConversationDetails();
+        self::assertSame(['Check the records', self::FIRST_ACCOUNT_ID, 70], $detailsByConversationId[self::RECORDS_CONVERSATION_ID] ?? null, 'a reader of all agent rows sees every title');
+
+        $this->authenticateWithRole(Role::LOGIN);
+        $detailsByConversationId = $this->readTopConversationDetails();
+        self::assertArrayHasKey(self::RECORDS_CONVERSATION_ID, $detailsByConversationId, 'the figures of another account\'s conversation stay');
+        self::assertSame([null, null, null], $detailsByConversationId[self::RECORDS_CONVERSATION_ID], 'title, account and space of another account are left out');
+        self::assertSame(['My own budget question', self::SECOND_ACCOUNT_ID, null], $detailsByConversationId[self::BUDGET_CONVERSATION_ID] ?? null, 'the reader\'s own conversation keeps its details');
+    }
+
+    /** @return array<int, array{0: ?string, 1: ?int, 2: ?int}> conversation id => [title, account id, space id] of the top list */
+    protected function readTopConversationDetails(): array
+    {
+        $statistics = $this->getStatisticsService()->buildStatistics(
+            AgentControlPanelRange::forDays('2026-03-01', '2026-03-07'),
+            AgentControlPanelStatistics::GRANULARITY_DAY,
+            false,
+            new AgentAIUsagePerBucket()
+        );
+        $detailsByConversationId = [];
+        foreach ($statistics->topConversations->getElements() as $conversationStat) {
+            $detailsByConversationId[$conversationStat->conversationId] = [$conversationStat->title, $conversationStat->accountId, $conversationStat->agentSpaceId];
+        }
+        return $detailsByConversationId;
     }
 
     public function testTheBudgetMetersCarryTheSpendOfThePeriodAndTheCapsOfTheApplication(): void

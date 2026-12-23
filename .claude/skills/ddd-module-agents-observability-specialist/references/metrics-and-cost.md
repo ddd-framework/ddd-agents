@@ -82,7 +82,16 @@ alone can cost many times the agent. `AgentEvalRunCostsService` measures each ca
 - the supervisor's checkpoint calls: the messages of the conversation that supervises the case's root
   (`AIConversation::$supervisedConversationId`), counted as "other" — with and without the usage log;
 - the agent's part is the row's `costUsd` (messages and tool execution), never the `AI.CONVERSATION.SEND.MESSAGE`
-  bookings a second time.
+  bookings a second time;
+- a case that drives several conversations (a case of an application's own shape, `runCaseOfOwnShape()`) names every
+  one on its row: `conversationId` the one its `costUsd` measures, the others with
+  `AgentEvalCaseRow::addConversationIdOfCase()` (key `conversationIds`, `AgentEvalCaseRow::CONVERSATION_IDS_KEY`;
+  read with `AgentEvalCaseRow::getConversationIdsOfCase()`).
+  The measurement then adds the agent's steps of every further tree (`findAgentCostOfConversationTrees()`, the
+  supervisor's conversations left out) to the row's `costUsd` (`AgentEvalCaseRow::applyAgentCostOfEveryConversation()`,
+  also the `costUsd` of its `performance` block: the stored case and later estimates read it), and the overhead, the
+  supervisor and the tool call bookings of every tree, so the cost cap counts them. A row that names only
+  `conversationId` is measured as before.
 
 The split (`AgentEvalRunCosts`: agent, decision model, simulated owner, judge, other; `addCostOfUsageScope()` maps a
 scope to its part) is stamped on the row as `runCosts`, summed per run (`AgentEvalRunCosts::fromCaseRows()`) into

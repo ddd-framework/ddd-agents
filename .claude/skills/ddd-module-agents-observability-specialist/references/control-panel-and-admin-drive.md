@@ -24,7 +24,10 @@ skill catalog: `ddd-module-agents-specialist`, admin-views reference.
 
 Statistics, spaces and budgets count one population: the conversations of the process's environment, evaluation runs
 left out (`AgentConversationPopulation::ofCurrentEnvironment()`); the assembled answers are cached for 90 s
-(`AgentAdminReadCacheService`).
+(`AgentAdminReadCacheService`). The statistics are cached per reader partition
+(`AdminAgentControlPanelTrait::buildAgentControlPanelStatisticsReaderPartitionKey()`, default
+`AgentControlPanelStatisticsService::buildReaderPartitionKey()`: `all` (`AgentControlPanelStatisticsService::READER_PARTITION_ALL`)
+for the readers of other accounts' conversation details, else `account:<id>`): a host that filters the statistics further per reader returns its own partition there.
 
 ## The control panel statistics
 
@@ -38,10 +41,19 @@ left out (`AgentConversationPopulation::ofCurrentEnvironment()`); the assembled 
 | `$weeklyActiveAccounts`, `$monthlyActiveAccounts` | `countDistinctActiveAccounts($from, $to)` over 7 and 30 days up to `rangeTo` | |
 | `$toolResponseStats` | `AIConversationMessagesService::findToolResponseStats($from, $to)` | per tool: calls and the sum, average and maximum of the result size — the tools whose results to shrink first |
 | a drill-down of one tool | `findLargestToolResponseSamples($toolName, $from, $to, $limit)` | the largest results with message and conversation id |
-| `$topConversations` | `AIConversationsService::findTopConversationStats($from, $to, $orderBy, $limit)` | per root conversation the whole tree's messages, tokens and cost; `$orderBy` is `totalCostInUSD`, `totalTokens` or `messageCount` |
+| `$topConversations` | `AIConversationsService::findTopConversationStats($from, $to, $orderBy, $limit)` | per root conversation the whole tree's messages, tokens and cost; `$orderBy` is `totalCostInUSD`, `totalTokens` or `messageCount`; `title`, `accountId` and `agentSpaceId` only for conversations the reader may see in detail (below) |
 | `$aiUsagePerBucket` | the host's `findAIUsagePerBucket()` hook of the trait, from its usage log | tokens and cost per bucket (`AgentAIUsagePerBucket`); empty by default, then the cost comes from the message rows |
 | `$toolResponseDataAvailable` | the host sets it false when the tool finder throws | the tool-size reads need generated columns of the message table; a database without them throws |
 | `$satisfactionCaptureAvailable` | stays false | no feedback capture exists yet |
+
+**Other accounts' conversations in the top list.** Passing the control panel gate is not enough to see who had a
+conversation and what it was about. `AgentControlPanelStatisticsService::isReaderOfOtherAccountsConversationDetails()`
+(protected hook, default: `AgentAccountRightsService::isAuthenticatedAccountReaderOfAllAgentRows()`) decides: a reader
+of all agent rows sees every title, account and space; any other reader keeps them only for the conversations the
+conversation read rights let it read (`findConversationIdsReadableByReader()`, one id query through the host's
+conversation repository) and its own; every other row keeps its figures (cost, tokens, messages) with `title`,
+`accountId` and `agentSpaceId` null. A failing rights read keeps only the reader's own details (fail closed).
+A host whose `isAccountReaderOfAllAgentRows()` is wide (true for every agent user) must override the hook with its oversight right, otherwise every agent user sees other accounts' titles again.
 
 The per-bucket finders take `$excludedAccountId` and `$excludeTestUsers` to turn the fleet figures into customer
 figures; test accounts are a join to the host's tables, returned by the host's subclass of the repository

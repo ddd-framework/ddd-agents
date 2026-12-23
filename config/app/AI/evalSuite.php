@@ -67,6 +67,12 @@ declare(strict_types=1);
  *   queued ones NOT_RUN, and frees the run slot. Default 300; keep it well above the heartbeat interval.
  * `capPresetPercents`: the cost caps the start screen offers, in percent above the estimate (the top of the range of
  *   former runs when that is higher). Default [10, 25, 50].
+ * `adminStartMaxCapInUSD`: the highest cost cap a run started in the admin accepts, in USD, read by
+ *   {@see \DDD\Domain\AI\Services\Eval\AgentEvalRunEstimateService::getAdminStartMaxCapInUSD()}. The start screen
+ *   offers no preset above it (one preset at exactly it instead), a typed cap above it is refused (`cap_above_maximum`),
+ *   and a selection whose estimate is above it cannot start (`estimate_above_maximum_cap`). Not named by the
+ *   application: its `maxCostInUSD` when its file names that key, else no maximum (the package's 20.0 is only the
+ *   console default). null, 0 or a negative value = no maximum.
  * `estimateToleranceForConfirmPercent`: how far the estimate an operator confirmed may be from the fresh one made at
  *   the start before the start answers `estimate_changed`. Default 5.
  * `consoleHonoursRunLock`: whether a console run of `app:agent:eval-suite` takes the run slot of the stage (one run at
@@ -89,6 +95,7 @@ return [
     'startClaimTimeoutSeconds' => 120,
     'heartbeatStaleSeconds' => 300,
     'capPresetPercents' => [10, 25, 50],
+    'adminStartMaxCapInUSD' => null,
     'estimateToleranceForConfirmPercent' => 5,
     'consoleHonoursRunLock' => true,
 ];
