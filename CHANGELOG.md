@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Fixed
+
+- **A memory UPDATE no longer deletes the neighbour's other statements.** The reconcile step stores the UPDATE's
+  `content` as the successor's whole text and closes the target, but the prompt `AI.Memory.Reconcile` never said that
+  this content has to restate the target: a candidate sharing only a word with a neighbour ("ribbons are stored in the
+  back room" beside "bouquets for the town hall always get a blue ribbon") was reconciled as UPDATE and the first fact
+  was gone. The prompt now says that an UPDATE's content replaces the neighbour's text and keeps everything it states,
+  that a shared word is not the same subject, and that a doubtful case is an ADD; example 2 shows the merged content,
+  example 2b the shared-word ADD. A host that overrides the prompt takes over both rules.
+
 ### Documentation
 
 - **Hosts with their own conversation client or their own move path (adoption notes for 3.24.0 and 3.22.3).** A host
