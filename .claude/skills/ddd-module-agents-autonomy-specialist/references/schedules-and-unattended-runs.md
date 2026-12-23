@@ -35,8 +35,13 @@ legality question — may it be paused, resumed, edited, fired now, expired, clo
 `AIConversationSchedulesService::createSchedule()` stamps the owner account, checks the agent space
 (`AgentSpacesService::requireAgentSpaceUsableByAccount()`), sets `PENDING_APPROVAL` and `requiresApprovedOrder`, writes
 the draft of its order (the proposals set with `setProposedOrderConstraints()`), fills the zone and computes `nextRunAt`.
-`persistScheduleEdit()` re-arms the anchor when the cron, the zone or the one-time moment changed, and asks
-`AgentScheduleApprovalsService::onScheduleEdited()` (a change of the hashed fields ends the order).
+`persistScheduleEdit()` re-arms the anchor when the cron, the zone or the one-time moment of an ACTIVE schedule
+changed, recomputes `nextRunAt` the same way for a draft (`PENDING_APPROVAL`: there it is the first firing once approved,
+which the tools and lists show; the due scan reads only ACTIVE rows and the approval arms it anew), keeps the anchor of a
+PAUSED one (the resume computes it; override point `isNextRunAtRecomputedOnEdit()`), and asks
+`AgentScheduleApprovalsService::onScheduleEdited()` (a change of the hashed fields ends the order). The schedule tools
+tell the model a draft's time as "Once approved, it fires at: …" (`AgentTasksMCPPackage::composeNextFiringNote()`), a
+recurring draft with the note that a later approval starts at the next slot.
 
 ### Approved orders
 

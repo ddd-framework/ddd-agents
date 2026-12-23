@@ -12,6 +12,7 @@ use DDD\Domain\AI\Entities\Conversations\Eligibility\AgentAutomationStateReason;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedule;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationScheduleStatus;
 use DDD\Domain\AI\Services\Conversations\Eligibility\AgentAutomationEligibilityService;
+use DDD\Domain\AI\Services\Mandates\AgentScheduleApprovalsService;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Domain\Common\Entities\Roles\Roles;
 use DDD\Infrastructure\Base\DateTime\DateTime;
@@ -1014,6 +1015,51 @@ class AgentTaskSchedulesMCPPackageTransitionToolsTest extends IntegrationTestCas
             self::NOTE_UPDATED . self::NOTE_PAUSED_ONE_TIME_PREFIX . '2099-07-02 16:00:00+02:00 (Thursday). '
             . 'One-time task scheduled for 2099-07-02 16:00 local time — that is Thursday. '
             . self::NOTE_VERIFY_THE_MOMENT . self::NOTE_CONFIRM_THE_CHANGE,
+            $responseDto->note
+        );
+    }
+
+    public function testANewLocalTimeMovesTheFirstFiringOfADraftWaitingForItsApproval(): void
+    {
+        $this->replaceService(AgentScheduleApprovalsService::class, new ScheduleApprovalsServiceWithoutOrderRowsDouble());
+        $schedule = static::buildSchedule(self::KIND_ONE_TIME, AIConversationScheduleStatus::PENDING_APPROVAL);
+
+        $responseDto = static::buildPackage()->updateTaskSchedule(
+            static::buildUpdateRequest(['runAtLocalTime' => '2099-07-02 16:00']),
+            static::buildSchedulesService($schedule),
+            static::buildProvenanceOfAChatTurn()
+        );
+
+        // the draft's nextRunAt is the first firing once approved: never the moment before the edit
+        self::assertSame(['oneTimeAt,nextRunAt'], $schedule->recordedWrites);
+        self::assertSame($schedule->oneTimeAt->getTimestamp(), $schedule->nextRunAt->getTimestamp());
+        self::assertSame(AIConversationScheduleStatus::PENDING_APPROVAL, $schedule->status);
+        self::assertSame($schedule->nextRunAt, $responseDto->nextRunAt);
+        self::assertStringContainsString(
+            self::NOTE_UPDATED . 'Once approved, it fires at: 2099-07-02 16:00:00+02:00 (Thursday). '
+            . 'One-time task scheduled for 2099-07-02 16:00 local time — that is Thursday. ',
+            $responseDto->note
+        );
+        self::assertStringNotContainsString('2099-07-01', $responseDto->note);
+    }
+
+    public function testANewCronMovesTheFirstFiringOfARecurringDraftWaitingForItsApproval(): void
+    {
+        $this->replaceService(AgentScheduleApprovalsService::class, new ScheduleApprovalsServiceWithoutOrderRowsDouble());
+        $schedule = static::buildSchedule(self::KIND_RECURRING, AIConversationScheduleStatus::PENDING_APPROVAL);
+
+        $responseDto = static::buildPackage()->updateTaskSchedule(
+            static::buildUpdateRequest(['cronSchedule' => '0 9 * * 5']),
+            static::buildSchedulesService($schedule),
+            static::buildProvenanceOfAChatTurn()
+        );
+
+        self::assertSame(['schedule,nextRunAt'], $schedule->recordedWrites);
+        $firstFiringInTheZone = (new \DateTimeImmutable('@' . $schedule->nextRunAt->getTimestamp()))->setTimezone(new \DateTimeZone(static::ZONE));
+        self::assertSame('Friday 09:00', $firstFiringInTheZone->format('l H:i'));
+        self::assertStringContainsString(
+            'Once approved, it fires at: ' . $firstFiringInTheZone->format('Y-m-d H:i:sP')
+            . ' (Friday) — approved later than that, at the next slot after the approval. ',
             $responseDto->note
         );
     }

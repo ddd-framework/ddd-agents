@@ -994,7 +994,10 @@ class AIConversationSchedulesService extends EntitiesService
      * — targeted, the fire cron may hold a newer row concurrently). Refuses a final row
      * ({@see assertScheduleMayBeEdited()}). When the TIMING itself was edited on an ACTIVE schedule — the cron
      * expression or the one-time `oneTimeAt` moment — the fire anchor is recomputed (and `nextRunAt` joins the
-     * persisted columns); an invalid cron is rejected before anything is written.
+     * persisted columns); an invalid cron is rejected before anything is written. A draft waiting for its approval
+     * (PENDING_APPROVAL) gets its `nextRunAt` recomputed the same way: it is no fire anchor there (the due scan reads
+     * only ACTIVE rows, the approval arms it anew) but the first firing the tools and lists show
+     * ({@see isNextRunAtRecomputedOnEdit()}). A PAUSED row keeps its anchor: the resume computes the next one.
      *
      * The space of a schedule ({@see AIConversationSchedule::$agentSpaceId}) is no editable column: it is written
      * when the schedule is created and never changes, so an edit that names it is refused as a whole.
@@ -1015,6 +1018,7 @@ class AIConversationSchedulesService extends EntitiesService
         }
         $this->assertScheduleMayBeEdited($schedule);
         $editTransition = $schedule->buildTransitionTo(AIConversationScheduleTransition::OPERATION_EDIT, new DateTime());
+        $recomputesNextRunAt = $this->isNextRunAtRecomputedOnEdit($schedule, $editTransition);
         // An edited cron OR an edited zone on a recurring schedule moves the firing instants.
         if (in_array('schedule', $editedColumnNames, true)
             || (!$schedule->isOneTime() && in_array('timezone', $editedColumnNames, true))
@@ -1027,13 +1031,13 @@ class AIConversationSchedulesService extends EntitiesService
             } catch (\Throwable) {
                 throw new BadRequestException("Invalid cron expression '{$schedule->schedule}'.");
             }
-            if ($editTransition->reArmsFireAnchor) {
+            if ($recomputesNextRunAt) {
                 $schedule->nextRunAt = $nextRunAtFromEditedCron;
                 $editedColumnNames[] = 'nextRunAt';
             }
         }
         if (in_array('oneTimeAt', $editedColumnNames, true)
-            && $editTransition->reArmsFireAnchor
+            && $recomputesNextRunAt
             && !in_array('nextRunAt', $editedColumnNames, true)
         ) {
             // A one-time schedule fires at its (edited) oneTimeAt — computeNextRunAt returns exactly that.
@@ -1044,6 +1048,21 @@ class AIConversationSchedulesService extends EntitiesService
         // rule 4 of the approved orders: a change of a hashed field ends the order in force; the schedule waits for
         // the owner's approval of a new draft (a legacy schedule and a title edit are left as they are)
         $this->getScheduleApprovalsService()->onScheduleEdited($schedule);
+    }
+
+    /**
+     * Whether an edit of the timing recomputes `nextRunAt`: on an ACTIVE row (the edit re-arms the fire anchor) and on a
+     * draft waiting for its approval (its `nextRunAt` is the first firing once approved, shown to the model and in
+     * lists sorted by it; a stale value made the model believe its change had failed). A PAUSED row keeps the anchor
+     * its pause left.
+     *
+     * @param AIConversationSchedule $schedule
+     * @param AIConversationScheduleTransition $editTransition
+     * @return bool
+     */
+    protected function isNextRunAtRecomputedOnEdit(AIConversationSchedule $schedule, AIConversationScheduleTransition $editTransition): bool
+    {
+        return $editTransition->reArmsFireAnchor || $schedule->isPendingApproval();
     }
 
     /**

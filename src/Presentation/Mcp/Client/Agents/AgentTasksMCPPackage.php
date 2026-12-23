@@ -907,7 +907,9 @@ class AgentTasksMCPPackage extends MCPPackage
 
     /**
      * "Next firing: <moment in the schedule's zone with offset> (<weekday>). " — or '' when there is no next run. The
-     * weekday comes from the same zoned instant, so the model verifies day AND time against one line.
+     * weekday comes from the same zoned instant, so the model verifies day AND time against one line. A draft waiting
+     * for its approval does not fire yet: its line says when it fires once approved (a recurring draft approved after
+     * that slot starts at the next one).
      *
      * @param AIConversationSchedule $schedule
      * @return string
@@ -919,7 +921,12 @@ class AgentTasksMCPPackage extends MCPPackage
         }
         $scheduleTimezone = new \DateTimeZone($schedule->getCronTimezoneIdentifier());
         $nextFiringLocal = (clone $schedule->nextRunAt)->setTimezone($scheduleTimezone);
-        return 'Next firing: ' . $schedule->nextRunAt->formatForModel($scheduleTimezone) . ' (' . $nextFiringLocal->format('l') . '). ';
+        $nextFiringText = $schedule->nextRunAt->formatForModel($scheduleTimezone) . ' (' . $nextFiringLocal->format('l') . ')';
+        if ($schedule->isPendingApproval()) {
+            return 'Once approved, it fires at: ' . $nextFiringText
+                . ($schedule->isOneTime() ? '' : ' — approved later than that, at the next slot after the approval') . '. ';
+        }
+        return 'Next firing: ' . $nextFiringText . '. ';
     }
 
     /**

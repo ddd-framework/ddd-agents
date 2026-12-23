@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **A changed draft task tells the model its new time.** `updateTaskSchedule` on a task waiting for its approval
+  (`PENDING_APPROVAL`) wrote the new moment or cron but left `nextRunAt` at the old value (only an ACTIVE row re-armed
+  it), and the answer said "Next firing: <old time>": the model took the change for failed and "corrected" it. No run
+  fired wrongly (the approval arms the time anew), but the answer and every list sorted by `nextRunAt` were wrong.
+  `AIConversationSchedulesService::persistScheduleEdit()` now recomputes `nextRunAt` of a draft as well (override point
+  `isNextRunAtRecomputedOnEdit()`; a PAUSED row still keeps its anchor), and the schedule tools word a draft's time as
+  "Once approved, it fires at: <time> (<weekday>)" — for a recurring draft with "approved later than that, at the next
+  slot after the approval" (`AgentTasksMCPPackage::composeNextFiringNote()`, also in the answers of the create tools).
+
 ## 3.24.1 (2026-12-23)
 
 ### Fixed
