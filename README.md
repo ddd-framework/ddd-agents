@@ -139,8 +139,9 @@ section 5.
 ## Anchored spaces: a shared admin space and personal spaces
 
 For a host without an entity of its own to anchor agent spaces on, the package ships one standard (opt-in per kind, off
-by default, `config/app/AI/agentSpaceAnchors.php`): ONE shared space of an audience (default key `INTERNAL_ADMINS`,
-members by the hook `AgentSpaceAnchorsService::isAccountMemberOfSharedAudience()`) and one personal space per account.
+by default, `config/app/AI/agentSpaceAnchors.php`): a shared space of an audience (default key `INTERNAL_ADMINS`,
+members by the hook `AgentSpaceAnchorsService::isAccountMemberOfSharedAudience()`; several per account — team spaces,
+one per customer — through `AgentSpaceAnchorsService::findSharedAudienceKeysOfAccount()`) and one personal space per account.
 The anchors live in the table `AgentSpaceAnchors` (`app:entity:show-sql AgentSpaceAnchor`); its record columns are
 reserved for record spaces of a later release.
 

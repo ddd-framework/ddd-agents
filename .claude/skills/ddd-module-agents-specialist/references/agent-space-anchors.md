@@ -18,7 +18,8 @@ of the application (the host's own spaces, [agent-space.md](agent-space.md)). Th
 space has an owner, a shared space belongs to its whole audience and a record space to its record.
 
 The package's own standard for "where the agent works" when a host has no entity of its own to anchor spaces on:
-ONE shared space of an audience (e.g. the internal admins) and one personal space per account. Opt-in per kind, off by
+a shared space of an audience (e.g. the internal admins; a host may name several audience keys per account — team
+spaces, one per customer, section "Team spaces") and one personal space per account. Opt-in per kind, off by
 default. A host whose spaces are anchored on its own entity ([agent-space.md](agent-space.md)) keeps the shared kind
 off; it may switch the PERSONAL kind on beside its own spaces with `personal.besideApplicationSpaces` (section "The
 personal space beside the host's own spaces").
@@ -297,7 +298,12 @@ the space (the customer's name, an icon, a group heading). Every key is one shar
 - **The list** (`GET …/agentSpaces`) offers one choice per key in the hook's order, labelled by the description; the
   first key is the default of a start without a key (unless a kind runs beside the host's spaces).
 - **Read rights:** the members of an audience read its conversations (`applyConversationReadRights()`), never those of
-  another customer's team space; search and recall: section "Rights".
+  another customer's team space; search and recall: section "Rights". The owner rule still holds beside it: the
+  owner of a conversation reads it by id after losing the membership (no work, search or recall there), and a host
+  whose `applyNonAdminAccountCondition()` widens the owner rule (an account hierarchy) widens the read by id into team
+  spaces too — unlike the personal spaces of other accounts, no package exclusion of non-members applies on the read
+  path (the search and the recall leave those spaces out). Such a host adds the member condition in its override of
+  `applyConversationReadRightsOfReader()`.
 
 ## Shared spaces beside the host's own spaces
 
