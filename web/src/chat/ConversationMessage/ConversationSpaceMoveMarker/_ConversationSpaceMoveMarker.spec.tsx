@@ -8,7 +8,7 @@ import { createInMemoryAgentsConversationClient } from "../../../client/testing/
 import { ConversationWidgetContext, defaultConversationWidgetCallbacks } from "../../../renderer/ConversationWidgetCallbacksContext";
 import type { ChatMessage } from "../../chat-message";
 import { ConversationMessageList } from "../../ConversationMessageList/ConversationMessageList";
-import { AGENT_SPACE_MOVED_ROW_LABEL, isSpaceMoveLine, parseSpaceMoveDataBlock, parseSpaceMoveLine } from "./space-move-line";
+import { AGENT_SPACE_MOVED_ROW_LABEL, isSpaceMoveLine, parseSpaceMoveDataBlock, parseSpaceMoveLine, type SpaceMoveLineSpace } from "./space-move-line";
 
 /**
  * A move of the conversation into another space writes a stored line (a TOOL_MESSAGE the model never reads, labelled
@@ -135,6 +135,44 @@ describe("ConversationSpaceMoveMarker — the line of a move into another space"
     setAgentsEnvironment({ ...environmentBeforeThisSpec, readAgentSpaceName: undefined });
     renderHistory([moveLineOf(LINE_WITH_DATA_BLOCK)]);
     expect(screen.getByTestId("conversation-space-move-marker")).toHaveTextContent("Moved from Persönlich to Team <b>");
+  });
+
+  /** A line whose personal and shared sides carry no key (a host that hands out no key for those kinds). */
+  const LINE_WITH_KEYLESS_SIDES =
+    'Conversation moved from "Persönlich" to "Team".\n' +
+    '<!-- agentSpaceMove {"from":{"kind":"PERSONAL","id":12,"key":null,"name":"Persönlich"},"to":{"kind":"SHARED","id":34,"key":9034,"name":"Team"}} -->';
+
+  it("names a side without a key through the host hook that receives the whole side, tried first", async () => {
+    const readSpaceMoveLineSpaceName = vi.fn(async (space: SpaceMoveLineSpace) => (space.kind === "PERSONAL" ? "Personal" : null));
+    const readAgentSpaceName = vi.fn(async (agentSpaceKey: number) => (agentSpaceKey === 9034 ? "Sales team" : undefined));
+    setAgentsEnvironment({ ...environmentBeforeThisSpec, readSpaceMoveLineSpaceName, readAgentSpaceName });
+    renderHistory([moveLineOf(LINE_WITH_KEYLESS_SIDES)]);
+    await waitFor(() => expect(screen.getByTestId("conversation-space-move-marker")).toHaveTextContent("Moved from Personal to Sales team"));
+    expect(readSpaceMoveLineSpaceName).toHaveBeenCalledWith(
+      { kind: "PERSONAL", agentSpaceId: 12, agentSpaceKey: null, name: "Persönlich" },
+      expect.any(AbortSignal),
+    );
+    // the keyless side is never asked by key; the shared side answered null from the hook and fell back to its key
+    expect(readAgentSpaceName).toHaveBeenCalledTimes(1);
+    expect(readAgentSpaceName).toHaveBeenCalledWith(9034, expect.any(AbortSignal));
+  });
+
+  it("a hook that answers no name hands on to the key, then to the stored name", async () => {
+    const readSpaceMoveLineSpaceName = vi.fn(async () => null);
+    const readAgentSpaceName = vi.fn(async () => undefined);
+    setAgentsEnvironment({ ...environmentBeforeThisSpec, readSpaceMoveLineSpaceName, readAgentSpaceName });
+    renderHistory([moveLineOf(LINE_WITH_KEYLESS_SIDES)]);
+    await waitFor(() => expect(readAgentSpaceName).toHaveBeenCalledWith(9034, expect.any(AbortSignal)));
+    expect(readSpaceMoveLineSpaceName).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("conversation-space-move-marker")).toHaveTextContent("Moved from Persönlich to Team");
+  });
+
+  it("without the whole-side hook a keyless side keeps its stored name and reads nothing", async () => {
+    const readAgentSpaceName = vi.fn(async () => "Sales team");
+    setAgentsEnvironment({ ...environmentBeforeThisSpec, readSpaceMoveLineSpaceName: undefined, readAgentSpaceName });
+    renderHistory([moveLineOf(LINE_WITH_KEYLESS_SIDES)]);
+    await waitFor(() => expect(screen.getByTestId("conversation-space-move-marker")).toHaveTextContent("Moved from Persönlich to Sales team"));
+    expect(readAgentSpaceName).toHaveBeenCalledTimes(1);
   });
 
   it("an older line without data block keeps rendering from its text and reads no name", () => {

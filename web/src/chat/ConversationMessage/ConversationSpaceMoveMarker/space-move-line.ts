@@ -9,7 +9,8 @@ export const AGENT_SPACE_MOVED_ROW_LABEL = "platform:AGENT_SPACE_MOVED";
 /**
  * One side of a move as the line's data block stores it (backend `AgentSpaceMoveLineSpace`): kind (`SHARED`, `PERSONAL`,
  * `RECORD`, `APPLICATION`; null without a space), id, the key the host reads the name by
- * (`AgentsEnvironment.readAgentSpaceName`) and the name the mover saw.
+ * (`AgentsEnvironment.readAgentSpaceName`; null for a side without a key) and the name the mover saw. The host may name
+ * the whole side through `AgentsEnvironment.readSpaceMoveLineSpaceName`.
  */
 export interface SpaceMoveLineSpace {
   kind: string | null;

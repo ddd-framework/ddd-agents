@@ -59,6 +59,8 @@ export {
   showFileInFiles,
   translateText,
 } from "./environment";
+// One side of a move's timeline line, as `AgentsEnvironment.readSpaceMoveLineSpaceName` receives it.
+export type { SpaceMoveLineSpace } from "../chat/ConversationMessage/ConversationSpaceMoveMarker/space-move-line";
 // The markup switch of the design-language opt-in (`data-agents-design-language` on the root element, `body`, or the
 // element of one surface — an `AgentsDesignLanguageScope` or an ancestor read by `useScopedAgentsDesignLanguage`).
 export {

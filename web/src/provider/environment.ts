@@ -3,6 +3,7 @@ import type { AgentsComponents } from "./components/types";
 import type { ConversationWidgetStatePartition } from "../renderer/conversation-widget-state-partition";
 import type { ChatAssistantCategory } from "../chat/chat-assistant-identity";
 import type { AgentChatActivityTiming } from "../chat/controller/chat-activity-timing";
+import type { SpaceMoveLineSpace } from "../chat/ConversationMessage/ConversationSpaceMoveMarker/space-move-line";
 import type { ComposedNodeSchemaApplicationPart } from "../renderer/widget-tree/composed-node-schema";
 import type { CanvasBehaviour } from "../renderer/canvas/canvas-behaviours";
 import type { OpenEntityActionTarget } from "../renderer/canvas/entity-detail-instance";
@@ -223,6 +224,13 @@ export interface AgentsEnvironment {
   useActiveAgentSpaceKey?: () => number | undefined;
   /** Reads the display name of an agent space (the header of a widget of another agent space). Default: no name. */
   readAgentSpaceName?: (agentSpaceKey: number, signal: AbortSignal) => Promise<string | undefined>;
+  /**
+   * Reads the display name of one side of a move's timeline line (`ConversationSpaceMoveMarker`) from the whole side
+   * the line's data block stores (`SpaceMoveLineSpace`: `kind`, `agentSpaceId`, `agentSpaceKey`, `name`), also a side
+   * without a key (a personal or shared space). Tried first; no name (null, undefined, blank) or a failure hands on to
+   * `readAgentSpaceName(key)` when the side has a key, then to the stored name. Default: none.
+   */
+  readSpaceMoveLineSpaceName?: (space: SpaceMoveLineSpace, signal: AbortSignal) => Promise<string | null | undefined>;
   /**
    * The field of a widget block that carries the key of the block's agent space, as the app's backend writes it
    * (`WidgetBlockFieldNames::WIDGET_SELF_HYDRATION_KEY`). An app whose stored conversations use another field name

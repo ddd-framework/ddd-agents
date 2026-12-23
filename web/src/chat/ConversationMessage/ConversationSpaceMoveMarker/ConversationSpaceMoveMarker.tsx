@@ -14,27 +14,44 @@ export interface ConversationSpaceMoveMarkerProps {
 }
 
 /**
- * The name of one side of the move as the reader sees it today: the application's current display name of the space
- * (`AgentsEnvironment.readAgentSpaceName`, by the key the line's data block stores — the same hook the header of a
- * widget of another space reads), else the stored name. A line without a data block, a space unknown to the reader
- * (the hook answers no name) or a failed read keep the stored name.
+ * The name of one side of the move as the reader sees it today, asked of the host in this order:
+ * `AgentsEnvironment.readSpaceMoveLineSpaceName(space)` with the whole side (also a side without a key, e.g. a personal
+ * or shared space), then `AgentsEnvironment.readAgentSpaceName(key)` by the key the line's data block stores (the same
+ * hook the header of a widget of another space reads), else the stored name. A hook that answers no name (null,
+ * undefined, blank) or fails hands on to the next step; a line without a data block reads no name and keeps the stored
+ * name.
  */
 export const useSpaceMoveDisplayName = (space: SpaceMoveLineSpace | null | undefined, storedName: string | null): string | null => {
+  const spaceKind = space?.kind ?? null;
+  const agentSpaceId = space?.agentSpaceId ?? null;
   const agentSpaceKey = space?.agentSpaceKey ?? null;
+  const spaceStoredName = space?.name ?? null;
   const [currentName, setCurrentName] = useState<string | null>(null);
 
   useEffect(() => {
     setCurrentName(null);
-    const readAgentSpaceName = getAgentsEnvironment().readAgentSpaceName;
-    if (agentSpaceKey === null || readAgentSpaceName === undefined) return undefined;
+    if (spaceStoredName === null) return undefined;
+    const { readSpaceMoveLineSpaceName, readAgentSpaceName } = getAgentsEnvironment();
+    if (readSpaceMoveLineSpaceName === undefined && (agentSpaceKey === null || readAgentSpaceName === undefined)) return undefined;
+    const lineSpace: SpaceMoveLineSpace = { kind: spaceKind, agentSpaceId, agentSpaceKey, name: spaceStoredName };
     const controller = new AbortController();
-    readAgentSpaceName(agentSpaceKey, controller.signal)
-      .then((name) => {
-        if (!controller.signal.aborted && typeof name === "string" && name.trim() !== "") setCurrentName(name);
-      })
-      .catch(() => undefined);
+    const isUsableName = (name: unknown): name is string => typeof name === "string" && name.trim() !== "";
+    const readNameOfSide = async (): Promise<string | null> => {
+      if (readSpaceMoveLineSpaceName !== undefined) {
+        const nameOfSide = await Promise.resolve(readSpaceMoveLineSpaceName(lineSpace, controller.signal)).catch(() => null);
+        if (isUsableName(nameOfSide)) return nameOfSide;
+      }
+      if (agentSpaceKey !== null && readAgentSpaceName !== undefined && !controller.signal.aborted) {
+        const nameByKey = await Promise.resolve(readAgentSpaceName(agentSpaceKey, controller.signal)).catch(() => undefined);
+        if (isUsableName(nameByKey)) return nameByKey;
+      }
+      return null;
+    };
+    void readNameOfSide().then((name) => {
+      if (!controller.signal.aborted && name !== null) setCurrentName(name);
+    });
     return () => controller.abort();
-  }, [agentSpaceKey]);
+  }, [spaceKind, agentSpaceId, agentSpaceKey, spaceStoredName]);
 
   return currentName ?? storedName;
 };

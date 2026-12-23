@@ -384,9 +384,12 @@ search excerpts, reranker input and the web results list (`AIConversationMessage
 compaction input (`AIConversation::buildLeafCompactionInput()`) drop it; other HTML comments stay. Writer:
 `buildMovedTimelineLineTextWithSpaces()`; override point `buildMovedTimelineLine()` (the sides,
 `buildMovedTimelineLineSpace()`); a failure to build the block writes the readable line alone. The web marker names
-each space through the host hook `AgentsEnvironment.readAgentSpaceName(key)` (the one the header of a widget of
-another space reads) in the reader's language today, and falls back to the stored name: without the hook, for a space
-the hook does not name, and for an older line without the block (its names come from the readable line).
+each space in the reader's language today: first through `AgentsEnvironment.readSpaceMoveLineSpaceName(space)`, which
+receives the whole side (`SpaceMoveLineSpace`: kind, id, key, name) and so names a side without a key (a personal or
+shared space whose key is null), then through `AgentsEnvironment.readAgentSpaceName(key)` (the one the header of a
+widget of another space reads) when the side has a key. A hook that answers no name or fails hands on to the next
+step; the stored name stays without either hook, for a space no hook names, and for an older line without the block
+(its names come from the readable line).
 
 **Memories never move.** The memories of a space (BUSINESS scope) stay with the source space; the owner's own memories
 (USER scope) hold everywhere they held. The preview says so (`sourceSpaceMemoriesStayBehind`).

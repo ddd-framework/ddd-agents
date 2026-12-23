@@ -1232,9 +1232,12 @@ renders it as a centered marker "Moved from %fromSpace% to %toSpace%" (`Conversa
 reload, in the look of the call marker (its design roles `--agents-call-marker…`). Hosts: translate the two texts.
 A newer line carries a data block of both spaces after its readable line (`<!-- agentSpaceMove {…} -->`;
 `parseSpaceMoveDataBlock()`, `SpaceMoveLineSpace`: `kind`, `agentSpaceId`, `agentSpaceKey`, `name`): the marker then
-names each space as the application names it for the reader today, through `AgentsEnvironment.readAgentSpaceName(key)`
-(the hook the header of a widget of another space reads), and keeps the stored name without the hook, for a space the
-hook does not name, and on an older line without the block.
+names each space as the application names it for the reader today: first through
+`AgentsEnvironment.readSpaceMoveLineSpaceName(space, signal)`, which receives the whole side (`SpaceMoveLineSpace`,
+exported) and so also names a side without a key (a personal or shared space whose key is null); then through
+`AgentsEnvironment.readAgentSpaceName(key)` (the hook the header of a widget of another space reads) when the side has
+a key. A hook that answers no name (null, undefined, blank) or fails hands on to the next step; the stored name stays
+without either hook, for a space no hook names, and on an older line without the block.
 
 With the personal space beside the application's own spaces (backend setting `personal.besideApplicationSpaces`) a
 personal conversation may carry a working context, one of the application's spaces the owner is looking at

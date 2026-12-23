@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Web: a host names a side of a move line without a key.** `ConversationSpaceMoveMarker` asked the host only by key
+  (`AgentsEnvironment.readAgentSpaceName(key)`); a side whose key is null (a host that hands out no key for personal
+  or shared spaces) kept the mover's name and language. New optional hook
+  `AgentsEnvironment.readSpaceMoveLineSpaceName(space, signal)` receives the whole side (`SpaceMoveLineSpace`, now
+  exported from the root and `/provider` entries) and is tried first; no name (null, undefined, blank) or a failure
+  hands on to `readAgentSpaceName(key)` when the side has a key, then to the stored name. Without the new hook nothing
+  changes.
+
 ## 3.22.4 (2026-12-23)
 
 ### Changed
