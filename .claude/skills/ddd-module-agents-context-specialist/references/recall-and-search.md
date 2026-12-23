@@ -40,7 +40,8 @@ The unit of a hit is always a MESSAGE (`SemanticSearchHit`); a compaction summar
      — id, conversation, index, type, role, no text — nearest first)
      and one load of the kept messages (`DBAIConversationMessages::findWithSearchHitColumnsByIds()`), the same messages
      one vector query per node kept (`SemanticSearchService::findBestMessagesOfCompactionNodes()`);
-   - keyword: full-text match over the message text (needs no embedding, covers un-embedded rows);
+   - keyword: full-text match over the message text (needs no embedding, covers un-embedded rows), read through the
+     scope of the search (section 6);
    - recency: newest first over the union.
    Equal distances and equal keyword scores are ordered by the higher message id, so the cut at the over-fetch limit
    is the same on every call.
@@ -80,7 +81,19 @@ The unit of a hit is always a MESSAGE (`SemanticSearchHit`); a compaction summar
    limit of conversations that hold it. Only a failed or unparseable call falls back to the fused order. The model's
    verdict is not reproducible call by call: a parseable verdict is cached for `AIPassageRerankService::RERANK_VERDICT_CACHE_TTL_SECONDS` (600)
    under a hash of the query and the candidate texts (key prefix `AIPassageRerankService::RERANK_VERDICT_CACHE_KEY_PREFIX`, the default
-   cache), so the same search repeated answers the same hits.
+   cache), so the same search repeated answers the same hits. There is no recall floor beyond that: a verdict that
+   rejects every candidate gives 0 hits (correct for an off-topic query), and `app:agent:conversation-search-inspect`
+   says so when the rerank kept fewer than half the candidates.
+   **Remaining nondeterminism** (a weak query's hit count can differ between identical searches, e.g. 2 vs 0): the
+   rerank runs at temperature 0 (`ArgusPassageRerank`), but ddd-ai's `ArgusLanguageModel` sends no `seed`, the call is
+   routed to the fastest provider of the model (each host of gpt-oss-120b may answer a borderline candidate
+   differently, reasoning effort `low` included), and the verdict cache is the default cache group (`Cache::instance()`,
+   APCu by default): it is per process, and off on the CLI with `apc.enable_cli=0` — two runs of the inspect command
+   never share a verdict, two PHP-FPM workers neither. The query embedding is reused only inside the process
+   (`QUERY_EMBEDDING_REUSE_SECONDS`), so a new process may embed the query a little differently, the vector leg's order
+   shifts, the sent texts differ and the cache key with them. The cache key itself is stable for equal texts (a hash of
+   the trimmed query and the sent texts in order). Making it reproducible across processes needs ddd-ai: a shared
+   cache group for the verdict, a `seed` where the provider supports one, and a pinned provider order.
 6. Trim to the limit (the grouped search: `limit` × `MAX_HITS_PER_CONVERSATION` hits, at most 2 per conversation,
    then at most `limit` groups) and window each excerpt around the first query term (`windowExcerpt()`; `DEFAULT_EXCERPT_CHARS`
    200, 0 = the full text).
@@ -252,6 +265,24 @@ What keeps the reads small:
   its summary, its preserved facts and a vector of 1536 floats, none of which the search reads.
 - The keyword leg ranks message ids only, then loads those rows in a second query: a full-text query with many
   matches sorts every matching row, and with the message text in the row that sort moves a large volume.
+- The keyword leg reads through its scope, not through the full-text index (MariaDB). A `MATCH … AGAINST` in the
+  WHERE part makes MariaDB read through the full-text index every row of the WHOLE table that holds any word of the
+  query, look each up, join it to its conversation and sort them, before the scope keeps the account's rows: the cost
+  follows how often the words occur in the table (a frequent word such as "website" or "google": most of the table),
+  not the hits, and on cold pages it was tens of seconds. The score is therefore a hidden select column kept above
+  zero in the HAVING part (`DBAIConversationMessages::KEYWORD_SCORE_ALIAS`): the query reads the conversations of the
+  scope, their messages, and scores each of them — the same score, the same hits in the same order. A scope of more
+  than `DBAIConversationMessages::KEYWORD_SEARCH_SCOPE_SCAN_MAX_MESSAGES` (50 000) messages — the setting
+  `AI.conversationRecall.keywordSearchScopeScanMaxMessages`
+  (`DBAIConversationMessages::KEYWORD_SEARCH_SCOPE_SCAN_MAX_MESSAGES_SETTING`,
+  `DBAIConversationMessages::getKeywordSearchScopeScanMaxMessages()`) — gets the WHERE condition back and reads
+  through the index as before (`DBAIConversationMessages::switchKeywordSearchToFulltextIndexWhenScopeIsLarge()`, called
+  by every keyword search of the repository before its query runs; the size is probed with one id query that reads at
+  most that many scope rows, `DBAIConversationMessages::isKeywordSearchScopeLargerThan()`). So the rows read are at
+  most the scope's messages, or the table's matches for a very large scope. A host query that keeps its own `MATCH`
+  in the WHERE part is left as it is. The search within one conversation reads that conversation. PostgreSQL's
+  planner chooses between the word index and the scope by its statistics; its query is unchanged. No index is needed
+  for it.
 - That second query sets `setMaxResults()` to the number of ranked ids: a query without its own limit is cut by the
   default page size of the query options (50).
 - A result group takes the conversation's title from `AIConversation::getSummaryWithoutGenerating()`: reading the

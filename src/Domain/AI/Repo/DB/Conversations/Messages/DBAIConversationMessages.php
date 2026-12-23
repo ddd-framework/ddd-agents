@@ -20,6 +20,9 @@ use DDD\Domain\Base\Repo\DB\Attributes\EntityCache;
 use DDD\Domain\Base\Repo\DB\DBEntitySet;
 use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
+use DDD\Infrastructure\Libs\Config;
+use Doctrine\Common\Collections\ArrayCollection;
+use Throwable;
 
 /**
  * @method AIConversationMessages find(DoctrineQueryBuilder $queryBuilder = null, $useEntityRegistrCache = true)
@@ -35,6 +38,23 @@ class DBAIConversationMessages extends DBEntitySet
      * full-text index (`innodb_ft_min_token_size`), so the two engines leave out the same short words.
      */
     public const int KEYWORD_QUERY_MINIMUM_WORD_LENGTH = 3;
+
+    /**
+     * On MariaDB, the most messages a keyword search reads through its scope (the conversation, the conversations of
+     * the account) before it reads through the full-text index instead
+     * ({@see switchKeywordSearchToFulltextIndexWhenScopeIsLarge()}). The setting
+     * {@see KEYWORD_SEARCH_SCOPE_SCAN_MAX_MESSAGES_SETTING} replaces it.
+     */
+    public const int KEYWORD_SEARCH_SCOPE_SCAN_MAX_MESSAGES = 50000;
+
+    /** The setting that replaces {@see KEYWORD_SEARCH_SCOPE_SCAN_MAX_MESSAGES}: a positive whole number */
+    public const string KEYWORD_SEARCH_SCOPE_SCAN_MAX_MESSAGES_SETTING = 'AI.conversationRecall.keywordSearchScopeScanMaxMessages';
+
+    /**
+     * On MariaDB, the alias of the full-text score of a keyword search: selected as a hidden column, the search keeps
+     * the rows whose score is above zero in its HAVING part and orders by it.
+     */
+    public const string KEYWORD_SCORE_ALIAS = 'keywordScore';
 
     /** The alias every vector search of this repo joins the embedding row under. */
     protected const string MESSAGE_EMBEDDING_JOIN_ALIAS = 'messageEmbedding';
@@ -420,12 +440,19 @@ class DBAIConversationMessages extends DBEntitySet
      * caller adds the scope and loads the rows with {@see findMessagesRankedByMessageIdsQuery()}.
      *
      * The two database engines search differently, and DQL has no function both know:
-     * - MariaDB: `MATCH(message) AGAINST(:keywordQuery)` in natural-language mode over the FULLTEXT index — a message
-     *   matches when it holds any word of the query, words shorter than the server's minimum word length and its
-     *   stopwords are not indexed.
+     * - MariaDB: `MATCH(message) AGAINST(:keywordQuery)` in natural-language mode — a message matches when it holds
+     *   any word of the query, words shorter than the server's minimum word length and its stopwords are not indexed.
+     *   The score is a hidden select column ({@see KEYWORD_SCORE_ALIAS}) kept above zero in the HAVING part, NOT a
+     *   WHERE condition: a `MATCH … AGAINST` in the WHERE part makes MariaDB read through the full-text index always,
+     *   every row of the WHOLE table that holds a word of the query (a frequent word: most of the table), each looked
+     *   up, joined to its conversation and sorted, before the scope drops all but the account's rows. Without it the
+     *   query reads through the scope (the conversations of the account, their messages) and scores each of those rows
+     *   — the same score, the same order. A scope too large for that gets the WHERE condition back before the query
+     *   runs ({@see switchKeywordSearchToFulltextIndexWhenScopeIsLarge()}).
      * - PostgreSQL: `FULLTEXT_MATCH` / `FULLTEXT_SCORE` of the framework over the word index of the text. Its query
      *   language requires EVERY word unless the words are joined with `or`, so the query is rewritten to its words
-     *   joined with `or` ({@see buildKeywordQueryTextForPostgres()}) — the same "any word" search.
+     *   joined with `or` ({@see buildKeywordQueryTextForPostgres()}) — the same "any word" search. Its planner
+     *   chooses between the word index and the scope by its statistics.
      * The scores of the two engines are not comparable; the order "best match first" is.
      */
     protected function buildKeywordSearchMessageIdsQueryBuilder(string $query, int $limit): DoctrineQueryBuilder
@@ -439,10 +466,12 @@ class DBAIConversationMessages extends DBEntitySet
                 ->addOrderBy("FULLTEXT_SCORE($alias.message, :keywordQuery, 'DOCUMENT')", 'DESC')
                 ->setParameter('keywordQuery', static::buildKeywordQueryTextForPostgres($query));
         } else {
+            $keywordScoreAlias = static::KEYWORD_SCORE_ALIAS;
             $messageIdsQueryBuilder
                 ->select("$alias.id")
-                ->andWhere("MATCH($alias.message) AGAINST(:keywordQuery) > 0")
-                ->addOrderBy("MATCH($alias.message) AGAINST(:keywordQuery)", 'DESC')
+                ->addSelect("MATCH($alias.message) AGAINST(:keywordQuery) AS HIDDEN $keywordScoreAlias")
+                ->having("$keywordScoreAlias > 0")
+                ->addOrderBy($keywordScoreAlias, 'DESC')
                 ->setParameter('keywordQuery', $query);
         }
         // equal scores (common for one searched word) cut at the limit in the same order on every call: newest id first
@@ -481,6 +510,7 @@ class DBAIConversationMessages extends DBEntitySet
      */
     protected function findMessagesRankedByMessageIdsQuery(DoctrineQueryBuilder $messageIdsQueryBuilder): ?AIConversationMessages
     {
+        $this->switchKeywordSearchToFulltextIndexWhenScopeIsLarge($messageIdsQueryBuilder);
         $rankedMessageIds = array_map('intval', $messageIdsQueryBuilder->getQuery()->getSingleColumnResult());
         if ($rankedMessageIds === []) {
             return AIConversationMessages::newInstance();
@@ -493,6 +523,74 @@ class DBAIConversationMessages extends DBEntitySet
             // every ranked row: without an own limit the default page size of the query options cuts the set
             ->setMaxResults(count($rankedMessageIds));
         return $this->findWithSearchHitColumns($messagesQueryBuilder)?->buildMessagesInOrderOfIds($rankedMessageIds);
+    }
+
+    /**
+     * MariaDB: a keyword search of {@see buildKeywordSearchMessageIdsQueryBuilder()} reads through its scope and
+     * scores each message of it. When the scope holds more than {@see getKeywordSearchScopeScanMaxMessages()}
+     * messages, the full-text condition is added to the WHERE part, so the query reads through the full-text index
+     * as before (every row of the table that holds a word of the query, then the scope): for a very large scope and
+     * a rare word that reads less. Same hits, same order either way. The size is probed with one query that reads at
+     * most that many rows of the scope (ids only, no score). Changes nothing on PostgreSQL and for a query that
+     * already has the condition in its WHERE part (no hidden score in the HAVING part).
+     *
+     * @return bool whether the full-text condition was added
+     */
+    public function switchKeywordSearchToFulltextIndexWhenScopeIsLarge(DoctrineQueryBuilder $messageIdsQueryBuilder): bool
+    {
+        $havingPart = $messageIdsQueryBuilder->getDQLPart('having');
+        if ($havingPart === null || !str_contains((string)$havingPart, static::KEYWORD_SCORE_ALIAS)) {
+            return false;
+        }
+        if (!$this->isKeywordSearchScopeLargerThan($messageIdsQueryBuilder, $this->getKeywordSearchScopeScanMaxMessages())) {
+            return false;
+        }
+        $alias = self::getBaseModelAlias();
+        $messageIdsQueryBuilder->andWhere("MATCH($alias.message) AGAINST(:keywordQuery) > 0");
+        return true;
+    }
+
+    /**
+     * Whether the scope of the keyword search `$messageIdsQueryBuilder` (its joins and WHERE part, the read rights
+     * included, without the score) holds more than `$maxMessages` messages. Reads at most `$maxMessages + 1` rows of
+     * the scope and returns at most one id.
+     */
+    public function isKeywordSearchScopeLargerThan(DoctrineQueryBuilder $messageIdsQueryBuilder, int $maxMessages): bool
+    {
+        $alias = self::getBaseModelAlias();
+        $scopeProbeQueryBuilder = clone $messageIdsQueryBuilder;
+        $scopeProbeQueryBuilder
+            ->select("$alias.id")
+            ->resetDQLPart('having')
+            ->resetDQLPart('orderBy')
+            ->setFirstResult(max(0, $maxMessages))
+            ->setMaxResults(1);
+        // the score is gone from the probe: its search text would be a parameter the query does not use
+        $parametersOfScope = [];
+        foreach ($scopeProbeQueryBuilder->getParameters() as $parameter) {
+            if ($parameter->getName() !== 'keywordQuery') {
+                $parametersOfScope[] = $parameter;
+            }
+        }
+        $scopeProbeQueryBuilder->setParameters(new ArrayCollection($parametersOfScope));
+        return $scopeProbeQueryBuilder->getQuery()->getSingleColumnResult() !== [];
+    }
+
+    /**
+     * The most messages a keyword search on MariaDB reads through its scope: the setting
+     * {@see KEYWORD_SEARCH_SCOPE_SCAN_MAX_MESSAGES_SETTING} when it is a positive whole number, else
+     * {@see KEYWORD_SEARCH_SCOPE_SCAN_MAX_MESSAGES}.
+     */
+    public function getKeywordSearchScopeScanMaxMessages(): int
+    {
+        try {
+            $configuredMaxMessages = Config::getSetting(static::KEYWORD_SEARCH_SCOPE_SCAN_MAX_MESSAGES_SETTING);
+            if (is_numeric($configuredMaxMessages) && (int)$configuredMaxMessages > 0) {
+                return (int)$configuredMaxMessages;
+            }
+        } catch (Throwable) {
+        }
+        return static::KEYWORD_SEARCH_SCOPE_SCAN_MAX_MESSAGES;
     }
 
     /**

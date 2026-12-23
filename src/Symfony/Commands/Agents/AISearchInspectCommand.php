@@ -290,7 +290,7 @@ class AISearchInspectCommand extends AgentConsoleCommand
                 $symfonyStyle->writeln('answer text: ' . (is_string($answerText) ? mb_substr($answerText, 0, 1200) : '(none)'));
             }
             if ($searchRerank->reranked && count($searchRerank->rankedIndices) < (int)floor(count($candidateTexts) / 2)) {
-                $symfonyStyle->warning('the reranker kept < half the candidates — if they were obviously relevant, the rerank model is the suspect (the recall floor keeps the search non-empty regardless).');
+                $symfonyStyle->warning('the reranker kept < half the candidates — if they were obviously relevant, the rerank model is the suspect (there is no recall floor: an empty verdict is an empty result, which is correct for an off-topic query; across conversations only the candidates holding every word of the query are kept beside the verdict).');
             }
         } catch (Throwable $rerankError) {
             $symfonyStyle->error('rerank probe THREW: ' . $rerankError->getMessage());

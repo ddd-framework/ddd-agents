@@ -23,9 +23,14 @@ declare(strict_types=1);
  *   nodes, keyword), whatever the limit asks for (8 × the limit, never fewer than the limit;
  *   {@see \DDD\Domain\AI\Services\Conversations\SemanticSearchService::calculateCandidatesPerLeg()}). Default 80, twice the
  *   rerank window of 40: a leg that reads more only adds rows no one ranks. Raise it for a wider window.
+ * - `keywordSearchScopeScanMaxMessages`: on MariaDB, the most messages the keyword leg reads through its scope (the
+ *   conversations of the account, or the one conversation) before it reads through the full-text index instead
+ *   ({@see \DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessages::switchKeywordSearchToFulltextIndexWhenScopeIsLarge()}).
+ *   Default 50000. Through the index the search reads every row of the table that holds a word of the query.
  */
 return [
     'agentSpaceAuthorizesReading' => true,
     'logSearchTimings' => false,
     'maxCandidatesPerLeg' => 80,
+    'keywordSearchScopeScanMaxMessages' => 50000,
 ];

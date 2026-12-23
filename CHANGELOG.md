@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **The keyword leg of the conversation search reads through its scope, not through every match of the table
+  (MariaDB).** `MATCH … AGAINST` in the WHERE part made MariaDB read through the full-text index every row of the
+  whole table holding any word of the query, look each up, join it to its conversation and sort them all before the
+  account's scope kept its rows: a query with a frequent word ("Google", "Website") read most of the table (on a
+  fixture of 200 000 messages: 215 772 rows and 46 141 page reads for one search, ~1.7 s cold; on a host up to 50 s
+  cold). The score is now a hidden select column kept above zero in the HAVING part
+  (`DBAIConversationMessages::KEYWORD_SCORE_ALIAS`): the query reads the conversations of the scope and their messages
+  and scores those (same fixture: 3 353 rows, ~3 190 page reads, ~0.15 s cold) — the same hits in the same order. A
+  scope of more than 50 000 messages (`KEYWORD_SEARCH_SCOPE_SCAN_MAX_MESSAGES`, setting
+  `AI.conversationRecall.keywordSearchScopeScanMaxMessages`) reads through the index as before
+  (`switchKeywordSearchToFulltextIndexWhenScopeIsLarge()`, one id probe that reads at most that many scope rows,
+  `isKeywordSearchScopeLargerThan()`, `getKeywordSearchScopeScanMaxMessages()`). Also the search within one
+  conversation. PostgreSQL is unchanged (its planner already reads through the scope). No schema change, no DDL;
+  nothing to adopt. A host override of `buildKeywordSearchMessageIdsQueryBuilder()` that puts its own `MATCH` in the
+  WHERE part keeps its old plan.
+- **`app:agent:conversation-search-inspect` no longer promises a recall floor.** Its warning for a rerank that kept
+  fewer than half the candidates said a "recall floor keeps the search non-empty regardless"; there is none. A verdict
+  that rejects every candidate gives 0 hits (correct for an off-topic query); across conversations only the candidates
+  holding every word of the query are kept beside the verdict. The reference (recall-and-search.md) names why the hit
+  count of a weak query can differ between identical searches: no `seed` in ddd-ai's language-model call, the speed
+  routing over several providers, a per-process verdict cache (none on the CLI with APCu off) and a per-process query
+  embedding. Behaviour unchanged.
+
 ## 3.17.0 (2026-12-23)
 
 ### Fixed
