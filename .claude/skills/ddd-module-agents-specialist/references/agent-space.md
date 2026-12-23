@@ -57,7 +57,7 @@ question to the space or answers "not known".
 
 | Method | Default | Override on |
 |---|---|---|
-| `requireAgentSpaceUsableByAccount()` | the space's `accountId` is the account, or the account reads every space (`AgentAccountRightsService::isAccountReaderOfAllAgentSpaces()`); else `ForbiddenException` | the service (decide by the host's rights on its entity; also the access check of a working context, at every use) |
+| `requireAgentSpaceUsableByAccount()` | the space's `accountId` is the account, or the account reads every space (`AgentAccountRightsService::isAccountReaderOfAllAgentSpaces()`); else `ForbiddenException` | the service (decide by the host's rights on its entity; also the access check of a working context, at every use, and of the target of a move into a host space) |
 | `findTimezoneOfConversation()`, `findTimezoneForNewSchedule()` | `AgentSpace::findTimezone()`: the stored zone, confirmed | the space (`findTimezone()`) |
 | `findOwnerAccountOfAgentSpace()` | `AgentSpace::findOwnerAccount()`: the space's account | the space |
 | `findBillingEntityOfConversation()`, `findLoadedBillingEntityOfConversation()` | none: the account is billed | the space (`findBillingEntity()`, `findLoadedBillingEntity()`; the second never loads) |
@@ -125,7 +125,9 @@ The package's tools name their target space with the argument `agentSpaceId`
 `ddd-module-agents-tools-specialist`. In a conversation of the personal space beside the host's spaces the host's tools
 default to the conversation's WORKING CONTEXT instead (one of the host's spaces, checked through
 `requireAgentSpaceUsableByAccount()` at every use): [agent-space-anchors.md](agent-space-anchors.md), "The personal
-space beside the host's own spaces".
+space beside the host's own spaces"; the same for a conversation of a team space with `shared.besideApplicationSpaces`,
+checked for the member who writes ("Shared spaces beside the host's own spaces"). Team spaces per customer, moves
+between the host's spaces and the anchored ones (confirmed) and the move preview: same reference.
 
 ## Read rights
 

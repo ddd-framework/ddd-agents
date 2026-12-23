@@ -33,6 +33,9 @@ import {
   type AgentSpacesQuery,
   type ConversationAgentSpaceMove,
   type ConversationWorkingContextChange,
+  type ConversationApplicationAgentSpaceMove,
+  type ConversationAgentSpaceMovePreview,
+  type AgentSpaceMoveTarget,
   type ListedAgentSpacesPage,
   type ConversationModelChange,
   type StartedConversation,
@@ -118,6 +121,8 @@ import type {
   WireConversationAgentSpaceMoveResponse,
   WireConversationModelChangeResponse,
   WireConversationWorkingContextResponse,
+  WireConversationApplicationAgentSpaceMoveResponse,
+  WireConversationAgentSpaceMovePreviewResponse,
 } from "./agents-http-wire";
 
 /** What every request of the binding carries from the host: headers, credentials, mode, cache. */
@@ -155,7 +160,8 @@ export interface AgentsHttpConversationClientOptions extends AgentsConversationC
   /**
    * The controller uses `AgentConversationAgentSpacesTrait` (`GET …/agentSpaces`, `POST …/{id}/moveToAgentSpace`,
    * `POST …/{id}/workingContext`): the client offers `listAgentSpaces`, `moveConversationToAgentSpace` and
-   * `changeConversationWorkingContext`. Default false.
+   * `changeConversationWorkingContext`, `moveConversationToApplicationAgentSpace` and
+   * `previewConversationAgentSpaceMove`. Default false.
    */
   hasAgentSpacesRoutes?: boolean;
   /**
@@ -235,6 +241,12 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
     options?: { confirmSharing?: boolean },
   ) => Promise<ConversationAgentSpaceMove>;
   readonly changeConversationWorkingContext?: (conversationId: number, workingContextAgentSpaceId: number | null) => Promise<ConversationWorkingContextChange>;
+  readonly moveConversationToApplicationAgentSpace?: (
+    conversationId: number,
+    agentSpaceId: number,
+    options?: { confirmSharing?: boolean },
+  ) => Promise<ConversationApplicationAgentSpaceMove>;
+  readonly previewConversationAgentSpaceMove?: (conversationId: number, target: AgentSpaceMoveTarget) => Promise<ConversationAgentSpaceMovePreview>;
 
   /** The client id this client created for its account read (no `uiClient` bound): once, kept while it lives. */
   protected ownAccountReadClientId: string | undefined;
@@ -246,6 +258,8 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
       this.listAgentSpaces = this.readAgentSpaces;
       this.moveConversationToAgentSpace = this.writeConversationAgentSpace;
       this.changeConversationWorkingContext = this.writeConversationWorkingContext;
+      this.moveConversationToApplicationAgentSpace = this.writeConversationApplicationAgentSpace;
+      this.previewConversationAgentSpaceMove = this.readConversationAgentSpaceMovePreview;
     }
   }
 
@@ -783,6 +797,44 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
       agentSpaceKey: response.agentSpaceKey ?? agentSpaceKey,
       agentSpace: mapWireAgentSpaceChoice(response.agentSpaceChoice ?? { agentSpaceKey }),
       ...(response.workingContextAgentSpaceId != null ? { workingContextAgentSpaceId: response.workingContextAgentSpaceId } : {}),
+    };
+  };
+
+  protected writeConversationApplicationAgentSpace = async (
+    conversationId: number,
+    agentSpaceId: number,
+    options?: { confirmSharing?: boolean },
+  ): Promise<ConversationApplicationAgentSpaceMove> => {
+    const response = await this.request<WireConversationApplicationAgentSpaceMoveResponse>({
+      operation: "moveConversationToApplicationAgentSpace",
+      method: "POST",
+      path: `/${conversationId}/moveToApplicationAgentSpace`,
+      query: { targetAgentSpaceId: agentSpaceId, confirmSharing: options?.confirmSharing === true ? true : undefined },
+    });
+    return { conversationId: response.aiConversationId ?? conversationId, agentSpaceId: response.agentSpaceId ?? agentSpaceId };
+  };
+
+  protected readConversationAgentSpaceMovePreview = async (
+    conversationId: number,
+    target: AgentSpaceMoveTarget,
+  ): Promise<ConversationAgentSpaceMovePreview> => {
+    const response = await this.request<WireConversationAgentSpaceMovePreviewResponse>({
+      operation: "previewConversationAgentSpaceMove",
+      method: "GET",
+      path: `/${conversationId}/moveToAgentSpacePreview`,
+      query: { agentSpaceKey: target.agentSpaceKey || undefined, targetAgentSpaceId: target.agentSpaceKey ? undefined : target.agentSpaceId },
+    });
+    return {
+      conversationId: response.aiConversationId ?? conversationId,
+      targetAgentSpaceKey: response.targetAgentSpaceKey ?? null,
+      targetAgentSpaceId: response.targetAgentSpaceId ?? null,
+      reasonAgainstMove: response.reasonAgainstMove ?? null,
+      isSharingConfirmationRequired: response.isSharingConfirmationRequired === true,
+      isTargetReadByOthers: response.isTargetReadByOthers === true,
+      fileReferencesStayingBehindCount: response.fileReferencesStayingBehindCount ?? 0,
+      isFileCountComplete: response.isFileCountComplete !== false,
+      connectionNamesNotUsableInTarget: Array.isArray(response.connectionNamesNotUsableInTarget) ? response.connectionNamesNotUsableInTarget : [],
+      sourceSpaceMemoriesStayBehind: response.sourceSpaceMemoriesStayBehind === true,
     };
   };
 

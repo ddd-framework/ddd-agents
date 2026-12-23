@@ -2,6 +2,57 @@
 
 ## 3.19.0 (2026-12-23)
 
+### Added (team spaces beside the application's spaces)
+
+- **Several shared spaces per account (team spaces, e.g. one per customer).** New host hook
+  `AgentSpaceAnchorsService::findSharedAudienceKeysOfAccount(Account): string[]` (default: the configured
+  `shared.audienceKey` for a member of it — existing hosts are unchanged). Every place that knew only the configured
+  key asks it: membership, the default key, the space choices (one per key), `isAnchorUsableByAccount()` (a shared
+  space only while its key is among the account's keys, asked fresh at every use, fail closed), the read rights and
+  the search scope. Keyed lookup instead of a read of every shared space: `findSharedAgentSpaceIdsOfAudienceKeys()`
+  (one `IN` over the account's keys, cached 60 s per scope); `findSharedAudienceKeysOfAccountOrDenied()` guards the
+  hook (valid keys once, an exception denies).
+- **Name and icon per account:** host hook `describeSharedAgentSpaceOfAccount(Account, audienceKey)` →
+  `AgentSpaceDescription` (`label`, `icon`, `groupLabel`; default the configured name and icon).
+- **`shared.besideApplicationSpaces`** (default false, `AgentSpaceAnchorsConfiguration::isSharedBesideApplicationSpaces()`):
+  team spaces beside the host's own spaces — a start without a key stays in the host's space; a shared conversation
+  may carry a working context, checked at every use for the WRITING member
+  (`AgentWorkingContextsService::findWritingAccountOfSharedConversation()`), "context unavailable" without its name
+  otherwise.
+- **Moves in every direction**, only by the owner, nothing silently: personal → shared, shared → another shared space,
+  host space → shared need `confirmSharing`; personal or shared → host space through the new route
+  `POST …/{id}/moveToApplicationAgentSpace?targetAgentSpaceId=&confirmSharing=`
+  (`AgentSpaceMovesService::moveConversationToApplicationAgentSpace()`, `findReasonAgainstMoveToApplicationAgentSpace()`,
+  target checked with `requireAgentSpaceUsableByAccount()`, working context cleared; host hook
+  `isMoveIntoApplicationAgentSpaceAllowed()`).
+- **Move preview** (read-only): `GET …/{id}/moveToAgentSpacePreview?agentSpaceKey=` or `?targetAgentSpaceId=`
+  (`AgentSpaceMovePreviewsService`, `AgentSpaceMovePreview`, `AIConversationAgentSpaceMovePreviewGetResponseDto`):
+  `reasonAgainstMove`, `isSharingConfirmationRequired`, `isTargetReadByOthers`, `fileReferencesStayingBehindCount`,
+  `isFileCountComplete`, `connectionNamesNotUsableInTarget`, `sourceSpaceMemoriesStayBehind` (memories never move).
+- **Search and recall:** a shared space counts as searchable only for its members
+  (`AgentSpaceAnchorsService::findAgentSpaceIdsNotSearchableByAccountIdAmong()`, at the choke point where other
+  accounts' personal spaces are left out).
+- `AgentDriveStoresService::findDriveStoreNames()`.
+- **Web:** client methods `moveConversationToApplicationAgentSpace()` and `previewConversationAgentSpaceMove()` (HTTP
+  binding with `hasAgentSpacesRoutes`, polling wrapper), types `ConversationApplicationAgentSpaceMove`,
+  `AgentSpaceMoveTarget`, `ConversationAgentSpaceMovePreview`; `useAgentSpaces()` adds
+  `moveConversationToApplicationSpace` and `previewMove`; `AgentSpaceChip` prop `truncatesLabelWhenNarrow` (default
+  false: unchanged) shows the icon and the name cut with "…" below the narrow-row width
+  (`--agents-space-chip-narrow-label-max-width`).
+
+### Adoption (team spaces)
+
+- Nothing to do for a host that keeps one shared space: the defaults answer as before. No DDL: the `AgentSpaceAnchors`
+  table is unchanged (one row per team space, unique `sharedAudienceKey`).
+- A host with team spaces overrides `findSharedAudienceKeysOfAccount()` (and `describeSharedAgentSpaceOfAccount()`),
+  switches `shared.enabled` and, beside its own spaces, `shared.besideApplicationSpaces` on, and decides the personal
+  space per account in `isAccountAllowedToUsePersonalSpace()` (its default still asks the configured audience).
+- **A space table with a required column of the host** (e.g. a location id `NOT NULL`): the package creates personal
+  and team spaces itself, which carry no such value. Make the column nullable, or fill it in the same-path overrides
+  of `buildNewPersonalAgentSpace()` / `buildNewSharedAgentSpace()` — otherwise the first start in such a space fails.
+- Web: offer the preview before a confirmed move (`previewMove`), and `truncatesLabelWhenNarrow` where team spaces
+  look alike by icon.
+
 ### Added
 
 - **Eval runs in the admin: start, watch, stop.** An operator starts a suite run from the admin, watches its progress

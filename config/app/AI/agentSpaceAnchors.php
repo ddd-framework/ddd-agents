@@ -20,6 +20,11 @@ declare(strict_types=1);
  *   the owner looks at: `AIConversation::$workingContextAgentSpaceId`, checked through
  *   `AgentSpacesService::requireAgentSpaceUsableByAccount()` at every use), and a conversation moves from an
  *   application space into the personal space (never back). Default false: the behaviour of a host without own spaces.
+ * - `shared.besideApplicationSpaces`: the same for the shared kind (team spaces per customer beside the application's
+ *   own spaces): a start without a key stays in the application's own space, a conversation of a shared space may
+ *   carry a working context (checked for the writing member), a conversation moves between an application space and a
+ *   shared space only with the owner's confirmation. Which shared spaces an account belongs to: the host hook
+ *   `AgentSpaceAnchorsService::findSharedAudienceKeysOfAccount()` (default: `audienceKey` for a member of it).
  *
  * Switched on without the table, nothing fails with a database error: a start without a named space runs at account
  * level as before (one warning per process and minute), a start or a move that names a space answers
@@ -33,6 +38,7 @@ return [
         'audienceKey' => 'INTERNAL_ADMINS',
         'name' => 'Admin team',
         'icon' => 'business',
+        'besideApplicationSpaces' => false,
     ],
     'personal' => [
         'enabled' => false,

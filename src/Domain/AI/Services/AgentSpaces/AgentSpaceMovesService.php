@@ -30,19 +30,30 @@ use ReflectionException;
 use Throwable;
 
 /**
- * Switches a conversation between the anchored spaces of its owner ({@see AgentSpaceAnchorsService}).
+ * Switches a conversation between the spaces of its owner: its anchored spaces ({@see AgentSpaceAnchorsService}) and,
+ * with a kind beside the application's own spaces, the application's spaces.
  *
  * - ONLY THE OWNER'S OWN ROOT CONVERSATION moves: its account is the moving account, it is no delegation child, no
  *   external agent started it. Another account's conversation is never read here (the caller reads it under the
  *   caller's read rights; a member of a shared space reads a colleague's conversation, but never moves it).
- * - ONLY BETWEEN SPACES THE OWNER MAY USE: from the shared space of an audience it belongs to or its own personal space,
- *   into the other one. A record space (reserved) never moves, nor does any space without an anchor — except, with the
- *   personal space beside the application's own spaces (`personal.besideApplicationSpaces`), a conversation of an
- *   application space the owner may still use moves into the personal space, and that space becomes its working
- *   context ({@see AgentWorkingContextsService}). Nothing moves from the personal space into an application space.
- * - THE DIRECTION: shared → personal is allowed (the conversation becomes private). personal → shared publishes the
- *   whole conversation to the audience (they read it from then on) and needs the owner's explicit confirmation
- *   (`confirmSharing`) — and {@see self::isMoveIntoSharedSpaceAllowed()} (HOST HOOK, default yes) may refuse it.
+ * - ONLY BETWEEN SPACES THE OWNER MAY USE (each checked fresh): a shared space of one of its audience keys, its own
+ *   personal space, and an application space (a space without an anchor) the application's space-access hook
+ *   ({@see AgentSpacesService::requireAgentSpaceUsableByAccount()}) lets it use. A record space (reserved) never moves.
+ * - THE DIRECTIONS, nothing moves silently:
+ *   - shared → personal: allowed (the conversation becomes private);
+ *   - personal → shared, shared → another shared space, application space → shared (`shared.besideApplicationSpaces`):
+ *     the members of the target's audience read the whole conversation from then on — only with the owner's
+ *     confirmation (`confirmSharing`), and {@see self::isMoveIntoSharedSpaceAllowed()} (HOST HOOK, default yes) may
+ *     refuse it;
+ *   - application space → personal (`personal.besideApplicationSpaces`): allowed while the owner may still use the
+ *     application space;
+ *   - personal or shared → application space ({@see self::moveConversationToApplicationAgentSpace()}; the source kind
+ *     beside the application's spaces): only with `confirmSharing` (the application decides who reads its space), and
+ *     {@see self::isMoveIntoApplicationAgentSpaceAllowed()} (HOST HOOK, default yes) may refuse it.
+ *   A move from an application space makes that space the working context of the moved conversation
+ *   ({@see AgentWorkingContextsService}); a move into an application space clears the working context. Memories never
+ *   move: the memories of the source space stay there, the owner's own memories hold everywhere they held.
+ * - BEFORE A MOVE the client may show what stays behind: {@see AgentSpaceMovePreviewsService}.
  * - NO MOVE WHILE WORK RUNS: a running or queued turn, sub-agents still working, a background job whose end wakes the
  *   conversation, a step waiting for the owner's click: 409 with the reason. The move takes the conversation's run
  *   claim first, so no turn starts while it writes; children, jobs and steps are read again under the claim.
@@ -52,8 +63,9 @@ use Throwable;
  *   learns which space it works in now ({@see self::buildMovedSignalText()}). A step admitted before the move and run
  *   after it is refused (its space differs from the stored one: {@see AgentSpaceAnchorsService::findReasonAgainstToolCall()}).
  *
- * Override points: {@see self::isMoveIntoSharedSpaceAllowed()}, {@see self::buildMovedSignalText()},
- * {@see self::findReasonAgainstMove()}.
+ * Override points: {@see self::isMoveIntoSharedSpaceAllowed()}, {@see self::isMoveIntoApplicationAgentSpaceAllowed()},
+ * {@see self::buildMovedSignalText()}, {@see self::findReasonAgainstMove()},
+ * {@see self::findReasonAgainstMoveToApplicationAgentSpace()}.
  */
 class AgentSpaceMovesService extends Service
 {
@@ -68,6 +80,14 @@ class AgentSpaceMovesService extends Service
     public const string SHARING_NOT_ALLOWED_MESSAGE = 'A conversation of your personal space does not move into the shared space here; start a new shared conversation instead.';
 
     public const string TARGET_KIND_NOT_MOVABLE_MESSAGE = 'A conversation moves only between your personal space and the shared space.';
+
+    public const string SHARING_INTO_SHARED_SPACE_NOT_CONFIRMED_MESSAGE = 'Moving this conversation into that shared space lets every member of its audience read the whole conversation; confirm the sharing to move it.';
+
+    public const string SHARING_INTO_APPLICATION_SPACE_NOT_CONFIRMED_MESSAGE = 'Moving this conversation into that space lets everyone who works in it read the whole conversation; confirm the sharing to move it.';
+
+    public const string APPLICATION_SPACE_NOT_USABLE_MESSAGE = 'The target space is not one you may use.';
+
+    public const string MOVE_INTO_APPLICATION_SPACE_NOT_ALLOWED_MESSAGE = 'This conversation does not move into that space here; start a new conversation there instead.';
 
     public const string WORK_STILL_RUNNING_MESSAGE = 'The conversation is still working (a turn, a sub-agent, a background job or a step waiting for your click); move it once that is done.';
 
@@ -91,24 +111,24 @@ class AgentSpaceMovesService extends Service
             throw new ForbiddenException(AgentSpaceAnchorsService::FEATURE_NOT_AVAILABLE_MESSAGE);
         }
         $agentSpaceAnchorsService->requireKindUsable($targetAgentSpaceKey->kind);
-        $isOwnRootConversation = isset($account->id) && isset($aIConversation->id)
-            && (int)($aIConversation->accountId ?? 0) === (int)$account->id
-            && (($aIConversation->rootConversationId ?? null) === null || (int)$aIConversation->rootConversationId === (int)$aIConversation->id)
-            && ($aIConversation->initiatorType ?? null) !== AIConversation::INITIATOR_TYPE_EXTERNAL_AGENT;
-        if (!$isOwnRootConversation) {
+        if (!$this->isOwnRootConversation($aIConversation, $account)) {
             return static::NOT_OWN_ROOT_CONVERSATION_MESSAGE;
         }
+        $agentSpaceAnchorsConfiguration = $agentSpaceAnchorsService->getConfiguration();
         $currentAgentSpaceId = $aIConversation->agentSpaceId ?? null;
         $currentAnchor = $currentAgentSpaceId !== null ? $agentSpaceAnchorsService->findAnchorOfAgentSpaceId((int)$currentAgentSpaceId) : null;
-        if ($currentAnchor === null && $currentAgentSpaceId !== null && $targetAgentSpaceKey->kind === AgentSpaceAnchor::KIND_PERSONAL
-            && $agentSpaceAnchorsService->getConfiguration()->isPersonalBesideApplicationSpaces()
+        if ($currentAnchor === null && $currentAgentSpaceId !== null
+            && $agentSpaceAnchorsConfiguration->isKindBesideApplicationSpaces($targetAgentSpaceKey->kind)
         ) {
             // beside the application's own spaces: a conversation of such a space moves into the owner's personal space
-            // (never back), while the owner may still use the space it comes from
+            // or (confirmed) into one of its shared spaces, while the owner may still use the space it comes from
             if (!$this->isApplicationAgentSpaceUsableByAccount((int)$currentAgentSpaceId, $account)) {
                 return static::NOT_IN_OWN_ANCHORED_SPACE_MESSAGE;
             }
-            return $agentSpaceAnchorsService->isAllowedToUsePersonalSpaceOrDenied($account) ? null : AgentSpaceAnchorsService::NO_PERSONAL_SPACE_FOR_THE_ACCOUNT_MESSAGE;
+            if ($targetAgentSpaceKey->kind === AgentSpaceAnchor::KIND_PERSONAL) {
+                return $agentSpaceAnchorsService->isAllowedToUsePersonalSpaceOrDenied($account) ? null : AgentSpaceAnchorsService::NO_PERSONAL_SPACE_FOR_THE_ACCOUNT_MESSAGE;
+            }
+            return $this->findReasonAgainstMoveIntoSharedSpace($aIConversation, $account, $targetAgentSpaceKey, $confirmSharing, static::SHARING_INTO_SHARED_SPACE_NOT_CONFIRMED_MESSAGE);
         }
         if ($currentAnchor === null || !($currentAnchor->isShared() || $currentAnchor->isPersonal()) || !$agentSpaceAnchorsService->isAnchorUsableByAccount($currentAnchor, $account)) {
             return static::NOT_IN_OWN_ANCHORED_SPACE_MESSAGE;
@@ -122,17 +142,91 @@ class AgentSpaceMovesService extends Service
             }
             return $agentSpaceAnchorsService->isAllowedToUsePersonalSpaceOrDenied($account) ? null : AgentSpaceAnchorsService::NO_PERSONAL_SPACE_FOR_THE_ACCOUNT_MESSAGE;
         }
-        // into the shared space: only from the personal space, confirmed, allowed, and the target must be the configured audience
-        if (!$currentAnchor->isPersonal() || $targetAgentSpaceKey->sharedAudienceKey !== $agentSpaceAnchorsService->getSharedAudienceKey()) {
+        // into a shared space: from the personal space or from another shared space, confirmed, allowed, and the target
+        // one of the owner's audience keys
+        return $this->findReasonAgainstMoveIntoSharedSpace(
+            $aIConversation,
+            $account,
+            $targetAgentSpaceKey,
+            $confirmSharing,
+            $currentAnchor->isPersonal() ? static::SHARING_NOT_CONFIRMED_MESSAGE : static::SHARING_INTO_SHARED_SPACE_NOT_CONFIRMED_MESSAGE
+        );
+    }
+
+    /**
+     * Why `$aIConversation` may not move into the APPLICATION space `$targetAgentSpaceId` (a space without an anchor)
+     * for `$account`; null = it may. Only the owner's own root conversation of its personal space or of one of its
+     * shared spaces, while that kind runs beside the application's spaces; the target must exist, carry no anchor and
+     * pass the application's space-access hook for the owner; the owner confirms the sharing (`$confirmSharing`); and
+     * {@see self::isMoveIntoApplicationAgentSpaceAllowed()} may refuse it.
+     *
+     * @throws ForbiddenException `feature_not_available` (no kind beside the application's spaces, or the anchors unusable)
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function findReasonAgainstMoveToApplicationAgentSpace(AIConversation $aIConversation, Account $account, int $targetAgentSpaceId, bool $confirmSharing = false): ?string
+    {
+        $agentSpaceAnchorsService = $this->getAgentSpaceAnchorsService();
+        $agentSpaceAnchorsConfiguration = $agentSpaceAnchorsService->getConfiguration();
+        if (!$agentSpaceAnchorsConfiguration->isAnyKindBesideApplicationSpaces() || !$agentSpaceAnchorsService->areAnchorsUsable()) {
+            throw new ForbiddenException(AgentSpaceAnchorsService::FEATURE_NOT_AVAILABLE_MESSAGE);
+        }
+        if (!$this->isOwnRootConversation($aIConversation, $account)) {
+            return static::NOT_OWN_ROOT_CONVERSATION_MESSAGE;
+        }
+        $currentAgentSpaceId = $aIConversation->agentSpaceId ?? null;
+        $currentAnchor = $currentAgentSpaceId !== null ? $agentSpaceAnchorsService->findAnchorOfAgentSpaceId((int)$currentAgentSpaceId) : null;
+        $currentKind = $currentAnchor?->findKind();
+        if ($currentAnchor === null || $currentKind === null || !$agentSpaceAnchorsConfiguration->isKindBesideApplicationSpaces($currentKind)
+            || !$agentSpaceAnchorsService->isAnchorUsableByAccount($currentAnchor, $account)) {
+            return static::NOT_IN_OWN_ANCHORED_SPACE_MESSAGE;
+        }
+        if ($targetAgentSpaceId === (int)$currentAgentSpaceId) {
+            return static::ALREADY_IN_TARGET_SPACE_MESSAGE;
+        }
+        if ($targetAgentSpaceId < 1 || $agentSpaceAnchorsService->findAnchorOfAgentSpaceId($targetAgentSpaceId) !== null
+            || !$this->isApplicationAgentSpaceUsableByAccount($targetAgentSpaceId, $account)) {
+            return static::APPLICATION_SPACE_NOT_USABLE_MESSAGE;
+        }
+        $targetAgentSpace = $this->findAgentSpacePastRights($targetAgentSpaceId);
+        if ($targetAgentSpace === null || !$this->isMoveIntoApplicationAgentSpaceAllowedOrDenied($aIConversation, $account, $targetAgentSpace)) {
+            return static::MOVE_INTO_APPLICATION_SPACE_NOT_ALLOWED_MESSAGE;
+        }
+        return $confirmSharing ? null : static::SHARING_INTO_APPLICATION_SPACE_NOT_CONFIRMED_MESSAGE;
+    }
+
+    /**
+     * The checks of a move into the shared space `$targetAgentSpaceKey`: one of the account's audience keys, allowed by
+     * {@see self::isMoveIntoSharedSpaceAllowed()}, confirmed (else `$notConfirmedMessage`).
+     */
+    protected function findReasonAgainstMoveIntoSharedSpace(
+        AIConversation $aIConversation,
+        Account $account,
+        AgentSpaceKey $targetAgentSpaceKey,
+        bool $confirmSharing,
+        string $notConfirmedMessage
+    ): ?string {
+        if ($targetAgentSpaceKey->kind !== AgentSpaceAnchor::KIND_SHARED) {
             return static::TARGET_KIND_NOT_MOVABLE_MESSAGE;
         }
-        if (!$agentSpaceAnchorsService->isMemberOfSharedAudienceOrDenied($account, (string)$targetAgentSpaceKey->sharedAudienceKey)) {
+        if (!$this->getAgentSpaceAnchorsService()->isMemberOfSharedAudienceOrDenied($account, (string)$targetAgentSpaceKey->sharedAudienceKey)) {
             return AgentSpaceAnchorsService::NOT_A_MEMBER_OF_THE_SHARED_AUDIENCE_MESSAGE;
         }
         if (!$this->isMoveIntoSharedSpaceAllowed($aIConversation, $account)) {
             return static::SHARING_NOT_ALLOWED_MESSAGE;
         }
-        return $confirmSharing ? null : static::SHARING_NOT_CONFIRMED_MESSAGE;
+        return $confirmSharing ? null : $notConfirmedMessage;
+    }
+
+    /** Whether `$aIConversation` is a root conversation of `$account` itself that no external agent started */
+    protected function isOwnRootConversation(AIConversation $aIConversation, Account $account): bool
+    {
+        return isset($account->id) && isset($aIConversation->id)
+            && (int)($aIConversation->accountId ?? 0) === (int)$account->id
+            && (($aIConversation->rootConversationId ?? null) === null || (int)$aIConversation->rootConversationId === (int)$aIConversation->id)
+            && ($aIConversation->initiatorType ?? null) !== AIConversation::INITIATOR_TYPE_EXTERNAL_AGENT;
     }
 
     /**
@@ -192,6 +286,58 @@ class AgentSpaceMovesService extends Service
             throw new ConflictException(static::WORK_STILL_RUNNING_MESSAGE);
         }
         $targetAgentSpace = $this->getAgentSpaceAnchorsService()->findOrCreateAgentSpaceOfKey($account, $targetAgentSpaceKey);
+        $fromAgentSpaceId = (int)$aIConversation->agentSpaceId;
+        $movedConversation = $this->moveConversationIntoAgentSpace($aIConversation, $targetAgentSpace, false);
+        $this->keepApplicationAgentSpaceAsWorkingContext($movedConversation, $account, $fromAgentSpaceId);
+        if ($driveTurn) {
+            $this->driveTurnWithMovedSignal($movedConversation, $fromAgentSpaceId);
+        }
+        return $movedConversation;
+    }
+
+    /**
+     * Moves `$aIConversation` into the APPLICATION space `$targetAgentSpaceId` (see
+     * {@see self::findReasonAgainstMoveToApplicationAgentSpace()}), clears its working context and drives one turn with
+     * the move's signal (`$driveTurn` false: the columns are written and nothing else happens).
+     *
+     * @return AIConversation the moved conversation, with its new space
+     * @throws BadRequestException when the conversation may not move (the reason)
+     * @throws ConflictException while its work still runs
+     * @throws ForbiddenException `feature_not_available`
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     * @throws Throwable
+     */
+    public function moveConversationToApplicationAgentSpace(
+        AIConversation $aIConversation,
+        Account $account,
+        int $targetAgentSpaceId,
+        bool $confirmSharing = false,
+        bool $driveTurn = true
+    ): AIConversation {
+        $reasonAgainstMove = $this->findReasonAgainstMoveToApplicationAgentSpace($aIConversation, $account, $targetAgentSpaceId, $confirmSharing);
+        if ($reasonAgainstMove !== null) {
+            throw new BadRequestException($reasonAgainstMove);
+        }
+        if ($this->isWorkStillRunning($aIConversation)) {
+            throw new ConflictException(static::WORK_STILL_RUNNING_MESSAGE);
+        }
+        $targetAgentSpace = $this->findAgentSpacePastRights($targetAgentSpaceId)
+            ?? throw new BadRequestException(static::APPLICATION_SPACE_NOT_USABLE_MESSAGE);
+        return $this->moveConversationIntoAgentSpace($aIConversation, $targetAgentSpace, $driveTurn, true);
+    }
+
+    /**
+     * The move itself, after its checks: the run claim, the work check under it, the guarded write of the space column
+     * (and, into an application space, the clearing of the working context), the claim released, then one turn with the
+     * move's signal (`$driveTurn`).
+     *
+     * @throws ConflictException
+     * @throws Throwable
+     */
+    protected function moveConversationIntoAgentSpace(AIConversation $aIConversation, AgentSpace $targetAgentSpace, bool $driveTurn, bool $clearsWorkingContext = false): AIConversation
+    {
         $targetAgentSpaceId = (int)AgentSpace::getIdOfStoredAgentSpace($targetAgentSpace);
         $fromAgentSpaceId = (int)$aIConversation->agentSpaceId;
         /** @var AIConversationRunClaimsService $aIConversationRunClaimsService */
@@ -213,17 +359,56 @@ class AgentSpaceMovesService extends Service
         }
         $aIConversation->agentSpaceId = $targetAgentSpaceId;
         $aIConversation->agentSpace = $targetAgentSpace;
-        $this->keepApplicationAgentSpaceAsWorkingContext($aIConversation, $account, $fromAgentSpaceId);
+        if ($clearsWorkingContext) {
+            $this->clearWorkingContextOfMovedConversation($aIConversation);
+        }
         if ($driveTurn) {
-            /** @var AIConversationTurnSignalsService $aIConversationTurnSignalsService */
-            $aIConversationTurnSignalsService = DDDService::instance()->getService(AIConversationTurnSignalsService::class);
-            $aIConversationTurnSignalsService->injectSignal(
-                $aIConversation,
-                $this->buildMovedSignalText($fromAgentSpaceId, $targetAgentSpaceId),
-                AIConversationMessage::SIGNAL_SOURCE_FRONTEND_WIDGET_CLICK
-            );
+            $this->driveTurnWithMovedSignal($aIConversation, $fromAgentSpaceId);
         }
         return $aIConversation;
+    }
+
+    /**
+     * One turn of the moved conversation with the move's signal ({@see self::buildMovedSignalText()})
+     *
+     * @throws Throwable
+     */
+    protected function driveTurnWithMovedSignal(AIConversation $aIConversation, int $fromAgentSpaceId): void
+    {
+        /** @var AIConversationTurnSignalsService $aIConversationTurnSignalsService */
+        $aIConversationTurnSignalsService = DDDService::instance()->getService(AIConversationTurnSignalsService::class);
+        $aIConversationTurnSignalsService->injectSignal(
+            $aIConversation,
+            $this->buildMovedSignalText($fromAgentSpaceId, (int)$aIConversation->agentSpaceId),
+            AIConversationMessage::SIGNAL_SOURCE_FRONTEND_WIDGET_CLICK
+        );
+    }
+
+    /**
+     * After a move into an application space: the conversation carries no working context there (the column is cleared
+     * while it exists; a failure leaves the stored id, which reads as unavailable).
+     */
+    protected function clearWorkingContextOfMovedConversation(AIConversation $aIConversation): void
+    {
+        /** @var AgentWorkingContextSchemaService $agentWorkingContextSchemaService */
+        $agentWorkingContextSchemaService = DDDService::instance()->getService(AgentWorkingContextSchemaService::class);
+        if (!$agentWorkingContextSchemaService->isWorkingContextColumnAvailable()) {
+            return;
+        }
+        try {
+            $sqlDialect = EntityManagerFactory::getDialect();
+            $conversationModelClass = AgentWorkingContextSchemaService::findConversationModelClass();
+            EntityManagerFactory::getInstance()->getConnection()->executeStatement(
+                'UPDATE ' . $sqlDialect->quote($conversationModelClass::getTableName())
+                . ' SET ' . $sqlDialect->quote('workingContextAgentSpaceId') . ' = NULL WHERE ' . $sqlDialect->quote('id') . ' = ? AND '
+                . $sqlDialect->quote('agentSpaceId') . ' = ?',
+                [(int)$aIConversation->id, (int)$aIConversation->agentSpaceId]
+            );
+            DoctrineEntityRegistry::getInstance()->forgetEntity(AIConversation::getRepoClassInstance()::class, (int)$aIConversation->id);
+            $aIConversation->workingContextAgentSpaceId = null;
+        } catch (Throwable) {
+            // the stored context stays and reads as unavailable outside a personal or shared space
+        }
     }
 
     /**
@@ -235,14 +420,7 @@ class AgentSpaceMovesService extends Service
     {
         /** @var AgentSpacesService $agentSpacesService */
         $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
-        DDDService::instance()->deactivateEntityRightsRestrictions();
-        try {
-            $agentSpace = $agentSpacesService->find($agentSpaceId, false);
-        } catch (Throwable) {
-            $agentSpace = null;
-        } finally {
-            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
-        }
+        $agentSpace = $this->findAgentSpacePastRights($agentSpaceId);
         if (!$agentSpace instanceof AgentSpace) {
             return false;
         }
@@ -254,9 +432,28 @@ class AgentSpaceMovesService extends Service
         }
     }
 
+    /** The space `$agentSpaceId`, read past the rights; null when it is gone or the read fails */
+    protected function findAgentSpacePastRights(int $agentSpaceId): ?AgentSpace
+    {
+        if ($agentSpaceId < 1) {
+            return null;
+        }
+        /** @var AgentSpacesService $agentSpacesService */
+        $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $agentSpace = $agentSpacesService->find($agentSpaceId, false);
+        } catch (Throwable) {
+            $agentSpace = null;
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        return $agentSpace instanceof AgentSpace ? $agentSpace : null;
+    }
+
     /**
-     * After a move from an application space (no anchor) into the personal space: that space becomes the moved
-     * conversation's working context ({@see AgentWorkingContextsService}), checked like a start's. Nothing when the
+     * After a move from an application space (no anchor) into the personal space or a shared space: that space becomes
+     * the moved conversation's working context ({@see AgentWorkingContextsService}), checked like a start's. Nothing when the
      * feature or its column is missing or the check says no: the move itself stands.
      */
     protected function keepApplicationAgentSpaceAsWorkingContext(AIConversation $aIConversation, Account $account, int $fromAgentSpaceId): void
@@ -278,12 +475,33 @@ class AgentSpaceMovesService extends Service
     }
 
     /**
-     * HOST HOOK: whether a conversation of the owner's personal space may move into the shared space once the owner
-     * confirmed the sharing. Default: yes. An application that never publishes a private conversation answers false.
+     * HOST HOOK: whether a conversation may move into a shared space once the owner confirmed the sharing (from the
+     * personal space, another shared space or an application space). Default: yes. An application that never
+     * publishes a private conversation answers false.
      */
     protected function isMoveIntoSharedSpaceAllowed(AIConversation $aIConversation, Account $account): bool
     {
         return true;
+    }
+
+    /**
+     * HOST HOOK: whether a conversation of the owner's personal or shared space may move into the application space
+     * `$targetAgentSpace` once the owner confirmed the sharing. Default: yes. An exception denies (logged by nobody: a
+     * refusal names its reason).
+     */
+    protected function isMoveIntoApplicationAgentSpaceAllowed(AIConversation $aIConversation, Account $account, AgentSpace $targetAgentSpace): bool
+    {
+        return true;
+    }
+
+    /** {@see self::isMoveIntoApplicationAgentSpaceAllowed()}; an exception denies */
+    protected function isMoveIntoApplicationAgentSpaceAllowedOrDenied(AIConversation $aIConversation, Account $account, AgentSpace $targetAgentSpace): bool
+    {
+        try {
+            return $this->isMoveIntoApplicationAgentSpaceAllowed($aIConversation, $account, $targetAgentSpace);
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     /**
@@ -301,7 +519,8 @@ class AgentSpaceMovesService extends Service
             static::MOVED_SIGNAL_TEXT,
             $agentSpaceAnchorsService->findAnchoredAgentSpaceName($fromAgentSpaceId)
                 ?? ($agentSpaceAnchorsService->findAnchorOfAgentSpaceId($fromAgentSpaceId) === null ? AgentApplicationWording::current()->agentSpaceName : 'previous space'),
-            $agentSpaceAnchorsService->findAnchoredAgentSpaceName($toAgentSpaceId) ?? 'new space'
+            $agentSpaceAnchorsService->findAnchoredAgentSpaceName($toAgentSpaceId)
+                ?? ($agentSpaceAnchorsService->findAnchorOfAgentSpaceId($toAgentSpaceId) === null ? AgentApplicationWording::current()->agentSpaceName : 'new space')
         );
     }
 

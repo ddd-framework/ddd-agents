@@ -919,7 +919,7 @@ class SemanticSearchService extends Service
                 $authorizingAgentSpaceIds[] = $agentSpaceId;
             }
         }
-        // a personal space of another account never authorizes (a reader of every row excepted)
+        // a personal space of another account never authorizes, a shared space only its members (a reader of every row excepted)
         /** @var AgentAccountRightsService $agentAccountRightsService */
         $agentAccountRightsService = DDDService::instance()->getService(AgentAccountRightsService::class);
         if (!$agentAccountRightsService->isAccountReaderOfAllAgentRows($readerAccount)) {
@@ -927,7 +927,7 @@ class SemanticSearchService extends Service
             $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
             $authorizingAgentSpaceIds = array_values(array_diff(
                 $authorizingAgentSpaceIds,
-                $agentSpaceAnchorsService->findPersonalAgentSpaceIdsOfOtherAccountsAmong($authorizingAgentSpaceIds, (int)$readerAccount->id)
+                $agentSpaceAnchorsService->findAgentSpaceIdsNotSearchableByAccountIdAmong($authorizingAgentSpaceIds, (int)$readerAccount->id)
             ));
         }
         $readableConversationIds = array_merge(

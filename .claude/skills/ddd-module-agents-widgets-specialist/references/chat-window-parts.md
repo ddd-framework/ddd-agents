@@ -114,6 +114,7 @@ const spaces: AgentSpaceChoice[] = [
 | `ofConversation` | the chip of a conversation that exists: heading "Space of this conversation" instead of "Space of the new conversation"; what a pick does (move, or start a new conversation) is the host's |
 | `hint` | a host line under the list's heading (e.g. what a pick does to a running conversation) |
 | `isIconOnly`, `iconOnlyBelowRowWidth` | the icon without the name: `true` always, `false` never, absent automatic while the composer row around the chip (measured with a `ResizeObserver`: the closest ancestor with `AGENTS_COMPOSER_ROW_ATTRIBUTE` `data-agents-composer-row`, which `ConversationMessageInput` sets on its bottom action row and its root; else the chip's parent — a host with a composer of its own sets it on its toolbar, never on a start group of chips) is narrower than `iconOnlyBelowRowWidth` (default `AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH`, 480 px); the name stays the accessible name, the tooltip and the list; a space without an icon always shows its name; the trigger then carries `data-icon-only` |
+| `truncatesLabelWhenNarrow` | default false; in the automatic mode a narrow row shows the icon AND the name cut with "…" (`--agents-space-chip-narrow-label-max-width`, 96 px; the name carries `data-label-truncated`) instead of the icon alone; `isIconOnly` wins |
 | `listSide`, `renderTooltip`, `className`, `triggerClassName`, `testId` | the list `above` (default, the bottom row) or `below`; the host's tooltip (label "Space: …"); test ids `<testId>-trigger`, `-list`, `-option-<key>`, default `agent-space-chip` |
 
 The note after a switch is the host's text in `AgentSpaceSwitchNote` (`note`, null draws nothing; test id
@@ -140,10 +141,11 @@ matches.".
 The package's anchored spaces (backend `AgentConversationAgentSpacesTrait`, `ddd-module-agents-specialist` ›
 agent-space-anchors.md) feed the chip through `useAgentSpaces()` (`UseAgentSpacesOptions`: `client`, `top`,
 `renderIcon`; `UseAgentSpacesResult`: `page`, `spaces`, `defaultSpaceKey`, `isAvailable`, `isLoading`, `hasFailed`,
-`search`, `reload`, `moveConversation`). It reads the client's `listAgentSpaces` (contract `ListedAgentSpacesPage` of
+`search`, `reload`, `moveConversation`, `moveConversationToApplicationSpace`, `previewMove`). It reads the client's `listAgentSpaces` (contract `ListedAgentSpacesPage` of
 `ListedAgentSpace`, `AgentSpaceKind`, query `AgentSpacesQuery`) and moves with `moveConversationToAgentSpace`
-(`ConversationAgentSpaceMove`; a personal → shared move needs `confirmSharing`, ask the owner first). The HTTP binding
-offers both with `hasAgentSpacesRoutes: true` (wire `WireAgentSpacesResponse`, `WireAgentSpaceChoice`,
+(`ConversationAgentSpaceMove`; a personal → shared move needs `confirmSharing`, ask the owner first), moves into an
+application space with `moveConversationToApplicationAgentSpace` (always confirmed) and shows what stays behind with
+`previewConversationAgentSpaceMove` (`ConversationAgentSpaceMovePreview`, read-only). The HTTP binding offers them with `hasAgentSpacesRoutes: true` (wire `WireAgentSpacesResponse`, `WireAgentSpaceChoice`,
 `WireConversationAgentSpaceMoveResponse`, mapper `mapWireAgentSpaceChoice`). `mapListedAgentSpacesToChoices()` maps a
 page for the chip and leaves the reserved record spaces out; `renderListedAgentSpaceIcon()` draws the space's package
 icon (else `business` shared, `user` personal).

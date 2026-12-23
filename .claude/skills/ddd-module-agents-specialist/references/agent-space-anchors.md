@@ -2,8 +2,20 @@
 
 **Reader:** host developer
 
-Contents: the pieces · rights · host hooks · start, switch, history · work checks · data flow between kinds · the
-personal space beside the host's own spaces (working context) · web · traps.
+Contents: what an anchor is · the pieces · rights · host hooks · start, switch, history · work checks · data flow
+between kinds · the personal space beside the host's own spaces (working context) · team spaces (several shared spaces)
+· shared spaces beside the host's own spaces · moves in every direction · the move preview · the personal space off
+per account · a host whose space has required columns · web · traps.
+
+## What an anchor is
+
+An `AgentSpaceAnchor` says what a space is FOR: it ties one `AgentSpace` to an account (`PERSONAL`: that account's
+personal space), to an audience key (`SHARED`: the shared space of an audience — the internal admins, or the team of
+one customer, `customer-42`) or, reserved, to one record of the host (`RECORD`). A space without an anchor is a space
+of the application (the host's own spaces, [agent-space.md](agent-space.md)). The anchors are a table of their own
+(`AgentSpaceAnchors`), so the host's space table stays unchanged; the name a host sees carries its own
+`Base.Database.tablePrefix` (e.g. EntityAgentSpaceAnchors with the prefix Entity). It is not called "owner" on purpose: only a personal
+space has an owner, a shared space belongs to its whole audience and a record space to its record.
 
 The package's own standard for "where the agent works" when a host has no entity of its own to anchor spaces on:
 ONE shared space of an audience (e.g. the internal admins) and one personal space per account. Opt-in per kind, off by
@@ -15,14 +27,16 @@ personal space beside the host's own spaces").
 
 | Piece | What it is |
 |---|---|
-| `config/app/AI/agentSpaceAnchors.php` (`AI.agentSpaceAnchors`) | `shared.enabled`, `shared.audienceKey` (default `INTERNAL_ADMINS`), `shared.name`, `shared.icon`; `personal.enabled`, `personal.name`, `personal.icon`, `personal.besideApplicationSpaces` (default false). `icon` is a package icon name of the web client (`AGENTS_ICON_NAMES`) |
-| `AgentSpaceAnchorsConfiguration` | the file as a value object (`current()`, `isKindEnabled()`, `isPersonalBesideApplicationSpaces()`; the record kind is never enabled in this release) |
+| `config/app/AI/agentSpaceAnchors.php` (`AI.agentSpaceAnchors`) | `shared.enabled`, `shared.audienceKey` (default `INTERNAL_ADMINS`), `shared.name`, `shared.icon`, `shared.besideApplicationSpaces` (default false); `personal.enabled`, `personal.name`, `personal.icon`, `personal.besideApplicationSpaces` (default false). `icon` is a package icon name of the web client (`AGENTS_ICON_NAMES`) |
+| `AgentSpaceAnchorsConfiguration` | the file as a value object (`current()`, `isKindEnabled()`, `isPersonalBesideApplicationSpaces()`, `isSharedBesideApplicationSpaces()`, `isKindBesideApplicationSpaces()`, `isAnyKindBesideApplicationSpaces()`, `isValidSharedAudienceKey()`; the record kind is never enabled in this release) |
+| `AgentSpaceDescription` | how one shared space is named for one account: `label`, `icon`, `groupLabel` (the answer of `describeSharedAgentSpaceOfAccount()`) |
+| `AgentSpaceMovePreview`, `AgentSpaceMovePreviewsService` | what a move would leave behind, read before it (section "The move preview") |
 | `AgentSpaceAnchor` (table `AgentSpaceAnchors`, `DBAgentSpaceAnchor`) | one row per anchored space: `agentSpaceId` (unique), `kind` (`SHARED`, `PERSONAL`; `RECORD` reserved), `sharedAudienceKey` (unique), `personalAccountId` (unique), `recordKind` + `recordId` (reserved, unique together). The record columns exist now, so the record spaces of a later release add rows, not a migration |
 | `AgentSpaceKey` | the wire key: `shared:<audienceKey>`, `personal`, `record:<kind>:<id>` (reserved). `fromString()` answers null for anything else |
 | `AgentSpaceChoice`, `AgentSpaceChoices`, `AgentSpaceChoicesPage` | one listed space (key, kind, label, icon, group, `agentSpaceId`, `isReadByOthers`, `isDefault`, reserved `recordKind` / `recordId`), the set, one page |
 | `AgentSpaceAnchorsService` | availability, the host hooks, find-or-create, the work checks, the list |
-| `AgentSpaceMovesService` | the switch of a conversation between the owner's spaces |
-| `AgentConversationAgentSpacesTrait` | `GET …/agentSpaces`, `POST …/{id}/moveToAgentSpace` |
+| `AgentSpaceMovesService` | the switch of a conversation between the owner's spaces (section "Moves in every direction") |
+| `AgentConversationAgentSpacesTrait` | `GET …/agentSpaces`, `POST …/{id}/moveToAgentSpace`, `POST …/{id}/moveToApplicationAgentSpace`, `GET …/{id}/moveToAgentSpacePreview`, `POST …/{id}/workingContext` |
 | `app:agent:space-anchors:ensure` (`--accountId`), `app:agent:space-anchors:list` (`--format=json`) | create the shared (and a personal) space; list the anchors |
 
 The table: `app:entity:show-sql AgentSpaceAnchor` or the schema diff; the package ships `DBAgentSpaceAnchorModel`.
@@ -52,6 +66,11 @@ The table: `app:entity:show-sql AgentSpaceAnchor` or the schema diff; the packag
   `SemanticSearchService::findIdsOfConversationsReadableInSearchScope()` never lets one authorize a read, whatever
   `AI.conversationRecall.agentSpaceAuthorizesReading` says. The reader's own personal space stays searchable. Nothing
   while the anchor table is missing (no personal space exists).
+- **Shared spaces of other audiences** (team spaces of other customers): at the same choke point a shared space counts
+  as searchable only for its members — `AgentSpaceAnchorsService::findAgentSpaceIdsNotSearchableByAccountIdAmong()`
+  (the personal spaces of others plus the shared spaces whose audience key is not among the reader's keys, asked
+  fresh; with the shared kind off every shared space) is what `DBAIConversations::withoutPersonalAgentSpacesOfOtherAccounts()`
+  and the reader's filter of the search leave out.
 - **Write routes and drives**: every path that writes into a conversation on a caller's behalf resolves it under the
   write rights — `AIConversationsService::findWritableByCustomer()` (404 like a missing conversation),
   `AIConversationsService::findUnderUpdateRights()` / `DBAIConversation::findUnderUpdateRights()` (null) — before any
@@ -70,14 +89,18 @@ The table: `app:entity:show-sql AgentSpaceAnchor` or the schema diff; the packag
 | Hook | Default |
 |---|---|
 | `isAccountMemberOfSharedAudience(Account, audienceKey)` | `AgentAccountRightsService::isAccountReaderOfAllAgentRows()` |
-| `isAccountAllowedToUsePersonalSpace(Account)` | a member of the shared audience |
-| `findDefaultAgentSpaceKeyOfAccount(Account)` | shared for a member, else personal when allowed, else null (account level); always null with `personal.besideApplicationSpaces` (the host's own start decides) |
-| `buildNewSharedAgentSpace()`, `buildNewPersonalAgentSpace()` | a plain `AgentSpace` (personal: `accountId` = owner) |
+| `findSharedAudienceKeysOfAccount(Account): string[]` | the configured `shared.audienceKey` when `isAccountMemberOfSharedAudience()` says yes, else none — a host with one shared space is unchanged. Every place that knew only the configured key asks it: membership (`isMemberOfSharedAudienceOrDenied()`, `findSharedAudienceKeysOfMember()`), the default key, the space choices, `isAnchorUsableByAccount()`, the read rights of anchors, spaces and conversations, the search scope. Guarded by `findSharedAudienceKeysOfAccountOrDenied()`: valid keys only, each once, at most `MAX_SHARED_AUDIENCE_KEYS_PER_ACCOUNT`, an exception = no key |
+| `describeSharedAgentSpaceOfAccount(Account, audienceKey): AgentSpaceDescription` | the configured `shared.name` / `shared.icon` (guarded by `describeSharedAgentSpaceOfAccountOrDefault()`: an exception or an empty label keeps the default) |
+| `isAccountAllowedToUsePersonalSpace(Account)` | a member of the shared audience; independent of the shared spaces (section "The personal space off per account") |
+| `findDefaultAgentSpaceKeyOfAccount(Account)` | the first audience key of the account, else personal when allowed, else null (account level); always null with `personal.besideApplicationSpaces` or `shared.besideApplicationSpaces` (the host's own start decides) |
+| `buildNewSharedAgentSpace()`, `buildNewPersonalAgentSpace()` | a plain `AgentSpace` (personal: `accountId` = owner); a host whose space has required columns fills them here (section "A host whose space has required columns") |
 | `findExistingAgentSpaceToAdoptAsShared()`, `findExistingAgentSpaceToAdoptAsPersonal()` | none (a new space is created) |
 
-`AgentSpaceMovesService::isMoveIntoSharedSpaceAllowed()` (default yes) narrows the sharing of a conversation.
-Membership is asked fresh at every check; an exception in a hook counts as "no" and is logged. Only the anchor rows and
-the table check are cached, keyed by the database scope (60 s; a missing table is read again after 60 s).
+`AgentSpaceMovesService::isMoveIntoSharedSpaceAllowed()` (default yes) narrows the sharing of a conversation,
+`AgentSpaceMovesService::isMoveIntoApplicationAgentSpaceAllowed()` (default yes) a move into a host space.
+Membership is asked fresh at every check; an exception in a hook counts as "no" and is logged. Only the anchor rows,
+the space id per audience key and the table check are cached, keyed by the database scope (60 s; a missing table is read
+again after 60 s).
 
 ## Start, switch, history
 
@@ -86,7 +109,8 @@ the table check are cached, keyed by the database scope (60 s; a missing table i
   (`403`, `400 unknown_agent_space_key`), never account level instead. No key: the account's default, or account level.
 - **Switch** (`POST …/{id}/moveToAgentSpace?agentSpaceKey=&confirmSharing=`): only the caller's own root conversation,
   from one of its anchored spaces into another: shared → own personal; own personal → shared only with
-  `confirmSharing=true` (`sharing_not_confirmed` otherwise). A record target answers `403 feature_not_available`.
+  `confirmSharing=true` (`sharing_not_confirmed` otherwise); every direction: section "Moves in every direction". A
+  record target answers `403 feature_not_available`.
   Refused with `409` while a turn runs or is owed, a sub-agent runs, background work that wakes the conversation waits,
   or a step waits for the owner's click — checked before and again under the move's own run claim; the column is
   written with a guarded update (`WHERE agentSpaceId = <from>`). Then one turn is driven with the switch's note.
@@ -238,8 +262,9 @@ What changes with `personal.besideApplicationSpaces` (`AgentSpaceAnchorsConfigur
   its name. Never in the cached prefix.
 - **Moves.** A conversation of a host space the owner may still use moves into the personal space
   (`POST …/{id}/moveToAgentSpace` with the key `personal`); the space it came from becomes its working context
-  (`AIConversationAgentSpaceMovePostResponseDto::$workingContextAgentSpaceId`). Nothing moves from the personal space
-  into a host space: a move targets only anchored kinds, and the working context moves no content.
+  (`AIConversationAgentSpaceMovePostResponseDto::$workingContextAgentSpaceId`). Back into a host space only through
+  `POST …/{id}/moveToApplicationAgentSpace` with `confirmSharing` (section "Moves in every direction"); the working
+  context itself moves no content.
 - **Continue in the personal space.** In a host space a conversation is read by others (`isConversationReadByOthers()`
   answers true for a space without an anchor), so an owner-only connection offers `ContinueInPersonalSpace`; the block
   carries `workingContextAgentSpaceId` (the host space) and the web hook `startConversationInPersonalSpace(ownerText,
@@ -254,16 +279,140 @@ conversation's column, the client context), and `AgentModelInput::getLocalSituat
 could tell the model. It would have to repeat the access check itself, keep the package's tools on the personal space
 and the read rule of personal conversations, which the package path now does.
 
+## Team spaces (several shared spaces)
+
+A host with one team space per customer answers several audience keys: `findSharedAudienceKeysOfAccount()` names the
+keys of the account (e.g. `customer-42` for every account of customer 42), `describeSharedAgentSpaceOfAccount()` names
+the space (the customer's name, an icon, a group heading). Every key is one shared space, created on its first use
+(`findOrCreateSharedAgentSpace()`, the unique `sharedAudienceKey` decides a race) — no DDL beyond the anchors table.
+
+- **Usable only for a member, fresh at every use:** `isAnchorUsableByAccount()` answers yes for a SHARED anchor only when
+  its key is among the account's keys now; a revoked membership stops the next turn, tool call, schedule firing and
+  search. A key that is no key of the account answers `403` on a start (`This space does not exist here.`; the
+  configured key of a non-member: `not a member`).
+- **Keyed lookups:** `findSharedAgentSpaceIdsOfMember()` and the choices read the spaces of the account's keys with one
+  `IN` over those keys (`findSharedAgentSpaceIdsOfAudienceKeys()`), never every shared space; each answer (a missing
+  space too) is kept 60 s per scope, at most `MAX_CACHED_SHARED_AUDIENCE_KEYS` keys. The protected
+  `findSharedAgentSpaceIdsByAudienceKey()` (every shared anchor) stays for a host's code, the package no longer calls it.
+- **The list** (`GET …/agentSpaces`) offers one choice per key in the hook's order, labelled by the description; the
+  first key is the default of a start without a key (unless a kind runs beside the host's spaces).
+- **Read rights:** the members of an audience read its conversations (`applyConversationReadRights()`), never those of
+  another customer's team space; search and recall: section "Rights".
+
+## Shared spaces beside the host's own spaces
+
+`shared.besideApplicationSpaces` (`AgentSpaceAnchorsConfiguration::isSharedBesideApplicationSpaces()`) does for the
+shared kind what `personal.besideApplicationSpaces` does for the personal one:
+
+- **Start:** a start without a key stays in the host's own space (`findDefaultAgentSpaceKeyOfAccount()` answers null);
+  a team space only by its key (`agentSpaceKey=shared:customer-42`).
+- **Working context:** a conversation of a shared space may name one of the host's spaces as its working context, set
+  at the start, by `POST …/{id}/workingContext` (the owner's own root conversation) or by a move from a host space. It
+  is checked at every use for the WRITING member, not the conversation's owner
+  (`AgentWorkingContextsService::findWritingAccountOfSharedConversation()`, override point: the authenticated account,
+  else the owner): that member must still be in the audience and pass `requireAgentSpaceUsableByAccount()` for the
+  context space; else the context is `UNAVAILABLE`, no tool defaults to it and the model reads "not available" without
+  its name. The model's line says "works in a shared space". A shared conversation without the switch carries none
+  (`NOT_IN_PERSONAL_OR_SHARED_SPACE_MESSAGE` names both kinds while the shared kind runs beside).
+- **Moves:** section "Moves in every direction".
+
+## Moves in every direction
+
+Only the conversation's owner moves its own root conversation, never while work runs (409), each target checked fresh.
+Nothing moves silently: wherever others read the target, `confirmSharing=true` is required.
+
+| From → to | Route | Condition |
+|---|---|---|
+| shared → own personal | `POST …/{id}/moveToAgentSpace?agentSpaceKey=&confirmSharing=` (key `personal`) | the owner has a personal space |
+| own personal → shared | `POST …/{id}/moveToAgentSpace?agentSpaceKey=&confirmSharing=` (key `shared:<key>`, confirmed) | the key is one of the owner's (`SHARING_NOT_CONFIRMED_MESSAGE` without the confirmation) |
+| shared → another shared space | `POST …/{id}/moveToAgentSpace?agentSpaceKey=&confirmSharing=` (key `shared:<key>`, confirmed) | the target key is one of the owner's (`SHARING_INTO_SHARED_SPACE_NOT_CONFIRMED_MESSAGE`) |
+| host space → own personal | `POST …/{id}/moveToAgentSpace?agentSpaceKey=&confirmSharing=` (key `personal`) | `personal.besideApplicationSpaces`, the owner may still use the host space; it becomes the working context |
+| host space → shared | `POST …/{id}/moveToAgentSpace?agentSpaceKey=&confirmSharing=` (key `shared:<key>`, confirmed) | `shared.besideApplicationSpaces`, the host space still usable, the key one of the owner's; the host space becomes the working context |
+| own personal or shared → host space | `POST …/{id}/moveToApplicationAgentSpace?targetAgentSpaceId=&confirmSharing=` (confirmed) | the source kind runs beside the host's spaces; the target exists, carries no anchor and passes `requireAgentSpaceUsableByAccount()` for the owner (`APPLICATION_SPACE_NOT_USABLE_MESSAGE`); `SHARING_INTO_APPLICATION_SPACE_NOT_CONFIRMED_MESSAGE` without the confirmation; the working context is cleared |
+
+Host space → host space is no move of the package (`NOT_IN_OWN_ANCHORED_SPACE_MESSAGE`). Service side:
+`AgentSpaceMovesService::findReasonAgainstMove()` / `moveConversationToAgentSpace()` and
+`AgentSpaceMovesService::findReasonAgainstMoveToApplicationAgentSpace()` / `moveConversationToApplicationAgentSpace()`;
+host hooks `isMoveIntoSharedSpaceAllowed()` and `isMoveIntoApplicationAgentSpaceAllowed()`. A moved conversation gets
+one turn with the move's signal; a tool call admitted before the move is refused after it (`SPACE_CHANGED_MESSAGE`).
+
+**Memories never move.** The memories of a space (BUSINESS scope) stay with the source space; the owner's own memories
+(USER scope) hold everywhere they held. The preview says so (`sourceSpaceMemoriesStayBehind`).
+
+## The move preview
+
+`GET …/{id}/moveToAgentSpacePreview?agentSpaceKey=` (an anchored target) or `?targetAgentSpaceId=` (a host space) —
+exactly one (`AgentSpaceMovePreviewsService::ONE_TARGET_REQUIRED_MESSAGE`, 400). Read-only, the conversation under the
+caller's write rights (404 for a colleague), no space created. The answer
+(`AIConversationAgentSpaceMovePreviewGetResponseDto`, from `AgentSpaceMovePreview`):
+
+| Field | Meaning |
+|---|---|
+| `aiConversationId`, `targetAgentSpaceKey`, `targetAgentSpaceId` | the conversation and the target (the id null while an anchored target is not created yet) |
+| `reasonAgainstMove` | the move's own refusal text; null = possible |
+| `isSharingConfirmationRequired` | the move needs `confirmSharing` |
+| `isTargetReadByOthers` | others read the conversation in the target |
+| `fileReferencesStayingBehindCount`, `isFileCountComplete` | the files the conversation names (`AttachedFiles` blocks, `DriveFiles` widgets) that the owner reads in the source space and the target does not show, per drive store with each space's widget hydration key (`findFileCardsUnlessTheStoreFails()`); a failing store counts its files and sets `isFileCountComplete` false |
+| `connectionNamesNotUsableInTarget` | the connections the conversation can use in the source space (released to it, or the owner's own where nobody else reads) that the target does not reach |
+| `sourceSpaceMemoriesStayBehind` | true whenever the conversation works in a space (memories never move) |
+
+A refused move gets no counts (nothing of the target is read). Override points: `findFileReferencesOfConversation()`,
+`findReadableFileReferencesInAgentSpace()`, `isConnectionUsableInTargetAgentSpace()`.
+
+## The personal space off per account
+
+`isAccountAllowedToUsePersonalSpace()` and the audience keys are independent: an account whose answer is no has no
+personal space (no choice, a `personal` key answers `403`, its personal space is refused for work) and keeps every
+shared space of its keys. A host with team spaces and personal spaces for some accounts overrides both hooks.
+
+## A host whose space has required columns
+
+The package creates personal and shared spaces itself (`buildNewPersonalAgentSpace()`, `buildNewSharedAgentSpace()`).
+A host whose space table carries a required column of its own (e.g. a location id `NOT NULL`, which a personal or team
+space does not have) either makes that column nullable, or fills it in its same-path override of the two builder hooks
+(`AgentSpace::newInstance()` gives its subclass). Otherwise the first start in such a space fails on the insert. The
+`AgentSpaceAnchors` table itself needs nothing from the host's space table.
+
+## Code names of the team spaces, moves and preview
+
+- Hooks and guards: `AgentSpaceAnchorsService::findSharedAudienceKeysOfAccount()`,
+  `AgentSpaceAnchorsService::findSharedAudienceKeysOfAccountOrDenied()` (at most
+  `AgentSpaceAnchorsService::MAX_SHARED_AUDIENCE_KEYS_PER_ACCOUNT` keys),
+  `AgentSpaceAnchorsService::describeSharedAgentSpaceOfAccount()`,
+  `AgentSpaceAnchorsService::describeSharedAgentSpaceOfAccountOrDefault()`.
+- Lookups: `AgentSpaceAnchorsService::findSharedAgentSpaceIdsOfAudienceKeys()` (cache bounded by
+  `AgentSpaceAnchorsService::MAX_CACHED_SHARED_AUDIENCE_KEYS`),
+  `AgentSpaceAnchorsService::findSharedAudienceKeysOfAgentSpaceIdsAmong()`,
+  `AgentSpaceAnchorsService::findAgentSpaceIdsNotSearchableByAccountIdAmong()`.
+- Configuration: `AgentSpaceAnchorsConfiguration::isKindBesideApplicationSpaces()`,
+  `AgentSpaceAnchorsConfiguration::isAnyKindBesideApplicationSpaces()`,
+  `AgentSpaceAnchorsConfiguration::isValidSharedAudienceKey()`.
+- Working context: `AgentWorkingContextsService::findKindsWithWorkingContext()` (the kinds beside the host's spaces whose
+  conversations carry one), `AgentWorkingContextsService::NOT_IN_PERSONAL_OR_SHARED_SPACE_MESSAGE`.
+- Moves: `AgentSpaceMovesService::moveConversationToApplicationAgentSpace()`; refusals
+  `AgentSpaceMovesService::SHARING_INTO_SHARED_SPACE_NOT_CONFIRMED_MESSAGE`,
+  `AgentSpaceMovesService::SHARING_INTO_APPLICATION_SPACE_NOT_CONFIRMED_MESSAGE`,
+  `AgentSpaceMovesService::APPLICATION_SPACE_NOT_USABLE_MESSAGE`,
+  `AgentSpaceMovesService::MOVE_INTO_APPLICATION_SPACE_NOT_ALLOWED_MESSAGE`.
+- Routes: `AgentConversationAgentSpacesTrait::moveAIConversationToApplicationAgentSpace()`,
+  `AgentConversationAgentSpacesTrait::previewAIConversationAgentSpaceMove()`; the preview asks every drive store
+  (`AgentDriveStoresService::findDriveStoreNames()`) for the references of `AttachedFiles` blocks.
+
 ## Web
 
-`listAgentSpaces` / `moveConversationToAgentSpace` on the conversation client (HTTP binding option
-`hasAgentSpacesRoutes`), the hook `useAgentSpaces` and `AgentSpaceChip` (groups, search) in `./chat`
-(`ddd-module-agents-widgets-specialist` › chat-window-parts.md).
+`listAgentSpaces` / `moveConversationToAgentSpace` / `moveConversationToApplicationAgentSpace` /
+`previewConversationAgentSpaceMove` on the conversation client (HTTP binding option `hasAgentSpacesRoutes`), the hook
+`useAgentSpaces` (`moveConversation`, `moveConversationToApplicationSpace`, `previewMove`) and `AgentSpaceChip`
+(groups, search, `truncatesLabelWhenNarrow`) in `./chat` (`ddd-module-agents-widgets-specialist` ›
+chat-window-parts.md).
 
 ## Traps
 
 - Switching a kind off with rows present refuses those conversations; it does not hide them.
 - The fixture application of the package anchors its spaces on its own entity: the anchors stay off there.
 - `personal.besideApplicationSpaces` without `personal.enabled` does nothing; with it, a host start that names no space
-  of its own and no key runs at account level as before (the personal space is never the silent default).
+  of its own and no key runs at account level as before (the personal space is never the silent default). The same
+  for `shared.besideApplicationSpaces`.
+- A team-space host that leaves `isAccountMemberOfSharedAudience()` unchanged keeps the default personal rule (a
+  member of the CONFIGURED audience): override `isAccountAllowedToUsePersonalSpace()` too.
 - A record row written by hand is refused in this release (unknown kind = deny).

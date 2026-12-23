@@ -92,4 +92,44 @@ describe("the anchored spaces of the HTTP binding", () => {
     expect(requests[0].url).toContain("workingContextAgentSpaceId=61");
     expect(started.conversation.workingContextAgentSpaceId).toBe(61);
   });
+
+  test("moves a conversation into an application space and previews a move", async () => {
+    const { client, requests } = buildClient(
+      [
+        { aiConversationId: 7, agentSpaceId: 61 },
+        {
+          aiConversationId: 7,
+          targetAgentSpaceKey: "shared:customer-42",
+          targetAgentSpaceId: 9,
+          reasonAgainstMove: null,
+          isSharingConfirmationRequired: true,
+          isTargetReadByOthers: true,
+          fileReferencesStayingBehindCount: 2,
+          isFileCountComplete: true,
+          connectionNamesNotUsableInTarget: ["Mailbox"],
+          sourceSpaceMemoriesStayBehind: true,
+        },
+        {},
+      ],
+      true,
+    );
+    expect(buildClient([], false).client.previewConversationAgentSpaceMove).toBeUndefined();
+    expect(withPollingChangeSubscription(client).moveConversationToApplicationAgentSpace).toBeTypeOf("function");
+    expect(withPollingChangeSubscription(client).previewConversationAgentSpaceMove).toBeTypeOf("function");
+    const move = await client.moveConversationToApplicationAgentSpace?.(7, 61, { confirmSharing: true });
+    expect(requests[0].method).toBe("POST");
+    expect(requests[0].url).toContain("/api/agents/conversations/7/moveToApplicationAgentSpace?");
+    expect(requests[0].url).toContain("targetAgentSpaceId=61");
+    expect(requests[0].url).toContain("confirmSharing=true");
+    expect(move).toEqual({ conversationId: 7, agentSpaceId: 61 });
+    const preview = await client.previewConversationAgentSpaceMove?.(7, { agentSpaceKey: "shared:customer-42" });
+    expect(requests[1].method).toBe("GET");
+    expect(requests[1].url).toContain("/api/agents/conversations/7/moveToAgentSpacePreview?");
+    expect(requests[1].url).toContain("agentSpaceKey=shared%3Acustomer-42");
+    expect(requests[1].url).not.toContain("targetAgentSpaceId");
+    expect(preview).toMatchObject({ isSharingConfirmationRequired: true, fileReferencesStayingBehindCount: 2, connectionNamesNotUsableInTarget: ["Mailbox"], sourceSpaceMemoriesStayBehind: true });
+    const emptyPreview = await client.previewConversationAgentSpaceMove?.(7, { agentSpaceId: 61 });
+    expect(requests[2].url).toContain("targetAgentSpaceId=61");
+    expect(emptyPreview).toMatchObject({ reasonAgainstMove: null, fileReferencesStayingBehindCount: 0, isFileCountComplete: true, connectionNamesNotUsableInTarget: [] });
+  });
 });

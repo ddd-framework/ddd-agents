@@ -83,6 +83,12 @@ export interface AgentSpaceChipProps {
   isIconOnly?: boolean;
   /** The row width (px) below which the automatic mode shows the icon only; default `AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH` (480). */
   iconOnlyBelowRowWidth?: number;
+  /**
+   * In the automatic mode a narrow row (below `iconOnlyBelowRowWidth`) shows the icon AND the name cut with "…"
+   * (`--agents-space-chip-narrow-label-max-width`, default 96 px) instead of the icon alone — for hosts whose spaces
+   * look alike by icon (several team spaces). Default false: the icon only, as before. `isIconOnly` still wins.
+   */
+  truncatesLabelWhenNarrow?: boolean;
   /** Where the list opens; default `above`. */
   listSide?: AgentSpaceChipListSide;
   /**
@@ -155,6 +161,7 @@ export const AgentSpaceChip = (props: AgentSpaceChipProps) => {
     hint,
     isIconOnly,
     iconOnlyBelowRowWidth = AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH,
+    truncatesLabelWhenNarrow = false,
     listSide = "above",
     isSearchable,
     onSearchTextChange,
@@ -203,9 +210,10 @@ export const AgentSpaceChip = (props: AgentSpaceChipProps) => {
   const listedSpaces = groupAgentSpaceChoices(
     onSearchTextChange !== undefined ? spaces : filterAgentSpaceChoices(spaces, searchText),
   );
-  const showsIconOnly = Boolean(chosenSpace.icon) && (isIconOnly ?? isRowNarrow);
+  const showsTruncatedLabel = isIconOnly === undefined && truncatesLabelWhenNarrow && isRowNarrow;
+  const showsIconOnly = Boolean(chosenSpace.icon) && !showsTruncatedLabel && (isIconOnly ?? isRowNarrow);
   const triggerLabel = translateText("Space: %space%", { space: chosenSpace.label });
-  const plainChipTooltip = showsIconOnly ? triggerLabel : translateText("The agent works in this space for the whole conversation.");
+  const plainChipTooltip = showsIconOnly || showsTruncatedLabel ? triggerLabel : translateText("The agent works in this space for the whole conversation.");
   // a pick or Escape gives the focus back to the chip (the layer itself closes through useDismissableLayer)
   const closeAndFocusTrigger = () => {
     setOpen(false);
@@ -222,7 +230,12 @@ export const AgentSpaceChip = (props: AgentSpaceChipProps) => {
           {chosenSpace.icon}
         </span>
       ) : null}
-      <span className={showsIconOnly ? styles.visuallyHidden : styles.spaceChipLabel}>{chosenSpace.label}</span>
+      <span
+        className={showsIconOnly ? styles.visuallyHidden : classNames(styles.spaceChipLabel, showsTruncatedLabel && styles.spaceChipLabelTruncated)}
+        data-label-truncated={showsTruncatedLabel || undefined}
+      >
+        {chosenSpace.label}
+      </span>
     </>
   );
 

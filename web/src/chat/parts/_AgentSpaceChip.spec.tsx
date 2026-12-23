@@ -171,6 +171,56 @@ describe("AgentSpaceChip", () => {
     }
   });
 
+  it("shows the icon and the name cut with an ellipsis in a narrow row when asked, the icon only by default", () => {
+    const observers: { callback: ResizeObserverCallback }[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        callback: ResizeObserverCallback;
+        constructor(callback: ResizeObserverCallback) {
+          this.callback = callback;
+          observers.push(this);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const resizeRowTo = (width: number) =>
+      act(() => {
+        for (const observer of observers) observer.callback([{ contentRect: { width } } as ResizeObserverEntry], observer as unknown as ResizeObserver);
+      });
+    try {
+      const { rerender } = render(
+        <div>
+          <AgentSpaceChip spaces={SPACES} chosenSpaceKey="shared" onChoose={() => undefined} truncatesLabelWhenNarrow />
+        </div>,
+      );
+      const findLabel = () => screen.getByTestId("agent-space-chip-trigger").querySelector("[data-label-truncated]");
+      expect(findLabel()).toBeNull();
+      resizeRowTo(360);
+      const trigger = screen.getByTestId("agent-space-chip-trigger");
+      expect(trigger.getAttribute("data-icon-only")).toBeNull();
+      expect(findLabel()?.textContent).toBe(SPACES[0].label);
+      expect(findLabel()?.className).toMatch(/spaceChipLabelTruncated/);
+      rerender(
+        <div>
+          <AgentSpaceChip spaces={SPACES} chosenSpaceKey="shared" onChoose={() => undefined} truncatesLabelWhenNarrow isIconOnly />
+        </div>,
+      );
+      expect(screen.getByTestId("agent-space-chip-trigger").getAttribute("data-icon-only")).toBe("true");
+      rerender(
+        <div>
+          <AgentSpaceChip spaces={SPACES} chosenSpaceKey="shared" onChoose={() => undefined} />
+        </div>,
+      );
+      resizeRowTo(360);
+      expect(screen.getByTestId("agent-space-chip-trigger").getAttribute("data-icon-only")).toBe("true");
+      expect(findLabel()).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("measures the composer's whole row, not the group of chips it sits in, and an explicit isIconOnly wins", () => {
     const observedElements: Element[] = [];
     const observers: { callback: ResizeObserverCallback }[] = [];

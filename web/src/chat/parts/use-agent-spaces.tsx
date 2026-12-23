@@ -1,7 +1,14 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import type { AgentsConversationClient } from "../../client/AgentsConversationClient";
 import { useOptionalAgentsConversationClient } from "../../client/AgentsConversationClientContext";
-import type { ConversationAgentSpaceMove, ListedAgentSpace, ListedAgentSpacesPage } from "../../contract/conversation";
+import type {
+  AgentSpaceMoveTarget,
+  ConversationAgentSpaceMove,
+  ConversationAgentSpaceMovePreview,
+  ConversationApplicationAgentSpaceMove,
+  ListedAgentSpace,
+  ListedAgentSpacesPage,
+} from "../../contract/conversation";
 import { Icon } from "../../provider/components";
 import { isAgentsIconName } from "../../provider/components/icon-names";
 import type { AgentSpaceChoice } from "./AgentSpaceChip";
@@ -59,6 +66,16 @@ export interface UseAgentSpacesResult {
    * from a personal into a shared space needs `confirmSharing` — ask the owner first.
    */
   moveConversation?: (conversationId: number, agentSpaceKey: string, confirmSharing?: boolean) => Promise<ConversationAgentSpaceMove>;
+  /**
+   * Moves a conversation of the personal or a shared space into one of the application's own spaces (by id); undefined
+   * when the client cannot (`moveConversationToApplicationAgentSpace`). Always needs `confirmSharing` — ask first.
+   */
+  moveConversationToApplicationSpace?: (conversationId: number, agentSpaceId: number, confirmSharing?: boolean) => Promise<ConversationApplicationAgentSpaceMove>;
+  /**
+   * What a move would leave behind (files, connections, memories) and whether it needs `confirmSharing`; read-only.
+   * Undefined when the client cannot (`previewConversationAgentSpaceMove`). Show it before asking the owner to confirm.
+   */
+  previewMove?: (conversationId: number, target: AgentSpaceMoveTarget) => Promise<ConversationAgentSpaceMovePreview>;
 }
 
 /**
@@ -114,6 +131,20 @@ export const useAgentSpaces = (options: UseAgentSpacesOptions = {}): UseAgentSpa
         : undefined,
     [moveConversationToAgentSpace, reload],
   );
+  const moveConversationToApplicationAgentSpace = client?.moveConversationToApplicationAgentSpace;
+  const moveConversationToApplicationSpace = useMemo(
+    () =>
+      moveConversationToApplicationAgentSpace
+        ? async (conversationId: number, agentSpaceId: number, confirmSharing = false) => {
+            const move = await moveConversationToApplicationAgentSpace(conversationId, agentSpaceId, { confirmSharing });
+            reload();
+            return move;
+          }
+        : undefined,
+    [moveConversationToApplicationAgentSpace, reload],
+  );
+  // a read only: the client's own method (bound by every package binding)
+  const previewMove = client?.previewConversationAgentSpaceMove;
 
   return {
     page,
@@ -125,5 +156,7 @@ export const useAgentSpaces = (options: UseAgentSpacesOptions = {}): UseAgentSpa
     search,
     reload,
     moveConversation,
+    moveConversationToApplicationSpace,
+    previewMove,
   };
 };

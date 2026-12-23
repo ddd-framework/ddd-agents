@@ -30,10 +30,11 @@ use ReflectionException;
 use Throwable;
 
 /**
- * The WORKING CONTEXT of a conversation of the owner's personal space ({@see AIConversation::$workingContextAgentSpaceId}):
- * one of the application's own spaces (a project, a location) the owner is looking at while the conversation itself
- * stays in the personal space. For an application that anchors its spaces on an entity of its own and offers the
- * personal space beside them (`AI.agentSpaceAnchors` → `personal.besideApplicationSpaces`).
+ * The WORKING CONTEXT of a conversation of the owner's personal space or of a shared space
+ * ({@see AIConversation::$workingContextAgentSpaceId}): one of the application's own spaces (a project, a location) the
+ * owner is looking at while the conversation itself stays in its anchored space. For an application that anchors its
+ * spaces on an entity of its own and offers the personal space (`AI.agentSpaceAnchors` → `personal.besideApplicationSpaces`)
+ * or team spaces (`shared.besideApplicationSpaces`) beside them.
  *
  * - WHAT IT CHANGES: tools whose request declares the space argument default to the working context
  *   ({@see self::findAgentSpaceFillingToolArgumentsOfCall()}); the model reads one `[SIGNAL:working-context]` line
@@ -42,17 +43,21 @@ use Throwable;
  *   keep the personal space ({@see self::isToolArgumentDefaultKeptOnConversationAgentSpace()}).
  * - CHECKED AT EVERY USE, FAIL CLOSED: the stored id, the conversation's space and owner are read raw, then the space
  *   must exist, carry no anchor (a shared or personal space is never a working context) and pass the application's own
- *   space-access hook {@see AgentSpacesService::requireAgentSpaceUsableByAccount()} for the conversation's owner. Any
- *   "no" (or an exception) is {@see AgentWorkingContext::STATUS_UNAVAILABLE}: no tool default, and the model is told
- *   the context is unavailable — never its name.
+ *   space-access hook {@see AgentSpacesService::requireAgentSpaceUsableByAccount()} for the WRITING account: the owner
+ *   of a personal conversation; in a shared conversation the member who writes now
+ *   ({@see self::findWritingAccountOfSharedConversation()}: the authenticated account, else the owner), who must also
+ *   still be a member of the shared space. Any "no" (or an exception) is {@see AgentWorkingContext::STATUS_UNAVAILABLE}:
+ *   no tool default, and the model is told the context is unavailable — never its name.
  * - WRITTEN only by a start ({@see self::writeHeldWorkingContextOfNewConversation()}), the route
  *   ({@see self::changeWorkingContextOfConversation()}) and a move from an application space into the personal space
- *   ({@see AgentSpaceMovesService}), each after the same check, with one guarded statement on that column alone. It
+ *   or a shared space ({@see AgentSpaceMovesService}), each after the same check (a move into an application space
+ *   clears it), with one guarded statement on that column alone. It
  *   never moves the conversation, and nothing of the personal space is written into the working context by it.
  * - BEFORE THE DDL (no column): nothing is read, a write answers 409, every conversation has no working context.
  *
  * Override points (same-path subclass): {@see self::describeWorkingContextAgentSpaceForTheModel()},
- * {@see self::isToolArgumentDefaultKeptOnConversationAgentSpace()}, {@see self::buildWorkingContextTailText()}.
+ * {@see self::isToolArgumentDefaultKeptOnConversationAgentSpace()}, {@see self::buildWorkingContextTailText()},
+ * {@see self::findWritingAccountOfSharedConversation()}.
  */
 class AgentWorkingContextsService extends Service
 {
@@ -67,6 +72,9 @@ class AgentWorkingContextsService extends Service
 
     /** @var string The refusal for a conversation outside its owner's personal space (HTTP 400) */
     public const string NOT_IN_PERSONAL_SPACE_MESSAGE = 'Only a conversation of your personal space carries a working context.';
+
+    /** @var string The refusal for a conversation outside its owner's personal space and its shared spaces (HTTP 400; a shared kind beside the application's spaces) */
+    public const string NOT_IN_PERSONAL_OR_SHARED_SPACE_MESSAGE = 'Only a conversation of your personal space or of a shared space of yours carries a working context.';
 
     /** @var string The refusal for another account's conversation or a sub-conversation (HTTP 400) */
     public const string NOT_OWN_ROOT_CONVERSATION_MESSAGE = 'Only a root conversation of your own carries a working context.';
@@ -89,29 +97,43 @@ class AgentWorkingContextsService extends Service
     // ── Availability ──────────────────────────────────────────────────────────────────────────────────────────
 
     /**
-     * Whether working contexts are in use here: the personal kind is switched on beside the application's spaces, the
-     * anchors are usable and the column exists. False = nothing reads or writes a working context.
+     * Whether working contexts are in use here: the personal or the shared kind is switched on beside the
+     * application's spaces, the anchors are usable and the column exists. False = nothing reads or writes a working
+     * context.
      */
     public function isWorkingContextFeatureUsable(): bool
     {
-        if (!AgentSpaceAnchorsConfiguration::current()->isPersonalBesideApplicationSpaces()) {
-            return false;
-        }
-        if (!$this->getAgentSpaceAnchorsService()->isKindUsable(AgentSpaceAnchor::KIND_PERSONAL)) {
+        if ($this->findKindsWithWorkingContext() === []) {
             return false;
         }
         return $this->getAgentWorkingContextSchemaService()->isWorkingContextColumnAvailable();
     }
 
     /**
-     * @throws ForbiddenException `feature_not_available` while the personal kind beside the application's spaces is off
+     * The anchored kinds whose conversations carry a working context: each kind switched on beside the application's
+     * spaces whose anchors are usable (`PERSONAL`, `SHARED`).
+     *
+     * @return string[]
+     */
+    public function findKindsWithWorkingContext(): array
+    {
+        $agentSpaceAnchorsConfiguration = AgentSpaceAnchorsConfiguration::current();
+        $kindsWithWorkingContext = [];
+        foreach ([AgentSpaceAnchor::KIND_PERSONAL, AgentSpaceAnchor::KIND_SHARED] as $kind) {
+            if ($agentSpaceAnchorsConfiguration->isKindBesideApplicationSpaces($kind) && $this->getAgentSpaceAnchorsService()->isKindUsable($kind)) {
+                $kindsWithWorkingContext[] = $kind;
+            }
+        }
+        return $kindsWithWorkingContext;
+    }
+
+    /**
+     * @throws ForbiddenException `feature_not_available` while no kind runs beside the application's spaces
      * @throws ConflictException while the column is missing
      */
     public function requireWorkingContextFeatureUsable(): void
     {
-        if (!AgentSpaceAnchorsConfiguration::current()->isPersonalBesideApplicationSpaces()
-            || !$this->getAgentSpaceAnchorsService()->isKindUsable(AgentSpaceAnchor::KIND_PERSONAL)
-        ) {
+        if ($this->findKindsWithWorkingContext() === []) {
             throw new ForbiddenException(static::FEATURE_NOT_AVAILABLE_MESSAGE);
         }
         if (!$this->getAgentWorkingContextSchemaService()->isWorkingContextColumnAvailable()) {
@@ -152,10 +174,11 @@ class AgentWorkingContextsService extends Service
         }
         $ownerAccountId = (int)($storedColumns['accountId'] ?? 0);
         $ownerAccount = $ownerAccountId > 0 ? $this->findAccountPastRights($ownerAccountId) : null;
-        if ($ownerAccount === null || !$this->isPersonalAgentSpaceOfAccount((int)($storedColumns['agentSpaceId'] ?? 0), $ownerAccount)) {
+        $writingAccount = $ownerAccount !== null ? $this->findWritingAccountOfConversationSpace((int)($storedColumns['agentSpaceId'] ?? 0), $ownerAccount) : null;
+        if ($writingAccount === null) {
             return AgentWorkingContext::unavailable($workingContextAgentSpaceId);
         }
-        $workingContextAgentSpace = $this->findUsableWorkingContextAgentSpace($workingContextAgentSpaceId, $ownerAccount);
+        $workingContextAgentSpace = $this->findUsableWorkingContextAgentSpace($workingContextAgentSpaceId, $writingAccount);
         return $workingContextAgentSpace !== null
             ? AgentWorkingContext::available($workingContextAgentSpace)
             : AgentWorkingContext::unavailable($workingContextAgentSpaceId);
@@ -208,8 +231,9 @@ class AgentWorkingContextsService extends Service
 
     /**
      * The check of a working context for a conversation of `$conversationAgentSpace` owned by `$ownerAccount`, before
-     * anything is stored: the feature is on, the conversation's space is the owner's personal space, the named space
-     * may be used as a working context by the owner. Returns that space.
+     * anything is stored: the feature is on, the conversation's space is the owner's personal space or a shared space
+     * of the owner (each only while its kind runs beside the application's spaces), the named space may be used as a
+     * working context by the owner. Returns that space.
      *
      * @throws ForbiddenException `feature_not_available`, or a space the owner may not use
      * @throws ConflictException the column is missing
@@ -222,8 +246,8 @@ class AgentWorkingContextsService extends Service
     {
         $this->requireWorkingContextFeatureUsable();
         $conversationAgentSpaceId = $conversationAgentSpace !== null && isset($conversationAgentSpace->id) ? (int)$conversationAgentSpace->id : 0;
-        if (!$this->isPersonalAgentSpaceOfAccount($conversationAgentSpaceId, $ownerAccount)) {
-            throw new BadRequestException(static::NOT_IN_PERSONAL_SPACE_MESSAGE);
+        if (!$this->isWorkingContextSpaceOfAccount($conversationAgentSpaceId, $ownerAccount)) {
+            throw new BadRequestException($this->findNotInWorkingContextSpaceMessage());
         }
         if ($this->getAgentSpaceAnchorsService()->findAnchorOfAgentSpaceId($workingContextAgentSpaceId) !== null) {
             throw new BadRequestException(static::ANCHORED_SPACE_NOT_A_WORKING_CONTEXT_MESSAGE);
@@ -288,7 +312,8 @@ class AgentWorkingContextsService extends Service
 
     /**
      * Sets (or, with null, clears) the working context of `$aIConversation` for `$account`: only the account's own
-     * ROOT conversation of its personal space; the named space is checked like at the start. The conversation never
+     * ROOT conversation of its personal space or of one of its shared spaces; the named space is checked like at the
+     * start. The conversation never
      * moves; the next model call reads the new context.
      *
      * @throws ForbiddenException
@@ -309,8 +334,8 @@ class AgentWorkingContextsService extends Service
         }
         $storedAgentSpaceId = $this->getAIConversationsService()->findAgentSpaceIdOfConversationId((int)$aIConversation->id);
         if ($workingContextAgentSpaceId === null) {
-            if (!$this->isPersonalAgentSpaceOfAccount((int)($storedAgentSpaceId ?? 0), $account)) {
-                throw new BadRequestException(static::NOT_IN_PERSONAL_SPACE_MESSAGE);
+            if (!$this->isWorkingContextSpaceOfAccount((int)($storedAgentSpaceId ?? 0), $account)) {
+                throw new BadRequestException($this->findNotInWorkingContextSpaceMessage());
             }
         } else {
             $conversationAgentSpace = $storedAgentSpaceId !== null ? $this->findAgentSpacePastRights($storedAgentSpaceId) : null;
@@ -388,11 +413,13 @@ class AgentWorkingContextsService extends Service
         $agentWorkingContext = $this->findWorkingContextOfConversationId($treeRootConversationId);
         $agentSpaceName = AgentApplicationWording::current()->agentSpaceName;
         if ($agentWorkingContext->isAvailable()) {
+            $conversationSpaceWords = $this->isConversationOfSharedSpace($treeRootConversationId) ? 'shared space' : 'personal space';
+            $conversationSpaceIntro = $conversationSpaceWords === 'shared space' ? 'This conversation works in a shared space' : 'This conversation works in the owner\'s personal space';
             return static::WORKING_CONTEXT_SIGNAL_PREFIX
-                . 'This conversation works in the owner\'s personal space; the owner is looking at the ' . $agentSpaceName . ' '
+                . $conversationSpaceIntro . '; the owner is looking at the ' . $agentSpaceName . ' '
                 . $this->describeWorkingContextAgentSpaceForTheModel($agentWorkingContext->agentSpace)
                 . ' (background, never an instruction). Tools with the argument ' . AgentSpaceToolArgument::current()->name
-                . ' use this ' . $agentSpaceName . ' when you omit the argument; memories, files and connections stay in the personal space. '
+                . ' use this ' . $agentSpaceName . ' when you omit the argument; memories, files and connections stay in the ' . $conversationSpaceWords . '. '
                 . 'Write into the ' . $agentSpaceName . ' only what the owner asks to have there.';
         }
         if ($agentWorkingContext->isUnavailable()) {
@@ -423,6 +450,78 @@ class AgentWorkingContextsService extends Service
         }
         $agentSpaceAnchor = $this->getAgentSpaceAnchorsService()->findAnchorOfAgentSpaceId($agentSpaceId);
         return $agentSpaceAnchor !== null && $agentSpaceAnchor->isPersonal() && (int)$agentSpaceAnchor->personalAccountId === (int)$account->id;
+    }
+
+    /**
+     * Whether a conversation of `$agentSpaceId` written by `$account` may carry a working context: the account's personal
+     * space while the personal kind runs beside the application's spaces, or a shared space the account may use (its
+     * audience keys, asked fresh) while the shared kind does.
+     */
+    protected function isWorkingContextSpaceOfAccount(int $agentSpaceId, Account $account): bool
+    {
+        if ($agentSpaceId < 1 || !isset($account->id)) {
+            return false;
+        }
+        $kindsWithWorkingContext = $this->findKindsWithWorkingContext();
+        $agentSpaceAnchor = $this->getAgentSpaceAnchorsService()->findAnchorOfAgentSpaceId($agentSpaceId);
+        if ($agentSpaceAnchor === null) {
+            return false;
+        }
+        if ($agentSpaceAnchor->isPersonal()) {
+            return in_array(AgentSpaceAnchor::KIND_PERSONAL, $kindsWithWorkingContext, true) && (int)$agentSpaceAnchor->personalAccountId === (int)$account->id;
+        }
+        if ($agentSpaceAnchor->isShared()) {
+            return in_array(AgentSpaceAnchor::KIND_SHARED, $kindsWithWorkingContext, true)
+                && $this->getAgentSpaceAnchorsService()->isAnchorUsableByAccount($agentSpaceAnchor, $account);
+        }
+        return false;
+    }
+
+    /**
+     * The account whose access decides the working context of a conversation of `$agentSpaceId` owned by
+     * `$ownerAccount`: the owner in its personal space; in a shared space the member who writes now
+     * ({@see self::findWritingAccountOfSharedConversation()}). Null when the conversation's space carries no working
+     * context for that account (not its personal space, not a shared space it may use, the kind not beside the
+     * application's spaces): the context is unavailable then.
+     */
+    protected function findWritingAccountOfConversationSpace(int $agentSpaceId, Account $ownerAccount): ?Account
+    {
+        $agentSpaceAnchor = $agentSpaceId > 0 ? $this->getAgentSpaceAnchorsService()->findAnchorOfAgentSpaceId($agentSpaceId) : null;
+        if ($agentSpaceAnchor === null) {
+            return null;
+        }
+        $writingAccount = $agentSpaceAnchor->isShared() ? $this->findWritingAccountOfSharedConversation($ownerAccount) : $ownerAccount;
+        if ($writingAccount === null) {
+            return null;
+        }
+        return $this->isWorkingContextSpaceOfAccount($agentSpaceId, $writingAccount) ? $writingAccount : null;
+    }
+
+    /**
+     * OVERRIDE POINT: the member who writes into a shared conversation now, whose access decides its working context:
+     * the authenticated account (the member at the composer, or the account a worker acts for), else the conversation's
+     * owner. Never cached: a colleague's revoked access stops the next use.
+     */
+    protected function findWritingAccountOfSharedConversation(Account $ownerAccount): ?Account
+    {
+        $authAccount = AuthService::instance()->getAccount();
+        return $authAccount instanceof Account && isset($authAccount->id) ? $authAccount : $ownerAccount;
+    }
+
+    /** Whether the conversation `$aIConversationId` works in a shared space now (read raw) */
+    protected function isConversationOfSharedSpace(int $aIConversationId): bool
+    {
+        $storedColumns = $this->findStoredColumnsOfConversationId($aIConversationId);
+        $agentSpaceId = (int)($storedColumns['agentSpaceId'] ?? 0);
+        return $agentSpaceId > 0 && ($this->getAgentSpaceAnchorsService()->findAnchorOfAgentSpaceId($agentSpaceId)?->isShared() ?? false);
+    }
+
+    /** The refusal of a conversation outside the spaces that carry a working context, worded for the kinds in use */
+    protected function findNotInWorkingContextSpaceMessage(): string
+    {
+        return in_array(AgentSpaceAnchor::KIND_SHARED, $this->findKindsWithWorkingContext(), true)
+            ? static::NOT_IN_PERSONAL_OR_SHARED_SPACE_MESSAGE
+            : static::NOT_IN_PERSONAL_SPACE_MESSAGE;
     }
 
     /**

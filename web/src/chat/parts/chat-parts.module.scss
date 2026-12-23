@@ -255,6 +255,11 @@ span.spaceChipIconOnly {
   white-space: nowrap;
 }
 
+// a narrow row with `truncatesLabelWhenNarrow`: the name next to the icon, cut with an ellipsis
+.spaceChipLabelTruncated {
+  max-width: var(--agents-space-chip-narrow-label-max-width, #{px(96)});
+}
+
 .visuallyHidden {
   position: absolute;
   overflow: hidden;

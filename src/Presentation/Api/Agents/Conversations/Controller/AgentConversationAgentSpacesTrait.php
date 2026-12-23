@@ -7,6 +7,7 @@ namespace DDD\Presentation\Api\Agents\Conversations\Controller;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceKey;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
+use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceMovePreviewsService;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceMovesService;
 use DDD\Domain\AI\Services\AgentSpaces\AgentWorkingContextsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
@@ -23,6 +24,10 @@ use DDD\Presentation\Api\Agents\Conversations\Dtos\AgentSpacesGetRequestDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AgentSpacesGetResponseDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationAgentSpaceMovePostRequestDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationAgentSpaceMovePostResponseDto;
+use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationAgentSpaceMovePreviewGetRequestDto;
+use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationAgentSpaceMovePreviewGetResponseDto;
+use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationApplicationAgentSpaceMovePostRequestDto;
+use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationApplicationAgentSpaceMovePostResponseDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationWorkingContextPostRequestDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationWorkingContextPostResponseDto;
 use DDD\Presentation\Base\OpenApi\Attributes\Summary;
@@ -40,9 +45,17 @@ use Throwable;
  *   of its spaces and drives one turn with the switch's note ({@see AgentSpaceMovesService}: 400 with the reason, 409
  *   while work of the conversation still runs, 403 `feature_not_available`). With the personal space beside the
  *   application's own spaces (`personal.besideApplicationSpaces`) a conversation of an application space moves into
- *   the personal space too (that space becomes its working context), never back.
+ *   the personal space too (that space becomes its working context); with `shared.besideApplicationSpaces` into one
+ *   of the caller's shared spaces (confirmed).
+ * - `POST …/{id}/moveToApplicationAgentSpace?targetAgentSpaceId=&confirmSharing=` — moves the caller's own
+ *   conversation of its personal space or of a shared space into one of the application's own spaces (the source
+ *   kind beside the application's spaces; `confirmSharing` required; the target checked by the application's
+ *   space-access hook); its working context is cleared.
+ * - `GET …/{id}/moveToAgentSpacePreview?agentSpaceKey=` or `?targetAgentSpaceId=` — read-only: whether the move is
+ *   possible, whether it needs `confirmSharing`, how many of the conversation's files stay behind, which connections
+ *   the target does not reach, that the source space's memories stay ({@see AgentSpaceMovePreviewsService}).
  * - `POST …/{id}/workingContext?workingContextAgentSpaceId=` — sets (or, without the id, clears) the working context of
- *   the caller's own conversation of its personal space ({@see AgentWorkingContextsService}: 403
+ *   the caller's own conversation of its personal space (or, with `shared.besideApplicationSpaces`, of a shared space) ({@see AgentWorkingContextsService}: 403
  *   `feature_not_available`, 409 before the column exists, 400 not a personal conversation or an anchored space, 403 a
  *   space the caller may not use). The conversation never moves.
  *
@@ -104,7 +117,58 @@ trait AgentConversationAgentSpacesTrait
     }
 
     /**
-     * Sets or clears the working context of the caller's own conversation of its personal space.
+     * The preview of a move: what stays behind; changes nothing.
+     *
+     * @param AIConversationAgentSpaceMovePreviewGetRequestDto $requestDto
+     * @param AIConversationsService $aiConversationsService
+     * @return AIConversationAgentSpaceMovePreviewGetResponseDto
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     * @throws InternalErrorException
+     * @throws NotFoundException
+     * @throws UnauthorizedException
+     * @throws Throwable
+     */
+    #[Get('/{aiConversationId}/moveToAgentSpacePreview', requirements: ['aiConversationId' => '\d+'])]
+    #[Summary('AIConversation Move To AgentSpace Preview')]
+    public function previewAIConversationAgentSpaceMove(
+        AIConversationAgentSpaceMovePreviewGetRequestDto $requestDto,
+        AIConversationsService $aiConversationsService
+    ): AIConversationAgentSpaceMovePreviewGetResponseDto {
+        $this->authorizeConversationAccess();
+        $this->throwForbiddenUnlessConversationAgentSpacesAccessAllowed();
+        $requestDto = $this->resolveRequestDtoOfRoutedMethod(__FUNCTION__, $requestDto);
+        return $this->buildConversationAgentSpaceMovePreviewResponse($requestDto, $aiConversationsService);
+    }
+
+    /**
+     * Moves the conversation into one of the application's own spaces and drives one turn with the switch's note.
+     *
+     * @param AIConversationApplicationAgentSpaceMovePostRequestDto $requestDto
+     * @param AIConversationsService $aiConversationsService
+     * @return AIConversationApplicationAgentSpaceMovePostResponseDto
+     * @throws BadRequestException
+     * @throws ConflictException
+     * @throws ForbiddenException
+     * @throws InternalErrorException
+     * @throws NotFoundException
+     * @throws UnauthorizedException
+     * @throws Throwable
+     */
+    #[Post('/{aiConversationId}/moveToApplicationAgentSpace', requirements: ['aiConversationId' => '\d+'])]
+    #[Summary('AIConversation Move To Application AgentSpace')]
+    public function moveAIConversationToApplicationAgentSpace(
+        AIConversationApplicationAgentSpaceMovePostRequestDto $requestDto,
+        AIConversationsService $aiConversationsService
+    ): AIConversationApplicationAgentSpaceMovePostResponseDto {
+        $this->authorizeConversationAccess();
+        $this->throwForbiddenUnlessConversationAgentSpacesAccessAllowed();
+        $requestDto = $this->resolveRequestDtoOfRoutedMethod(__FUNCTION__, $requestDto);
+        return $this->buildConversationMovedToApplicationAgentSpaceResponse($requestDto, $aiConversationsService);
+    }
+
+    /**
+     * Sets or clears the working context of the caller's own conversation of its personal space or a shared space.
      *
      * @param AIConversationWorkingContextPostRequestDto $requestDto
      * @param AIConversationsService $aiConversationsService
@@ -220,6 +284,76 @@ trait AgentConversationAgentSpacesTrait
         $responseDto->agentSpaceChoice = $agentSpaceAnchorsService->findAgentSpaceChoiceOfAgentSpaceId($agentSpaceId)
             ?? throw new InternalErrorException('The space of the moved conversation has no anchor.');
         $responseDto->workingContextAgentSpaceId = $movedConversation->workingContextAgentSpaceId ?? null;
+        return $responseDto;
+    }
+
+    /**
+     * The body of the preview: reads the conversation under the caller's write rights (only the owner moves it; 404 for
+     * a reader of a colleague's conversation) and builds the preview.
+     *
+     * @throws BadRequestException
+     * @throws ForbiddenException
+     * @throws InternalErrorException
+     * @throws NotFoundException
+     * @throws UnauthorizedException
+     * @throws Throwable
+     */
+    protected function buildConversationAgentSpaceMovePreviewResponse(
+        AIConversationAgentSpaceMovePreviewGetRequestDto $requestDto,
+        AIConversationsService $aiConversationsService
+    ): AIConversationAgentSpaceMovePreviewGetResponseDto {
+        $authAccount = $this->requireSignedInAccountForAgentSpaces();
+        $targetAgentSpaceKey = null;
+        if (trim((string)$requestDto->agentSpaceKey) !== '') {
+            $targetAgentSpaceKey = AgentSpaceKey::fromString($requestDto->agentSpaceKey)
+                ?? throw new BadRequestException(AgentSpaceAnchorsService::UNKNOWN_AGENT_SPACE_KEY_MESSAGE);
+        }
+        $throwErrorsBefore = $aiConversationsService->enableThrowErrors();
+        try {
+            $aiConversation = $this->findWritableConversation($aiConversationsService, (int)$requestDto->aiConversationId);
+        } finally {
+            $aiConversationsService->restoreThrowErrors($throwErrorsBefore);
+        }
+        /** @var AgentSpaceMovePreviewsService $agentSpaceMovePreviewsService */
+        $agentSpaceMovePreviewsService = DDDService::instance()->getService(AgentSpaceMovePreviewsService::class);
+        $agentSpaceMovePreview = $agentSpaceMovePreviewsService->buildMovePreview($aiConversation, $authAccount, $targetAgentSpaceKey, $requestDto->targetAgentSpaceId);
+        return AIConversationAgentSpaceMovePreviewGetResponseDto::fromAgentSpaceMovePreview($agentSpaceMovePreview);
+    }
+
+    /**
+     * The body of the move into an application space: reads the conversation under the caller's write rights and
+     * moves it.
+     *
+     * @throws BadRequestException
+     * @throws ConflictException
+     * @throws ForbiddenException
+     * @throws InternalErrorException
+     * @throws NotFoundException
+     * @throws UnauthorizedException
+     * @throws Throwable
+     */
+    protected function buildConversationMovedToApplicationAgentSpaceResponse(
+        AIConversationApplicationAgentSpaceMovePostRequestDto $requestDto,
+        AIConversationsService $aiConversationsService
+    ): AIConversationApplicationAgentSpaceMovePostResponseDto {
+        $authAccount = $this->requireSignedInAccountForAgentSpaces();
+        $throwErrorsBefore = $aiConversationsService->enableThrowErrors();
+        try {
+            $aiConversation = $this->findWritableConversation($aiConversationsService, (int)$requestDto->aiConversationId);
+        } finally {
+            $aiConversationsService->restoreThrowErrors($throwErrorsBefore);
+        }
+        /** @var AgentSpaceMovesService $agentSpaceMovesService */
+        $agentSpaceMovesService = DDDService::instance()->getService(AgentSpaceMovesService::class);
+        $movedConversation = $agentSpaceMovesService->moveConversationToApplicationAgentSpace(
+            $aiConversation,
+            $authAccount,
+            (int)$requestDto->targetAgentSpaceId,
+            $requestDto->confirmSharing
+        );
+        $responseDto = new AIConversationApplicationAgentSpaceMovePostResponseDto();
+        $responseDto->aiConversationId = (int)$movedConversation->id;
+        $responseDto->agentSpaceId = (int)$movedConversation->agentSpaceId;
         return $responseDto;
     }
 

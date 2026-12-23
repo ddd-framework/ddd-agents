@@ -1115,7 +1115,7 @@ keys and its icons a prop. Debug parts (the context ring, the context tab) follo
 |---|---|---|
 | Model picker | `AgentModelPicker` (`listSide`: `above` in the composer) | `getSelectableModels`, `changeConversationModel` (`hasModelChangeRoute`); full `displayName`s; list prices and the factor against the default from the application's entry fields |
 | Space chip | `AgentSpaceChip` (`AgentSpaceChipProps`, `AgentSpaceChoice`, `AgentSpaceChipListSide`, `isIconOnly`, `AGENT_SPACE_CHIP_ICON_ONLY_BELOW_ROW_WIDTH` (measured on the composer's row: the closest `AGENTS_COMPOSER_ROW_ATTRIBUTE`, else the parent), `isSearchable`, `onSearchTextChange`, `AGENT_SPACE_CHIP_SEARCH_FROM_SPACE_COUNT`, `groupAgentSpaceChoices`, `AgentSpaceChoiceGroup`, `filterAgentSpaceChoices`), `AgentSpaceSwitchNote` (`AgentSpaceSwitchNoteProps`) | the host's spaces (`key`, `label`, `description`, `icon`, `groupLabel`), the chosen key, `onChoose`, `ofConversation`, `hint`; the host's note after a switch |
-| Anchored spaces | `useAgentSpaces` (`UseAgentSpacesOptions`, `UseAgentSpacesResult`), `mapListedAgentSpacesToChoices`, `renderListedAgentSpaceIcon` | the package's shared and personal spaces through `listAgentSpaces` / `moveConversationToAgentSpace` (HTTP: `hasAgentSpacesRoutes`) |
+| Anchored spaces | `useAgentSpaces` (`UseAgentSpacesOptions`, `UseAgentSpacesResult`), `mapListedAgentSpacesToChoices`, `renderListedAgentSpaceIcon` | the package's shared (team) and personal spaces through `listAgentSpaces` / `moveConversationToAgentSpace` / `moveConversationToApplicationAgentSpace` / `previewConversationAgentSpaceMove` (HTTP: `hasAgentSpacesRoutes`) |
 | Context fill | `useLatestContextFill`, `AgentContextFillRing`; `AgentChatContextDialog`, `AgentChatContextPanel` (the chat's look, no admin UI); `AgentContextDialog`, `AgentContextPanels` in `/admin` | `getMessageContextComposition` (DEBUG read; its `breakdown` feeds the chat's dialog), or any `AgentContextReads` as `api` |
 | Side pane | `useAgentSidePaneContent`, `agentSidePaneTabsOf`, `agentSidePaneTabIdsOf`, `agentSidePaneCountsOf`, `AgentSidePaneTabs` (`extraTabs`, `labels`), `AgentSidePaneBody` (`renderTab`, `canSeeAdminSettings`, `adminSettings`) | the conversation's trace loader; `renderContext` for the breakdown (`AgentChatContextPanel`) |
 | Admin settings (the side pane's `admin` tab) | `AgentAdminSettingsPane` (`models`, `hiddenSettings`, `extraSections`, `decisionLayer`, `refreshKey`); the store `useAgentAdminSettings`, `getAgentAdminSettings`, `updateAgentAdminSettings`, `resetAgentAdminSettings`, `normalizeAgentAdminSettings`, `agentAdminDriveOverridesOf`, `countAgentAdminActiveOverrides`, `DEFAULT_AGENT_ADMIN_SETTINGS`, `AGENT_ADMIN_SETTING_CHOICES`, `AGENT_ADMIN_SETTINGS_STORAGE_KEY` | localStorage of the browser; `getConversationMetadata` (decision layer), `getSelectableModels` or the host's `models` |
@@ -1193,7 +1193,10 @@ default and the account's personal space), keeps the start parameter and decides
 that exists (move it, or start a new one in the picked space; never widen a conversation's audience) and says so with
 `AgentSpaceSwitchNote` (a `status` region, announced). Its list opens above the chip (`listSide`, default `above`). It
 shows the icon only while the row around it is narrower than `iconOnlyBelowRowWidth` (default 480 px, measured with a
-`ResizeObserver`); `isIconOnly` `true` / `false` fixes it, a space without an icon always shows its name. Test ids
+`ResizeObserver`); `isIconOnly` `true` / `false` fixes it, a space without an icon always shows its name. With
+`truncatesLabelWhenNarrow` (default false) a narrow row shows the icon AND the name cut with "…" instead
+(`--agents-space-chip-narrow-label-max-width`, default 96 px; the name carries `data-label-truncated`) — for several
+team spaces that look alike by icon; `isIconOnly` still wins. Test ids
 `<testId>-trigger` (with `data-icon-only` in that mode), `-list`, `-option-<key>` (default `agent-space-chip`); the
 note `agent-space-switch-note` (its region `agent-space-switch-note-region`). A chip without a list (no `onChoose`, one
 space) carries the tooltip "The agent works in this space for the whole conversation." (icon only: "Space: …"). Roles: `--agents-space-chip-fill`, `--agents-space-chip-fill-hover` (default
@@ -1209,6 +1212,18 @@ binding offers both with `hasAgentSpacesRoutes: true` (wire `WireAgentSpacesResp
 `WireConversationAgentSpaceMoveResponse`, `mapWireAgentSpaceChoice`); the in-memory client with `agentSpaces`. Show the
 chip only while `isAvailable`; groups ("Shared", "Personal") come as `groupLabel`, the search goes to the server
 (`onSearchTextChange={agentSpaces.search}`); a personal → shared move asks the owner first (`confirmSharing`).
+
+Team spaces and moves in every direction (backend `findSharedAudienceKeysOfAccount()`, `shared.besideApplicationSpaces`):
+the list carries one shared choice per team space of the caller. A conversation of the personal or a team space moves
+into one of the application's own spaces with `moveConversationToApplicationAgentSpace(conversationId, agentSpaceId,
+{ confirmSharing })` (`ConversationApplicationAgentSpaceMove`; `POST …/{id}/moveToApplicationAgentSpace`, always
+confirmed). Before any move, `previewConversationAgentSpaceMove(conversationId, { agentSpaceKey } | { agentSpaceId })`
+(`AgentSpaceMoveTarget` → `ConversationAgentSpaceMovePreview`: `reasonAgainstMove`, `isSharingConfirmationRequired`,
+`isTargetReadByOthers`, `fileReferencesStayingBehindCount`, `isFileCountComplete`, `connectionNamesNotUsableInTarget`,
+`sourceSpaceMemoriesStayBehind`; `GET …/{id}/moveToAgentSpacePreview`, read-only) tells the owner what stays behind —
+show it in the confirmation. `useAgentSpaces()` hands both out as `moveConversationToApplicationSpace` and `previewMove`.
+The HTTP binding offers them with `hasAgentSpacesRoutes: true` (wire `WireConversationApplicationAgentSpaceMoveResponse`,
+`WireConversationAgentSpaceMovePreviewResponse`); the in-memory client does not.
 
 With the personal space beside the application's own spaces (backend setting `personal.besideApplicationSpaces`) a
 personal conversation may carry a working context, one of the application's spaces the owner is looking at
@@ -2070,6 +2085,7 @@ other peers as in 2.4):
   | `--agents-file-viewer-layer` | the stacking level (`z-index`) of the file viewer, above the host's own windows | 1100 (above the sheets' 1000) |
   | `--agents-composer-tiles-padding`, `--agents-composer-tiles-gap` | the room of the composer's file tiles (`AttachedFilesComposerTiles`; the list carries `data-slot="attached-files-composer-tiles"`, `ATTACHED_FILES_COMPOSER_TILES_SLOT`): the list's padding and the gap between tiles | 8 px 8 px 0 (`0.5rem 0.5rem 0`); 10 px |
   | `--agents-space-chip-fill`, `--agents-space-chip-fill-hover` | the space chip in the composer's bottom row (`AgentSpaceChip`): its fill and the button's hover fill | `--agents-bg-var`; `--agents-bg-hover-primary` |
+  | `--agents-space-chip-narrow-label-max-width` | the widest name of the space chip in a narrow row with `truncatesLabelWhenNarrow` (cut with "…") | 96 px |
   | `--agents-gallery-tile-edge` | the 1 px edge of an `ImageGallery` tile (each tile carries `data-slot="image-gallery-tile"`, `IMAGE_GALLERY_TILE_SLOT`); `transparent` drops the line and keeps the tile's size; the selected tile keeps its CTA edge and ring | `--agents-brd-gl` |
   | `--agents-proposal-eyebrow-color` | the line above a widget in which the agent proposes a step ("%agentName% suggests", `AgentProposalEyebrow`; today `ExtendConnectionPermission`, both forms; hidden by `AgentsEnvironment.showsProposalEyebrow: false`), shared by every such widget | the muted text colour `--agents-fg-light` |
   | `--agents-chat-message-gap` | the room between the rows of the message list (own message, a turn's trace, the answer) and between the lines of a turn's trace; set, the trace's own margin drops to 0, so every pair stands this far apart | 24 px between rows, 8 px between trace lines (compact 6 px), the trace 6 px (compact 4 px) further from its neighbours |

@@ -30,6 +30,9 @@ import type {
   AgentSpacesQuery,
   ConversationAgentSpaceMove,
   ConversationWorkingContextChange,
+  ConversationApplicationAgentSpaceMove,
+  ConversationAgentSpaceMovePreview,
+  AgentSpaceMoveTarget,
   ListedAgentSpacesPage,
   PurposeStartRequest,
   StartedConversation,
@@ -68,6 +71,12 @@ class PollingAgentsConversationClient implements AgentsConversationClientWithCha
     options?: { confirmSharing?: boolean },
   ) => Promise<ConversationAgentSpaceMove>;
   readonly changeConversationWorkingContext?: (conversationId: number, workingContextAgentSpaceId: number | null) => Promise<ConversationWorkingContextChange>;
+  readonly moveConversationToApplicationAgentSpace?: (
+    conversationId: number,
+    agentSpaceId: number,
+    options?: { confirmSharing?: boolean },
+  ) => Promise<ConversationApplicationAgentSpaceMove>;
+  readonly previewConversationAgentSpaceMove?: (conversationId: number, target: AgentSpaceMoveTarget) => Promise<ConversationAgentSpaceMovePreview>;
   readonly composeSentMessageText?: (text: string, attachments: ConversationAttachmentReference[] | undefined) => string;
   readonly getMessageSentPayload?: (conversationId: number, messageId: number) => Promise<ConversationMessageSentPayload>;
   readonly getConversationRunState?: (conversationId: number) => Promise<ConversationRunStateRead>;
@@ -100,6 +109,8 @@ class PollingAgentsConversationClient implements AgentsConversationClientWithCha
     this.listAgentSpaces = binding.listAgentSpaces?.bind(binding);
     this.moveConversationToAgentSpace = binding.moveConversationToAgentSpace?.bind(binding);
     this.changeConversationWorkingContext = binding.changeConversationWorkingContext?.bind(binding);
+    this.moveConversationToApplicationAgentSpace = binding.moveConversationToApplicationAgentSpace?.bind(binding);
+    this.previewConversationAgentSpaceMove = binding.previewConversationAgentSpaceMove?.bind(binding);
     this.composeSentMessageText = binding.composeSentMessageText?.bind(binding);
     this.getMessageSentPayload = binding.getMessageSentPayload?.bind(binding);
     this.getConversationRunState = binding.getConversationRunState?.bind(binding);

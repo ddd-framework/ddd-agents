@@ -31,6 +31,9 @@ import type {
   AgentSpacesQuery,
   ConversationAgentSpaceMove,
   ConversationWorkingContextChange,
+  ConversationApplicationAgentSpaceMove,
+  ConversationAgentSpaceMovePreview,
+  AgentSpaceMoveTarget,
   ListedAgentSpacesPage,
   StartedConversation,
   StartedPurposeConversation,
@@ -223,6 +226,24 @@ export interface AgentsConversationClient {
     agentSpaceKey: string,
     options?: { confirmSharing?: boolean },
   ) => Promise<ConversationAgentSpaceMove>;
+
+  /**
+   * Moves the caller's own conversation of its personal space or of a shared space into one of the application's own
+   * spaces (`POST …/{id}/moveToApplicationAgentSpace`); needs `confirmSharing` (everyone of that space reads it then).
+   * Rejects with the server's reason (400), 403 `feature_not_available`, 409 while work runs. Optional.
+   */
+  moveConversationToApplicationAgentSpace?: (
+    conversationId: number,
+    agentSpaceId: number,
+    options?: { confirmSharing?: boolean },
+  ) => Promise<ConversationApplicationAgentSpaceMove>;
+
+  /**
+   * What a move of the caller's own conversation into `target` would leave behind (`GET …/{id}/moveToAgentSpacePreview`):
+   * whether it is possible, whether it needs `confirmSharing`, files staying behind, connections the target does not
+   * reach, the source space's memories. Read-only. Optional.
+   */
+  previewConversationAgentSpaceMove?: (conversationId: number, target: AgentSpaceMoveTarget) => Promise<ConversationAgentSpaceMovePreview>;
 
   /**
    * Sets (a space id) or clears (null) the working context of the caller's own conversation of its personal space

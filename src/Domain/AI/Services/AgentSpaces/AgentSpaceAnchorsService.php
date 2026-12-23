@@ -11,6 +11,7 @@ use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceAnchorsConfiguration;
 use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceChoice;
 use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceChoices;
 use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceChoicesPage;
+use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceDescription;
 use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceKey;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
@@ -51,9 +52,11 @@ use Throwable;
  *   in a space of no known kind is judged by the space's own rules ({@see AgentSpacesService::requireAgentSpaceUsableByAccount()}),
  *   which refuse a shared space (it has no account).
  * - WHO MAY USE WHAT (asked fresh at every check, never memoized: a revoked membership stops the next turn, tool call,
- *   schedule firing and background delivery): a shared space — a member of its audience
- *   ({@see self::isAccountMemberOfSharedAudience()}, HOST HOOK), and only while its key is the configured key; a
- *   personal space — its owner, while {@see self::isAccountAllowedToUsePersonalSpace()} (HOST HOOK) says yes. A reader
+ *   schedule firing and background delivery): a shared space — an account whose audience keys
+ *   ({@see self::findSharedAudienceKeysOfAccount()}, HOST HOOK; default the configured key for a member of it,
+ *   {@see self::isAccountMemberOfSharedAudience()}) hold its key; a personal space — its owner, while
+ *   {@see self::isAccountAllowedToUsePersonalSpace()} (HOST HOOK) says yes. The two are independent: an account without
+ *   a personal space keeps its shared spaces. A reader
  *   of every row is no exception: another account's personal space is never usable by anyone else. A hook that throws
  *   denies (logged), a row whose anchor does not match its kind or whose kind is unknown or reserved denies.
  * - READING: a shared space's conversations are read by the members ({@see AgentAccountRightsService::applyConversationReadRights()});
@@ -62,7 +65,13 @@ use Throwable;
  *   changes, a no rechecked after a minute), and the anchors themselves for a minute (an anchor row never changes; it
  *   only goes with its space). No answer about an account is cached.
  *
- * HOST HOOKS: {@see self::isAccountMemberOfSharedAudience()}, {@see self::isAccountAllowedToUsePersonalSpace()},
+ * - SEVERAL SHARED SPACES (team spaces, e.g. one per customer): a host answers several audience keys per account in
+ *   {@see self::findSharedAudienceKeysOfAccount()}; every key is one shared space, created on its first use. Lookups
+ *   are keyed by the account's keys ({@see self::findSharedAgentSpaceIdsOfAudienceKeys()}), never a read of every
+ *   shared space. With `shared.besideApplicationSpaces` they run beside the application's own spaces.
+ *
+ * HOST HOOKS: {@see self::isAccountMemberOfSharedAudience()}, {@see self::findSharedAudienceKeysOfAccount()},
+ * {@see self::describeSharedAgentSpaceOfAccount()}, {@see self::isAccountAllowedToUsePersonalSpace()},
  * {@see self::findDefaultAgentSpaceKeyOfAccount()}, {@see self::buildNewPersonalAgentSpace()},
  * {@see self::buildNewSharedAgentSpace()}, {@see self::findExistingAgentSpaceToAdoptAsPersonal()},
  * {@see self::findExistingAgentSpaceToAdoptAsShared()}.
@@ -112,6 +121,12 @@ class AgentSpaceAnchorsService extends EntitiesService
     /** @var int The most choices one page returns */
     public const int MAX_CHOICES_PER_PAGE = 200;
 
+    /** @var int The most audience keys of one account that are used (a longer answer of the hook is cut) */
+    public const int MAX_SHARED_AUDIENCE_KEYS_PER_ACCOUNT = 200;
+
+    /** @var int The most audience keys whose space id one process keeps per scope (the cache starts over beyond) */
+    public const int MAX_CACHED_SHARED_AUDIENCE_KEYS = 10000;
+
     /**
      * @var array<string, array{0: bool, 1: int}> active database scope → [whether the table exists, when that was read]
      */
@@ -128,6 +143,12 @@ class AgentSpaceAnchorsService extends EntitiesService
      * of every shared anchor by audience key]
      */
     protected static array $sharedAgentSpaceIdsByScope = [];
+
+    /**
+     * @var array<string, array{0: int, 1: array<string, int>}> active database scope → [when it was filled, the space id
+     * of a shared anchor by audience key, 0 = none]; filled key by key ({@see self::findSharedAgentSpaceIdsOfAudienceKeys()})
+     */
+    protected static array $sharedAgentSpaceIdOfAudienceKeyByScope = [];
 
     // ── Configuration and availability ──────────────────────────────────────────────────────────────────────────
 
@@ -188,6 +209,7 @@ class AgentSpaceAnchorsService extends EntitiesService
         static::$anchorTableChecksByScope = [];
         static::$anchorsByAgentSpaceIdByScope = [];
         static::$sharedAgentSpaceIdsByScope = [];
+        static::$sharedAgentSpaceIdOfAudienceKeyByScope = [];
     }
 
     /** Whether `$kind` is switched on and the table exists */
@@ -236,8 +258,36 @@ class AgentSpaceAnchorsService extends EntitiesService
     }
 
     /**
+     * HOST HOOK: the audience keys of the shared spaces `$account` belongs to — every key is one shared space (a team
+     * space, e.g. `customer-42` for each account of customer 42). Default: the configured key
+     * (`shared.audienceKey`) when {@see self::isAccountMemberOfSharedAudience()} says yes, else none — a host with one
+     * shared space keeps that hook. Asked at every check (keep it cheap); a key that is no valid key
+     * ({@see AgentSpaceAnchorsConfiguration::SHARED_AUDIENCE_KEY_PATTERN}) is dropped, an exception denies (no key).
+     * The first key is the default space of a start without a key (unless the kind runs beside the application's
+     * own spaces).
+     *
+     * @return string[]
+     */
+    public function findSharedAudienceKeysOfAccount(Account $account): array
+    {
+        $sharedAudienceKey = $this->getSharedAudienceKey();
+        return $this->isAccountMemberOfSharedAudience($account, $sharedAudienceKey) ? [$sharedAudienceKey] : [];
+    }
+
+    /**
+     * HOST HOOK: how the shared space of `$sharedAudienceKey` is named for `$account` (the chip, the list, the model's
+     * texts): label, icon and group heading. Default: the configured `shared.name` / `shared.icon`. A host with team
+     * spaces answers the customer's name. Asked whenever a choice is built; an exception keeps the default (logged).
+     */
+    public function describeSharedAgentSpaceOfAccount(Account $account, string $sharedAudienceKey): AgentSpaceDescription
+    {
+        return $this->buildConfiguredSharedAgentSpaceDescription();
+    }
+
+    /**
      * HOST HOOK: whether `$account` has a personal space. Default: a member of the configured shared audience. An
-     * application that gives every account one answers true. An exception denies.
+     * application that gives every account one answers true. An exception denies. Independent of the shared spaces:
+     * an account whose answer is no keeps every shared space of its audience keys.
      */
     public function isAccountAllowedToUsePersonalSpace(Account $account): bool
     {
@@ -245,21 +295,22 @@ class AgentSpaceAnchorsService extends EntitiesService
     }
 
     /**
-     * HOST HOOK: the space a start without a named space works in, among the kinds switched on: the shared space for a
-     * member of its audience, else the personal space for an account that has one, else none (account level, as
-     * before). With the personal kind beside the application's own spaces (`personal.besideApplicationSpaces`) none:
+     * HOST HOOK: the space a start without a named space works in, among the kinds switched on: the shared space of the
+     * account's first audience key, else the personal space for an account that has one, else none (account level, as
+     * before). With a kind beside the application's own spaces (`personal.besideApplicationSpaces`,
+     * `shared.besideApplicationSpaces`) none:
      * a start without a key stays in the application's own space ({@see AgentSpacesService}, the start hook
      * `findAgentSpaceOfStartRequest()` of the chat traits), the personal space only by its key.
      */
     public function findDefaultAgentSpaceKeyOfAccount(Account $account): ?AgentSpaceKey
     {
         $agentSpaceAnchorsConfiguration = $this->getConfiguration();
-        if ($agentSpaceAnchorsConfiguration->isPersonalBesideApplicationSpaces()) {
+        if ($agentSpaceAnchorsConfiguration->isAnyKindBesideApplicationSpaces()) {
             return null;
         }
-        $sharedAudienceKey = $agentSpaceAnchorsConfiguration->getSharedAudienceKey();
-        if ($agentSpaceAnchorsConfiguration->isSharedEnabled() && $this->isMemberOfSharedAudienceOrDenied($account, $sharedAudienceKey)) {
-            return AgentSpaceKey::forShared($sharedAudienceKey);
+        $sharedAudienceKeys = $this->findSharedAudienceKeysOfMember($account);
+        if ($sharedAudienceKeys !== []) {
+            return AgentSpaceKey::forShared($sharedAudienceKeys[0]);
         }
         if ($agentSpaceAnchorsConfiguration->isPersonalEnabled() && $this->isAllowedToUsePersonalSpaceOrDenied($account)) {
             return AgentSpaceKey::forPersonal();
@@ -298,15 +349,79 @@ class AgentSpaceAnchorsService extends EntitiesService
 
     // ── Membership, guarded ─────────────────────────────────────────────────────────────────────────────────────
 
-    /** {@see self::isAccountMemberOfSharedAudience()}; an exception of the hook denies and is logged */
+    /**
+     * Whether `$sharedAudienceKey` is among the audience keys of `$account` ({@see self::findSharedAudienceKeysOfAccount()},
+     * whose default asks {@see self::isAccountMemberOfSharedAudience()}); an exception of a hook denies and is logged
+     */
     public function isMemberOfSharedAudienceOrDenied(Account $account, string $sharedAudienceKey): bool
     {
+        return in_array($sharedAudienceKey, $this->findSharedAudienceKeysOfAccountOrDenied($account), true);
+    }
+
+    /**
+     * {@see self::findSharedAudienceKeysOfAccount()} guarded: valid keys only, each once, at most
+     * {@see self::MAX_SHARED_AUDIENCE_KEYS_PER_ACCOUNT}, in the hook's order; none for an account without id or when the
+     * hook throws (logged). Asked fresh every time (no memo).
+     *
+     * @return string[]
+     */
+    public function findSharedAudienceKeysOfAccountOrDenied(Account $account): array
+    {
+        if (!isset($account->id)) {
+            return [];
+        }
         try {
-            return $this->isAccountMemberOfSharedAudience($account, $sharedAudienceKey);
+            $answeredKeys = $this->findSharedAudienceKeysOfAccount($account);
         } catch (Throwable $throwable) {
             $this->logWarning($throwable);
-            return false;
+            return [];
         }
+        $sharedAudienceKeys = [];
+        foreach ($answeredKeys as $answeredKey) {
+            if (!is_string($answeredKey) || !AgentSpaceAnchorsConfiguration::isValidSharedAudienceKey($answeredKey)) {
+                continue;
+            }
+            $sharedAudienceKeys[$answeredKey] = $answeredKey;
+            if (count($sharedAudienceKeys) >= static::MAX_SHARED_AUDIENCE_KEYS_PER_ACCOUNT) {
+                break;
+            }
+        }
+        return array_values($sharedAudienceKeys);
+    }
+
+    /**
+     * {@see self::describeSharedAgentSpaceOfAccount()} for `$account` (null: no account known — the configured
+     * description); an exception of the hook keeps the configured description (logged), an empty label too.
+     */
+    public function describeSharedAgentSpaceOfAccountOrDefault(?Account $account, string $sharedAudienceKey): AgentSpaceDescription
+    {
+        $configuredDescription = $this->buildConfiguredSharedAgentSpaceDescription();
+        if ($account === null || !isset($account->id)) {
+            return $configuredDescription;
+        }
+        try {
+            $agentSpaceDescription = $this->describeSharedAgentSpaceOfAccount($account, $sharedAudienceKey);
+        } catch (Throwable $throwable) {
+            $this->logWarning($throwable);
+            return $configuredDescription;
+        }
+        if (trim($agentSpaceDescription->label) === '') {
+            return $configuredDescription;
+        }
+        $agentSpaceDescription->icon ??= $configuredDescription->icon;
+        $agentSpaceDescription->groupLabel ??= $configuredDescription->groupLabel;
+        return $agentSpaceDescription;
+    }
+
+    /** The configured description of the shared kind: `shared.name`, `shared.icon`, the name as group heading */
+    protected function buildConfiguredSharedAgentSpaceDescription(): AgentSpaceDescription
+    {
+        $agentSpaceAnchorsConfiguration = $this->getConfiguration();
+        return AgentSpaceDescription::fromLabelAndIcon(
+            $agentSpaceAnchorsConfiguration->getSharedSpaceName(),
+            $agentSpaceAnchorsConfiguration->getSharedSpaceIcon(),
+            $agentSpaceAnchorsConfiguration->getSharedSpaceName()
+        );
     }
 
     /** {@see self::isAccountAllowedToUsePersonalSpace()}; an exception of the hook denies and is logged */
@@ -324,23 +439,24 @@ class AgentSpaceAnchorsService extends EntitiesService
     }
 
     /**
-     * The audience keys `$account` belongs to among the shared kind switched on (no database access).
+     * The audience keys `$account` belongs to among the shared kind switched on (no database access):
+     * {@see self::findSharedAudienceKeysOfAccountOrDenied()} while the shared kind is on, else none.
      *
      * @return string[]
      */
     public function findSharedAudienceKeysOfMember(Account $account): array
     {
-        $agentSpaceAnchorsConfiguration = $this->getConfiguration();
-        if (!$agentSpaceAnchorsConfiguration->isSharedEnabled()) {
+        if (!$this->getConfiguration()->isSharedEnabled()) {
             return [];
         }
-        $sharedAudienceKey = $agentSpaceAnchorsConfiguration->getSharedAudienceKey();
-        return $this->isMemberOfSharedAudienceOrDenied($account, $sharedAudienceKey) ? [$sharedAudienceKey] : [];
+        return $this->findSharedAudienceKeysOfAccountOrDenied($account);
     }
 
     /**
      * The shared spaces `$account` reads and works in as a member of their audience; none while the shared kind is off
-     * or the table is missing. The read rights of spaces and conversations add these ids.
+     * or the table is missing. Keyed by the account's audience keys ({@see self::findSharedAgentSpaceIdsOfAudienceKeys()}):
+     * one indexed read of those keys, never every shared space. The read rights of spaces and conversations add these
+     * ids.
      *
      * @return int[]
      */
@@ -350,14 +466,66 @@ class AgentSpaceAnchorsService extends EntitiesService
         if ($sharedAudienceKeys === [] || !$this->isAnchorTableAvailable()) {
             return [];
         }
-        $sharedAgentSpaceIdsByAudienceKey = $this->findSharedAgentSpaceIdsByAudienceKey();
-        $agentSpaceIds = [];
+        return array_values($this->findSharedAgentSpaceIdsOfAudienceKeys($sharedAudienceKeys));
+    }
+
+    /**
+     * The space ids of the shared anchors of `$sharedAudienceKeys` (keys without a space yet are left out), by audience
+     * key in the order of `$sharedAudienceKeys`: an `IN` over the keys (the unique index of `sharedAudienceKey`), past
+     * the rights; each answer is kept per database scope for {@see self::ANCHOR_CACHE_SECONDS} (a missing space too; a
+     * space created here forgets them). None while the table is missing.
+     *
+     * @param string[] $sharedAudienceKeys
+     * @return array<string, int>
+     */
+    public function findSharedAgentSpaceIdsOfAudienceKeys(array $sharedAudienceKeys): array
+    {
+        $validAudienceKeys = [];
         foreach ($sharedAudienceKeys as $sharedAudienceKey) {
-            if (isset($sharedAgentSpaceIdsByAudienceKey[$sharedAudienceKey])) {
-                $agentSpaceIds[] = $sharedAgentSpaceIdsByAudienceKey[$sharedAudienceKey];
+            if (is_string($sharedAudienceKey) && AgentSpaceAnchorsConfiguration::isValidSharedAudienceKey($sharedAudienceKey)) {
+                $validAudienceKeys[$sharedAudienceKey] = $sharedAudienceKey;
             }
         }
-        return $agentSpaceIds;
+        $sharedAudienceKeys = array_values($validAudienceKeys);
+        if ($sharedAudienceKeys === [] || !$this->isAnchorTableAvailable()) {
+            return [];
+        }
+        $scopeCacheKey = static::findScopeCacheKey();
+        $cachedSpaceIds = static::$sharedAgentSpaceIdOfAudienceKeyByScope[$scopeCacheKey] ?? null;
+        if ($cachedSpaceIds === null || time() - $cachedSpaceIds[0] >= static::ANCHOR_CACHE_SECONDS
+            || count($cachedSpaceIds[1]) + count($sharedAudienceKeys) > static::MAX_CACHED_SHARED_AUDIENCE_KEYS) {
+            $cachedSpaceIds = [time(), []];
+        }
+        $missingKeys = [];
+        foreach ($sharedAudienceKeys as $sharedAudienceKey) {
+            if (!array_key_exists($sharedAudienceKey, $cachedSpaceIds[1])) {
+                $missingKeys[] = $sharedAudienceKey;
+                $cachedSpaceIds[1][$sharedAudienceKey] = 0;
+            }
+        }
+        if ($missingKeys !== []) {
+            $repoClass = $this->getEntitySetRepoClassInstance();
+            $alias = $repoClass::getBaseModelAlias();
+            $queryBuilder = $repoClass::createQueryBuilder(true);
+            $queryBuilder->select("{$alias}.agentSpaceId, {$alias}.sharedAudienceKey")
+                ->andWhere("{$alias}.kind = :agentSpaceAnchorSharedKind")
+                ->andWhere("{$alias}.sharedAudienceKey IN (:agentSpaceAnchorSharedAudienceKeys)")
+                ->setParameter('agentSpaceAnchorSharedKind', AgentSpaceAnchor::KIND_SHARED)
+                ->setParameter('agentSpaceAnchorSharedAudienceKeys', $missingKeys);
+            foreach ($queryBuilder->getQuery()->getScalarResult() as $row) {
+                if (($row['sharedAudienceKey'] ?? null) !== null) {
+                    $cachedSpaceIds[1][(string)$row['sharedAudienceKey']] = (int)$row['agentSpaceId'];
+                }
+            }
+        }
+        static::$sharedAgentSpaceIdOfAudienceKeyByScope[$scopeCacheKey] = $cachedSpaceIds;
+        $sharedAgentSpaceIdsByAudienceKey = [];
+        foreach ($sharedAudienceKeys as $sharedAudienceKey) {
+            if (($cachedSpaceIds[1][$sharedAudienceKey] ?? 0) > 0) {
+                $sharedAgentSpaceIdsByAudienceKey[$sharedAudienceKey] = $cachedSpaceIds[1][$sharedAudienceKey];
+            }
+        }
+        return $sharedAgentSpaceIdsByAudienceKey;
     }
 
     // ── Lookups ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -441,6 +609,70 @@ class AgentSpaceAnchorsService extends EntitiesService
         return $personalAgentSpaceIds;
     }
 
+    /**
+     * Of `$agentSpaceIds`, the spaces whose conversations `$accountId` may never find or recall through a space of the
+     * search scope: the personal spaces of other accounts ({@see self::findPersonalAgentSpaceIdsOfOtherAccountsAmong()})
+     * and the shared spaces whose audience key is not among the account's keys
+     * ({@see self::findSharedAudienceKeysOfAccountOrDenied()}, asked fresh; with the shared kind switched off, every
+     * shared space). Read past the rights; ascending. None while the table is missing. The one choke point of the search
+     * and the recall across spaces ({@see \DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations::withoutPersonalAgentSpacesOfOtherAccounts()}).
+     *
+     * @param int[] $agentSpaceIds
+     * @return int[]
+     */
+    public function findAgentSpaceIdsNotSearchableByAccountIdAmong(array $agentSpaceIds, int $accountId): array
+    {
+        $notSearchableAgentSpaceIds = [];
+        foreach ($this->findPersonalAgentSpaceIdsOfOtherAccountsAmong($agentSpaceIds, $accountId) as $agentSpaceId) {
+            $notSearchableAgentSpaceIds[$agentSpaceId] = $agentSpaceId;
+        }
+        $sharedAudienceKeysByAgentSpaceId = $this->findSharedAudienceKeysOfAgentSpaceIdsAmong($agentSpaceIds);
+        if ($sharedAudienceKeysByAgentSpaceId !== []) {
+            $account = $accountId > 0 ? $this->findAccountPastRights($accountId) : null;
+            $memberAudienceKeys = $account !== null ? $this->findSharedAudienceKeysOfMember($account) : [];
+            foreach ($sharedAudienceKeysByAgentSpaceId as $agentSpaceId => $sharedAudienceKey) {
+                if (!in_array($sharedAudienceKey, $memberAudienceKeys, true)) {
+                    $notSearchableAgentSpaceIds[$agentSpaceId] = $agentSpaceId;
+                }
+            }
+        }
+        sort($notSearchableAgentSpaceIds);
+        return array_values($notSearchableAgentSpaceIds);
+    }
+
+    /**
+     * The audience key of every shared anchor among `$agentSpaceIds`, by space id; read past the rights, none while the
+     * table is missing.
+     *
+     * @param int[] $agentSpaceIds
+     * @return array<int, string>
+     */
+    public function findSharedAudienceKeysOfAgentSpaceIdsAmong(array $agentSpaceIds): array
+    {
+        $normalizedAgentSpaceIds = [];
+        foreach ($agentSpaceIds as $agentSpaceId) {
+            if ((int)$agentSpaceId > 0) {
+                $normalizedAgentSpaceIds[(int)$agentSpaceId] = (int)$agentSpaceId;
+            }
+        }
+        if ($normalizedAgentSpaceIds === [] || !$this->isAnchorTableAvailable()) {
+            return [];
+        }
+        $repoClass = $this->getEntitySetRepoClassInstance();
+        $alias = $repoClass::getBaseModelAlias();
+        $queryBuilder = $repoClass::createQueryBuilder(true);
+        $queryBuilder->select("{$alias}.agentSpaceId, {$alias}.sharedAudienceKey")
+            ->andWhere("{$alias}.kind = :sharedAmongKind")
+            ->andWhere("{$alias}.agentSpaceId IN (:sharedAmongAgentSpaceIds)")
+            ->setParameter('sharedAmongKind', AgentSpaceAnchor::KIND_SHARED)
+            ->setParameter('sharedAmongAgentSpaceIds', array_values($normalizedAgentSpaceIds));
+        $sharedAudienceKeysByAgentSpaceId = [];
+        foreach ($queryBuilder->getQuery()->getScalarResult() as $row) {
+            $sharedAudienceKeysByAgentSpaceId[(int)$row['agentSpaceId']] = (string)($row['sharedAudienceKey'] ?? '');
+        }
+        return $sharedAudienceKeysByAgentSpaceId;
+    }
+
     /** The personal space of `$account`; null when it has none yet or personal spaces cannot be used */
     public function findPersonalAgentSpaceOfAccount(Account $account, bool $useEntityRegistryCache = true): ?AgentSpace
     {
@@ -512,6 +744,7 @@ class AgentSpaceAnchorsService extends EntitiesService
         $agentSpace = $this->findExistingAgentSpaceToAdoptAsShared($sharedAudienceKey) ?? $this->buildNewSharedAgentSpace($sharedAudienceKey);
         $isStored = $this->storeAnchoredAgentSpace($agentSpaceAnchor, $agentSpace);
         static::$sharedAgentSpaceIdsByScope = [];
+        static::$sharedAgentSpaceIdOfAudienceKeyByScope = [];
         if ($isStored) {
             return $agentSpace;
         }
@@ -521,8 +754,9 @@ class AgentSpaceAnchorsService extends EntitiesService
 
     /**
      * The space `$account` uses for `$agentSpaceKey`, created on its first use. The key is checked on its own, never
-     * against a list the client was shown: the shared key must be the configured audience and the account a member;
-     * `personal` is always the calling account's own space.
+     * against a list the client was shown: a shared key must be one of the account's audience keys
+     * ({@see self::findSharedAudienceKeysOfAccount()}; the configured key of a non-member answers "not a member", any
+     * other key "unknown"); `personal` is always the calling account's own space.
      *
      * @throws ForbiddenException `feature_not_available` (kind off, table missing, record kind), not a member, no personal space, unknown key
      * @throws BadRequestException
@@ -536,11 +770,10 @@ class AgentSpaceAnchorsService extends EntitiesService
         if ($agentSpaceKey->kind === AgentSpaceAnchor::KIND_PERSONAL) {
             return $this->findOrCreatePersonalAgentSpace($account);
         }
-        if ($agentSpaceKey->sharedAudienceKey !== $this->getSharedAudienceKey()) {
-            throw new ForbiddenException(static::UNKNOWN_AGENT_SPACE_KEY_MESSAGE);
-        }
         if (!$this->isMemberOfSharedAudienceOrDenied($account, (string)$agentSpaceKey->sharedAudienceKey)) {
-            throw new ForbiddenException(static::NOT_A_MEMBER_OF_THE_SHARED_AUDIENCE_MESSAGE);
+            throw new ForbiddenException(
+                $agentSpaceKey->sharedAudienceKey === $this->getSharedAudienceKey() ? static::NOT_A_MEMBER_OF_THE_SHARED_AUDIENCE_MESSAGE : static::UNKNOWN_AGENT_SPACE_KEY_MESSAGE
+            );
         }
         return $this->findOrCreateSharedAgentSpace((string)$agentSpaceKey->sharedAudienceKey);
     }
@@ -599,7 +832,9 @@ class AgentSpaceAnchorsService extends EntitiesService
             return (int)$agentSpaceAnchor->personalAccountId === (int)$account->id && $this->isAllowedToUsePersonalSpaceOrDenied($account);
         }
         if ($kind === AgentSpaceAnchor::KIND_SHARED) {
-            return $agentSpaceAnchor->sharedAudienceKey === $this->getSharedAudienceKey()
+            // the account's keys, asked fresh at every use: a shared space of another audience (another customer's team
+            // space) is never usable
+            return ($agentSpaceAnchor->sharedAudienceKey ?? '') !== ''
                 && $this->isMemberOfSharedAudienceOrDenied($account, (string)$agentSpaceAnchor->sharedAudienceKey);
         }
         return false;
@@ -823,29 +1058,45 @@ class AgentSpaceAnchorsService extends EntitiesService
     }
 
     /**
-     * The choices of `$account` before search and paging: the shared space for a member, the personal space for an
-     * account that has one.
+     * The choices of `$account` before search and paging: one shared space per audience key of the account (in the
+     * hook's order, each named by {@see self::describeSharedAgentSpaceOfAccount()}), the personal space for an account
+     * that has one.
      */
     protected function buildAgentSpaceChoicesOfAccount(Account $account): AgentSpaceChoices
     {
         $agentSpaceChoices = new AgentSpaceChoices();
         $agentSpaceAnchorsConfiguration = $this->getConfiguration();
-        $sharedAudienceKey = $agentSpaceAnchorsConfiguration->getSharedAudienceKey();
-        if ($agentSpaceAnchorsConfiguration->isSharedEnabled() && $this->isMemberOfSharedAudienceOrDenied($account, $sharedAudienceKey)) {
-            $sharedAgentSpaceChoice = $this->buildAgentSpaceChoiceOfAnchor(AgentSpaceAnchor::ofSharedAudienceKey($sharedAudienceKey));
-            $sharedAgentSpaceChoice->agentSpaceId = $this->findSharedAgentSpaceIdsByAudienceKey()[$sharedAudienceKey] ?? null;
+        $sharedAudienceKeys = $this->findSharedAudienceKeysOfMember($account);
+        $sharedAgentSpaceIdsByAudienceKey = $sharedAudienceKeys !== [] ? $this->findSharedAgentSpaceIdsOfAudienceKeys($sharedAudienceKeys) : [];
+        foreach ($sharedAudienceKeys as $sharedAudienceKey) {
+            $sharedAgentSpaceChoice = $this->buildAgentSpaceChoiceOfAnchorForAccount(AgentSpaceAnchor::ofSharedAudienceKey($sharedAudienceKey), $account);
+            $sharedAgentSpaceChoice->agentSpaceId = $sharedAgentSpaceIdsByAudienceKey[$sharedAudienceKey] ?? null;
             $agentSpaceChoices->add($sharedAgentSpaceChoice);
         }
         if ($agentSpaceAnchorsConfiguration->isPersonalEnabled() && $this->isAllowedToUsePersonalSpaceOrDenied($account)) {
-            $personalAgentSpaceChoice = $this->buildAgentSpaceChoiceOfAnchor(AgentSpaceAnchor::ofPersonalAccountId((int)$account->id));
+            $personalAgentSpaceChoice = $this->buildAgentSpaceChoiceOfAnchorForAccount(AgentSpaceAnchor::ofPersonalAccountId((int)$account->id), $account);
             $personalAgentSpaceChoice->agentSpaceId = $this->findAnchorByColumn('personalAccountId', (int)$account->id, true)?->agentSpaceId;
             $agentSpaceChoices->add($personalAgentSpaceChoice);
         }
         return $agentSpaceChoices;
     }
 
-    /** The choice of an anchor: the configured label and icon of its kind; an unknown kind keeps a neutral label */
+    /**
+     * The choice of an anchor for the authenticated account ({@see self::buildAgentSpaceChoiceOfAnchorForAccount()};
+     * without one: the configured label and icon of its kind)
+     */
     protected function buildAgentSpaceChoiceOfAnchor(AgentSpaceAnchor $agentSpaceAnchor): AgentSpaceChoice
+    {
+        $authAccount = AuthService::instance()->getAccount();
+        return $this->buildAgentSpaceChoiceOfAnchorForAccount($agentSpaceAnchor, $authAccount instanceof Account ? $authAccount : null);
+    }
+
+    /**
+     * The choice of an anchor as `$account` reads it: a shared space by {@see self::describeSharedAgentSpaceOfAccount()}
+     * (the configured name and icon without an account), a personal space by its configured name and icon; an unknown
+     * kind keeps a neutral label
+     */
+    protected function buildAgentSpaceChoiceOfAnchorForAccount(AgentSpaceAnchor $agentSpaceAnchor, ?Account $account): AgentSpaceChoice
     {
         $agentSpaceAnchorsConfiguration = $this->getConfiguration();
         $agentSpaceChoice = new AgentSpaceChoice();
@@ -854,10 +1105,11 @@ class AgentSpaceAnchorsService extends EntitiesService
         $agentSpaceChoice->kind = (string)($agentSpaceAnchor->kind ?? AgentSpaceAnchor::KIND_RECORD);
         $agentSpaceChoice->isReadByOthers = !$agentSpaceAnchor->isPersonal();
         if ($agentSpaceAnchor->isShared()) {
-            $agentSpaceChoice->label = $agentSpaceAnchorsConfiguration->getSharedSpaceName();
-            $agentSpaceChoice->icon = $agentSpaceAnchorsConfiguration->getSharedSpaceIcon();
+            $agentSpaceDescription = $this->describeSharedAgentSpaceOfAccountOrDefault($account, (string)($agentSpaceAnchor->sharedAudienceKey ?? ''));
+            $agentSpaceChoice->label = $agentSpaceDescription->label;
+            $agentSpaceChoice->icon = $agentSpaceDescription->icon ?? $agentSpaceAnchorsConfiguration->getSharedSpaceIcon();
             $agentSpaceChoice->groupKey = static::GROUP_KEY_SHARED;
-            $agentSpaceChoice->groupLabel = $agentSpaceAnchorsConfiguration->getSharedSpaceName();
+            $agentSpaceChoice->groupLabel = $agentSpaceDescription->groupLabel ?? $agentSpaceAnchorsConfiguration->getSharedSpaceName();
         } elseif ($agentSpaceAnchor->isPersonal()) {
             $agentSpaceChoice->label = $agentSpaceAnchorsConfiguration->getPersonalSpaceName();
             $agentSpaceChoice->icon = $agentSpaceAnchorsConfiguration->getPersonalSpaceIcon();
@@ -928,7 +1180,8 @@ class AgentSpaceAnchorsService extends EntitiesService
 
     /**
      * The space id of every shared anchor by audience key, kept for {@see self::ANCHOR_CACHE_SECONDS} per scope (a new
-     * shared space empties it).
+     * shared space empties it). Reads EVERY shared anchor: the package's own paths use the keyed
+     * {@see self::findSharedAgentSpaceIdsOfAudienceKeys()} instead (thousands of team spaces); kept for a host's code.
      *
      * @return array<string, int>
      */

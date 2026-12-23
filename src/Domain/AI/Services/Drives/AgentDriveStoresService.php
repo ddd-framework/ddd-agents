@@ -194,6 +194,22 @@ class AgentDriveStoresService extends Service
         return $fileReference;
     }
 
+    /**
+     * The names of every drive store, the package's adapter of the file sources included (it answers even where no tag
+     * registered it), each once
+     *
+     * @return string[]
+     */
+    public function findDriveStoreNames(): array
+    {
+        $storeNames = [];
+        foreach ($this->agentDriveStores as $agentDriveStore) {
+            $storeNames[$agentDriveStore->getStoreName()] = $agentDriveStore->getStoreName();
+        }
+        $storeNames[FileSourcesAgentDriveStoreService::STORE_NAME] = FileSourcesAgentDriveStoreService::STORE_NAME;
+        return array_values($storeNames);
+    }
+
     public function findDriveStoreByName(string $storeName): ?AgentDriveStore
     {
         foreach ($this->agentDriveStores as $agentDriveStore) {

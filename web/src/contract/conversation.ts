@@ -956,6 +956,46 @@ export interface ConversationAgentSpaceMove {
   workingContextAgentSpaceId?: number | null;
 }
 
+/** generic — a conversation moved into an application space (`POST …/{id}/moveToApplicationAgentSpace`). */
+export interface ConversationApplicationAgentSpaceMove {
+  /** generic */
+  conversationId: number;
+  /** generic — the application space it works in now (it carries no working context there) */
+  agentSpaceId: number;
+}
+
+/** generic — the target of a move preview: an anchored space by its key, or an application space by its id. */
+export interface AgentSpaceMoveTarget {
+  /** generic — `personal`, `shared:<audience>` */
+  agentSpaceKey?: string;
+  /** generic — the id of an application space (a space without an anchor) */
+  agentSpaceId?: number;
+}
+
+/** generic — what a move would leave behind, read before it (`GET …/{id}/moveToAgentSpacePreview`); changes nothing. */
+export interface ConversationAgentSpaceMovePreview {
+  /** generic */
+  conversationId: number;
+  /** generic — the key of an anchored target; null for an application space */
+  targetAgentSpaceKey: string | null;
+  /** generic — the target's id; null while an anchored target is not created yet */
+  targetAgentSpaceId: number | null;
+  /** generic — why the move is not possible (the server's text); null = possible */
+  reasonAgainstMove: string | null;
+  /** generic — the move needs `confirmSharing`: others will read the whole conversation */
+  isSharingConfirmationRequired: boolean;
+  /** generic — others than the owner read the conversation in the target */
+  isTargetReadByOthers: boolean;
+  /** generic — files the conversation names that the target does not show (they stay behind) */
+  fileReferencesStayingBehindCount: number;
+  /** generic — false: a file store did not answer, its files are counted as staying behind */
+  isFileCountComplete: boolean;
+  /** generic — connections the conversation can use now that the target does not reach */
+  connectionNamesNotUsableInTarget: string[];
+  /** generic — the memories of the source space stay there (memories never move) */
+  sourceSpaceMemoriesStayBehind: boolean;
+}
+
 /** generic — the working context of a conversation after it was set or cleared (`POST …/{id}/workingContext`). */
 export interface ConversationWorkingContextChange {
   /** generic */

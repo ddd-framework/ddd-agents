@@ -76,6 +76,35 @@ class AgentSpaceAnchorsConfiguration extends ValueObject
             && (bool)($this->findKindSettings(AgentSpaceAnchor::KIND_PERSONAL)['besideApplicationSpaces'] ?? false);
     }
 
+    /**
+     * Whether the shared spaces are switched on BESIDE the application's own spaces (`shared.besideApplicationSpaces`):
+     * team spaces (e.g. one per customer, {@see \DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService::findSharedAudienceKeysOfAccount()})
+     * next to the spaces the application anchors on its own entity. Then a start without a key stays in the
+     * application's own space, a shared conversation may carry a working context and a conversation moves between an
+     * application space and a shared space (confirmed). False while the shared kind is off.
+     */
+    public function isSharedBesideApplicationSpaces(): bool
+    {
+        return $this->isSharedEnabled()
+            && (bool)($this->findKindSettings(AgentSpaceAnchor::KIND_SHARED)['besideApplicationSpaces'] ?? false);
+    }
+
+    /** Whether any kind runs beside the application's own spaces ({@see self::isPersonalBesideApplicationSpaces()}, {@see self::isSharedBesideApplicationSpaces()}) */
+    public function isAnyKindBesideApplicationSpaces(): bool
+    {
+        return $this->isPersonalBesideApplicationSpaces() || $this->isSharedBesideApplicationSpaces();
+    }
+
+    /** Whether the anchored `$kind` runs beside the application's own spaces */
+    public function isKindBesideApplicationSpaces(string $kind): bool
+    {
+        return match ($kind) {
+            AgentSpaceAnchor::KIND_SHARED => $this->isSharedBesideApplicationSpaces(),
+            AgentSpaceAnchor::KIND_PERSONAL => $this->isPersonalBesideApplicationSpaces(),
+            default => false,
+        };
+    }
+
     /** Whether `$kind` is switched on; the record kind is reserved and never on in this release */
     public function isKindEnabled(string $kind): bool
     {
@@ -90,6 +119,12 @@ class AgentSpaceAnchorsConfiguration extends ValueObject
     public function isAnyKindEnabled(): bool
     {
         return $this->isSharedEnabled() || $this->isPersonalEnabled();
+    }
+
+    /** Whether `$sharedAudienceKey` is a well-formed audience key ({@see self::SHARED_AUDIENCE_KEY_PATTERN}) */
+    public static function isValidSharedAudienceKey(string $sharedAudienceKey): bool
+    {
+        return preg_match(static::SHARED_AUDIENCE_KEY_PATTERN, $sharedAudienceKey) === 1;
     }
 
     /** The key of the shared audience; a key that is no valid key falls back to the default */

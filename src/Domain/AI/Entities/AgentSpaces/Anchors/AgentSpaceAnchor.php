@@ -21,9 +21,14 @@ use Symfony\Component\Validator\Constraints\NotNull;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
- * WHAT A SPACE IS FOR: the anchor that makes one {@see AgentSpace} the shared space of an audience, the personal space
- * of one account, or (reserved for a later release) the space of one record of the application. Opt-in per kind
- * ({@see AgentSpaceAnchorsConfiguration}); a space without an anchor is a space of the application as before.
+ * WHAT A SPACE IS FOR: the anchor ties one {@see AgentSpace} to what it serves — an account (PERSONAL: that account's
+ * personal space), an audience key (SHARED: the shared space of an audience, e.g. the internal admins or the team of
+ * one customer, `customer-42`) or, reserved for a later release, one record of the application (RECORD). Opt-in per
+ * kind ({@see AgentSpaceAnchorsConfiguration}); a space without an anchor is a space of the application, as before.
+ *
+ * Why "anchor" and not "owner": only a personal space has an owner; a shared space belongs to its whole audience and a
+ * record space to its record, so the row names what the space is fastened to, not who owns it. The table name an
+ * application sees carries its own `Base.Database.tablePrefix` (e.g. `EntityAgentSpaceAnchors`).
  *
  * - A table of its own, never columns of the space: an application without the feature keeps its space table, and an
  *   application whose spaces use `accountId` for other kinds of space still gets exactly one personal space per account

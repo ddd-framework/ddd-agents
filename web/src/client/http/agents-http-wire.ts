@@ -193,6 +193,26 @@ export interface WireConversationAgentSpaceMoveResponse {
   workingContextAgentSpaceId?: number | null;
 }
 
+/** `AIConversationApplicationAgentSpaceMovePostResponseDto`. */
+export interface WireConversationApplicationAgentSpaceMoveResponse {
+  aiConversationId?: number | null;
+  agentSpaceId?: number | null;
+}
+
+/** `AIConversationAgentSpaceMovePreviewGetResponseDto`. */
+export interface WireConversationAgentSpaceMovePreviewResponse {
+  aiConversationId?: number | null;
+  targetAgentSpaceKey?: string | null;
+  targetAgentSpaceId?: number | null;
+  reasonAgainstMove?: string | null;
+  isSharingConfirmationRequired?: boolean | null;
+  isTargetReadByOthers?: boolean | null;
+  fileReferencesStayingBehindCount?: number | null;
+  isFileCountComplete?: boolean | null;
+  connectionNamesNotUsableInTarget?: string[] | null;
+  sourceSpaceMemoriesStayBehind?: boolean | null;
+}
+
 /** `AIConversationWorkingContextPostResponseDto`. */
 export interface WireConversationWorkingContextResponse {
   aiConversationId?: number | null;

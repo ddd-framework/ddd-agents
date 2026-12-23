@@ -696,10 +696,11 @@ class DBAIConversations extends DBEntitySet
     }
 
     /**
-     * `$agentSpaceIds` without the personal spaces of accounts other than `$accountId`
-     * ({@see AgentSpaceAnchorsService::findPersonalAgentSpaceIdsOfOtherAccountsAmong()}): a personal space never
-     * authorizes another account to find or read its conversations, whatever space ids a host's hook lists, in every
-     * configuration. Kept only for a reader of every row ({@see AgentAccountRightsService::isAccountReaderOfAllAgentRows()},
+     * `$agentSpaceIds` without the personal spaces of accounts other than `$accountId` and without the shared spaces
+     * whose audience `$accountId` does not belong to
+     * ({@see AgentSpaceAnchorsService::findAgentSpaceIdsNotSearchableByAccountIdAmong()}): a personal space never
+     * authorizes another account to find or read its conversations, a shared space (a team space of another customer)
+     * only its members, whatever space ids a host's hook lists, in every configuration. Kept only for a reader of every row ({@see AgentAccountRightsService::isAccountReaderOfAllAgentRows()},
      * as the conversation read rights allow): the reader of the open {@see ConversationSearchReaderRule} of
      * `$accountId`, else the authenticated account when it is `$accountId` (fail closed: no such reader, no exemption).
      * The own personal space stays. Ascending when `$agentSpaceIds` is.
@@ -714,11 +715,11 @@ class DBAIConversations extends DBEntitySet
         }
         /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
         $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
-        $personalAgentSpaceIdsOfOtherAccounts = $agentSpaceAnchorsService->findPersonalAgentSpaceIdsOfOtherAccountsAmong($agentSpaceIds, $accountId);
-        if ($personalAgentSpaceIdsOfOtherAccounts === []) {
+        $notSearchableAgentSpaceIds = $agentSpaceAnchorsService->findAgentSpaceIdsNotSearchableByAccountIdAmong($agentSpaceIds, $accountId);
+        if ($notSearchableAgentSpaceIds === []) {
             return $agentSpaceIds;
         }
-        return array_values(array_diff($agentSpaceIds, $personalAgentSpaceIdsOfOtherAccounts));
+        return array_values(array_diff($agentSpaceIds, $notSearchableAgentSpaceIds));
     }
 
     /**
