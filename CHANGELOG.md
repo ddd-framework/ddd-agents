@@ -43,6 +43,11 @@
   `allowsNull`; the foreign key stays). The code runs before it: every write path sets the column; only rows that
   already have no author need it (a table that already allows NULL needs nothing). Regenerate the models
   (`app:generate-doctrine-models-for-entities`).
+- **Deleting an account still deletes the memories it stated, now also for the other members.** The foreign key
+  `accountId` → `Accounts` keeps its `ON DELETE CASCADE`: a hard delete of a member's account removes the BUSINESS
+  memories that member stated in a shared space, which the other members read until then. A host that hard-deletes
+  accounts and wants the space's memories kept clears `accountId` of that account's space rows before the delete (the
+  code reads rows without an author).
 - **A mapped memory table (`Base.Repo.database.tableNames`) works on every path.** Nothing in the package names the
   memory table: the raw closing and forgetting of the store use `DBAgentMemoryModel::getTableName()`, the reads, the
   writes, the embedding repair (`app:agent:repair-zero-embeddings`, DQL over the model class) and the evaluation

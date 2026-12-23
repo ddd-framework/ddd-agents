@@ -148,7 +148,9 @@ rule of `keepOnlyMemoriesFitForConversationSpaceId()`).
   row (narrower, never wider) and overrides `applyAgentMemoryReadRights()` to open its space memories.
 - **Provenance:** `accountId` of a space memory says who stated it. It is never compared by a read, the dedup or the
   curation, and it may be empty: rows without an author are read, searched, deduplicated, superseded, forgotten and
-  shown (the memory line names no author) like any other.
+  shown (the memory line names no author) like any other. The foreign key to `Accounts` deletes in cascade: a hard
+  delete of an account removes the space memories it stated, also those the other members of a shared space read; a
+  host that wants them kept clears `accountId` of the account's space rows before the delete.
 - **Dedup per space:** the unique dedup key of a space memory is its scope key (`s:` and the space id) with the
   content hash. `findCurrentDuplicateOfContent()`
   looks the space up without the account, so two members stating the same sentence find one row; a new memory that

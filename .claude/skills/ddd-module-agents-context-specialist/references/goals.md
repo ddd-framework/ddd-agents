@@ -20,8 +20,9 @@ Four independent axes:
 `provenance` (`USER_STATED`, `AGENT_DERIVED`, `CONFIRMED`, `PRODUCT_DEFAULT`, `LEARNED`) decides the initial status:
 an agent-derived or learned goal starts PROPOSED, every other goal ACTIVE (`deriveInitialStatus()`). The owner's
 confirmation of an agent-derived proposal (PROPOSED → ACTIVE) turns its provenance to CONFIRMED. Progress is never
-stored. The scope is the memory store's: `accountId` on every row, `agentSpaceId` for a goal of one space; a read for
-a space holds that space's goals and the account-level goals. A goal is not a memory (a fact or a rule for the
+stored. The scope is per account: `accountId` on every row (always compared), `agentSpaceId` for a goal of one space;
+a read for a space holds the account's goals of that space and its account-level goals (unlike a memory of a space,
+which every member of the space shares). A goal is not a memory (a fact or a rule for the
 agent's work) and not a step of the task plan.
 
 The row is bitemporal like a memory: a reworded or corrected goal is a new row, the old one is closed (`validTo`,
