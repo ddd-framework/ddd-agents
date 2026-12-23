@@ -57,7 +57,8 @@ use Throwable;
  *       loaded in a second query;
  *   (d) RECENCY — a newest-first ranking OVER the retrieved union (nudges fresh-among-relevant; never injects).
  * → dedup by `messageId` → Reciprocal-Rank-Fusion the four rankings → {@see rerank()} (the LLM precision-ORDERING stage,
- * FAST_CHEAP, with a RECALL FLOOR so it can never empty the result) → trim to `limit` → window each excerpt.
+ * FAST_CHEAP; a verdict that rejects every candidate leaves 0 hits, across conversations the candidates holding every
+ * query word stay) → trim to `limit` → window each excerpt.
  *
  * **DEBUGGING ("search returns nothing"):** do NOT curl the endpoint — run
  * the application's search inspection command (a console command that takes a conversation id and a query).

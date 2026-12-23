@@ -317,6 +317,8 @@ surfaces log one info line with them (`SemanticSearchService::logTimingsOfSearch
 | Search returns everything | the rerank threw (for example the host gate refused a call without an envelope) and the fused order was returned unfiltered |
 | A compacted topic is not found | node embeddings are zero vectors (provider outage at creation): run the repair |
 | Another account's conversation appears | a host query that relied on the read rights instead of an account filter |
+| The keyword leg takes seconds (tens on cold pages) on MariaDB, mostly for frequent words | a `MATCH … AGAINST` in the WHERE part (a host override of `buildKeywordSearchMessageIdsQueryBuilder()`, or a scope above `AI.conversationRecall.keywordSearchScopeScanMaxMessages`) reads every matching row of the table: section 6 |
+| The hit count of a weak query differs between identical searches (2 vs 0) | the rerank verdict is not reproducible across processes: section 2, "Remaining nondeterminism" |
 
 `app:agent:conversation-search-inspect <conversationId> <query>` prints the hit count at each stage (embedding rows of the
 conversation, the vector query with the rights lifted and with the account's rights, the fused and reranked result,
