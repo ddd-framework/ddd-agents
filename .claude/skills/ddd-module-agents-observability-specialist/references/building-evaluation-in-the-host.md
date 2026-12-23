@@ -200,8 +200,10 @@ RUNNING → STOPPING → FINISHED / STOPPED / ABORTED; a row without status read
 (ADMIN, CONSOLE), `startedByAccountId`, the cap (`maxCostInUSD`), the estimate it started with (`estimatedCostInUSD`,
 `costEstimate`), the selection and its signature, `heartbeatAt` and `progress` (every 5 s: counts, running and queued
 case runs, cost so far by part, projection) and the case rows (appended every 5 s). `AgentEvalSuiteRunsService`
-writes it: `openSuiteRun()` (strict insert), `appendCases()`, `closeSuiteRun()`; `recordSuiteRun()` stays the
-one-go record of every other command.
+writes it: `openSuiteRun()` (strict insert), `appendCasesAndProgressWhileRunIsActive()` (the process's rows,
+heartbeat and progress in one transaction, only while the row is active), `appendCases()` (unguarded: the reaper's
+rows), `closeSuiteRun()` (only while the row is active, with the rows not stored yet); `recordSuiteRun()` stays the
+one-go record of every other command. The first close wins (eval-safety › "The first close wins").
 
 **One run at a time.** The column `activeRunSlot` (UNIQUE, the stage's name or `default`) is set while a run is
 active and cleared when it ends; the strict insert of a second run fails on it. The admin start answers 409
@@ -264,8 +266,9 @@ START_FAILED, and a RUNNING or STOPPING run whose heartbeat is older than `AI.ev
 the heartbeat comes every 5 s) as ABORTED / PROCESS_LOST: its running case runs stored as ERROR and charged the default
 unit, its queued ones as NOT_RUN, the counts recomputed from the stored cases, the slot freed. By hand:
 `app:agent:eval-run-release-slot` (without an id: which run holds the slot; `<id>`: release a run whose heartbeat is
-stale; `<id> --force`: also a fresh one, which then runs on without the slot) ends the run ABORTED / SLOT_RELEASED the
-same way and logs the release as a warning to the issues log.
+stale; `<id> --force`: also a fresh one, whose process then writes nothing more on the row and stops) ends the run
+ABORTED / SLOT_RELEASED the same way and logs the release as a warning to the issues log. The first close wins: a
+closed row is never closed again by its process (eval-safety › "The first close wins").
 
 **Follow-ups.** REST (the NOT_RUN case runs of a run), REPEAT (its selection again), one stored case
 (`/cases/{evalCaseId}/followUpSelection`); start them with `followUpOfEvalRunId`.
@@ -298,7 +301,7 @@ The routes and the exact JSON of their answers: `ddd-module-agents-specialist` �
   the builders `AgentEvalSuiteRun::forStartingRun()`, `AgentEvalSuiteRun::applySelectionCapAndEstimate()`; the reads
   `AgentEvalSuiteRun::getEffectiveStatus()`, `AgentEvalSuiteRun::isActive()`, `AgentEvalSuiteRun::isStopRequested()`;
 - the record: `AgentEvalSuiteRunsService::openSuiteRun()`, `AgentEvalSuiteRunsService::appendCases()`,
-  `AgentEvalSuiteRunsService::closeSuiteRun()`, `AgentEvalSuiteRunsService::writeColumnsOfRun()`,
+  `AgentEvalSuiteRunsService::appendCasesAndProgressWhileRunIsActive()`, `AgentEvalSuiteRunsService::closeSuiteRun()`, `AgentEvalSuiteRunsService::writeColumnsOfRun()`,
   `AgentEvalSuiteRunsService::areJobColumnsAvailable()`;
 - the verdicts `AgentEvalSuiteCase::VERDICT_SKIPPED`, `AgentEvalSuiteCase::VERDICT_NO_VERDICT`; the stop's NOT_RUN rows
   `AgentEvalNotApplicableReason::REASON_RUN_STOPPED`, `AgentEvalNotApplicableReason::RUN_STOPPED_PREFIX`,
@@ -318,7 +321,7 @@ The routes and the exact JSON of their answers: `ddd-module-agents-specialist` �
   `AgentQualityEvalRunSummary::$estimatedCostInUSD`, `AgentQualityEvalRunSummary::$totalCostInUSD`,
   `AgentQualityEvalRunSummary::$runCosts`, `AgentQualityEvalRunSummary::$casesNotRun`,
   `AgentQualityEvalRunSummary::$casesSkipped`, `AgentQualityEvalRunSummary::$casesWithoutVerdict`,
-  `AgentQualityEvalRunSummary::$followUpOfEvalRunId`.
+  `AgentQualityEvalRunSummary::$followUpOfEvalRunId`; green only by `AgentQualityEvalRunSummary::isSuiteRunGreen()`.
 
 ## The evaluation commands
 

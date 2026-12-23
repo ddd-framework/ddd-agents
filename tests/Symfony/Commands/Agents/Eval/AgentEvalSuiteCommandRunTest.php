@@ -163,6 +163,28 @@ class AgentEvalSuiteCommandRunTest extends AgentEvalResultFilesTestCase
         self::assertNull($this->suiteRunsServiceDouble->insertedAgentEvalSuiteRun);
     }
 
+    public function testTheOperatorAnswersTheEstimateBeforeTheRunTakesItsSlot(): void
+    {
+        $agentEvalSuiteRunJobsService = new AgentEvalSuiteRunJobsServiceWithTakenSlotDouble();
+        $this->replaceService(AgentEvalSuiteRunJobsService::class, $agentEvalSuiteRunJobsService);
+
+        $decliningCommand = $this->buildProbeCommand();
+        $decliningCommand->scriptedEstimateAnswer = false;
+        $commandTester = new CommandTester($decliningCommand);
+        $commandTester->execute($this->buildRunOptions(['--label' => 'declined']), ['capture_stderr_separately' => true]);
+        self::assertSame(AgentEvalConsoleCommand::EXIT_DECLINED, $commandTester->getStatusCode());
+        self::assertSame(0, $decliningCommand->runSlotOpenAttemptsWhenAsked, 'asked before the slot');
+        self::assertSame(0, $agentEvalSuiteRunJobsService->openAttempts, 'a declined run never takes the slot');
+
+        $acceptingCommand = $this->buildProbeCommand();
+        $acceptingCommand->scriptedEstimateAnswer = true;
+        $commandTester = new CommandTester($acceptingCommand);
+        $commandTester->execute($this->buildRunOptions(['--label' => 'accepted']), ['capture_stderr_separately' => true]);
+        self::assertSame(AgentEvalSuiteCommand::EXIT_ANOTHER_RUN_ACTIVE, $commandTester->getStatusCode());
+        self::assertSame(0, $acceptingCommand->runSlotOpenAttemptsWhenAsked, 'no slot held while the operator decides');
+        self::assertSame(1, $agentEvalSuiteRunJobsService->openAttempts, 'the slot is asked for after the yes');
+    }
+
     public function testWriteCasesTheStageRefusesAreSkippedWithoutAChild(): void
     {
         Config::overrideSettingForTest('AI.evalSuite.allowWriteCases', false);

@@ -15,7 +15,9 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
  *
  * A case counts towards the judged cases when it could pass or fail: every case but the ones that did not apply to
  * their space, the ones marked as failing by design, the ones not run and the skipped ones (a case without the judge's
- * verdict counts, not passed). The run is green when it has judged cases and none of them failed or broke.
+ * verdict counts, not passed). The run is green when it ended FINISHED (a row without status counts as FINISHED), has
+ * judged cases and none of them failed, broke or went without a verdict: a green run has a pass rate of 1. A stopped,
+ * aborted or still active run is never green.
  *
  * Since 3.19.0 it carries the run's live state (`status`, `endReason`, `origin`, `startedByAccountId`), its cap and
  * estimate and its cost by part; a row written before the job columns reads `status` FINISHED.
@@ -69,7 +71,7 @@ class AgentQualityEvalRunSummary extends ValueObject
     /** @var float|null The share of the judged cases that passed, 0–1; null without a judged case */
     public ?float $passRate = null;
 
-    /** @var bool True when the run has judged cases and none failed or broke */
+    /** @var bool True when the run ended FINISHED, has judged cases and none failed, broke or went without a verdict */
     public bool $isGreen = false;
 
     /** @var string|null The run's options as a small JSON object (models, flavors, suites) */
@@ -175,13 +177,28 @@ class AgentQualityEvalRunSummary extends ValueObject
         $agentQualityEvalRunSummary->passRate = $agentQualityEvalRunSummary->casesJudged > 0
             ? round(min($agentEvalSuiteRun->casesPassed, $agentQualityEvalRunSummary->casesJudged) / $agentQualityEvalRunSummary->casesJudged, 4)
             : null;
-        $agentQualityEvalRunSummary->isGreen = $agentQualityEvalRunSummary->casesJudged > 0
-            && $agentEvalSuiteRun->casesFailed === 0
-            && $agentEvalSuiteRun->casesErrored === 0;
+        $agentQualityEvalRunSummary->isGreen = static::isSuiteRunGreen($agentEvalSuiteRun, $agentQualityEvalRunSummary->casesJudged);
         $agentQualityEvalRunSummary->runOptionsJson = $agentEvalSuiteRun->runOptionsJson ?? null;
         $agentQualityEvalRunSummary->logDirectoryName = $agentEvalSuiteRun->logDirectoryName ?? null;
         $agentQualityEvalRunSummary->applyModelNames(static::readModelNamesOfRunOptions($agentEvalSuiteRun->getRunOptions()));
         return $agentQualityEvalRunSummary;
+    }
+
+    /**
+     * Whether a recorded run is green: it ended FINISHED (a row without status reads FINISHED), it has judged cases,
+     * and none of them failed, broke or went without the judge's verdict. Pure.
+     *
+     * @param AgentEvalSuiteRun $agentEvalSuiteRun
+     * @param int $casesJudged
+     * @return bool
+     */
+    public static function isSuiteRunGreen(AgentEvalSuiteRun $agentEvalSuiteRun, int $casesJudged): bool
+    {
+        return $agentEvalSuiteRun->getEffectiveStatus() === AgentEvalSuiteRun::STATUS_FINISHED
+            && $casesJudged > 0
+            && $agentEvalSuiteRun->casesFailed === 0
+            && $agentEvalSuiteRun->casesErrored === 0
+            && $agentEvalSuiteRun->casesWithoutVerdict === 0;
     }
 
     /**

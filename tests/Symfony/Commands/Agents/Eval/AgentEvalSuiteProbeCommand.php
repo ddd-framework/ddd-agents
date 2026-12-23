@@ -26,6 +26,24 @@ class AgentEvalSuiteProbeCommand extends AgentEvalSuiteCommand
     /** @var string|null The script a child runs in place of the console; null = the console */
     public ?string $childScriptPath = null;
 
+    /** @var bool|null The operator's answer to the cost estimate; null = the command's own question */
+    public ?bool $scriptedEstimateAnswer = null;
+
+    /** @var int|null How often the run slot had been asked for when the operator answered; null = never asked */
+    public ?int $runSlotOpenAttemptsWhenAsked = null;
+
+    protected function confirmJudgedRunEstimate(InputInterface $input, OutputInterface $output, int $judgedCaseCount, ?float $maxCostInUSD): bool
+    {
+        if ($this->scriptedEstimateAnswer === null) {
+            return parent::confirmJudgedRunEstimate($input, $output, $judgedCaseCount, $maxCostInUSD);
+        }
+        $agentEvalSuiteRunJobsService = $this->getRunJobsService();
+        $this->runSlotOpenAttemptsWhenAsked = $agentEvalSuiteRunJobsService instanceof AgentEvalSuiteRunJobsServiceWithTakenSlotDouble
+            ? $agentEvalSuiteRunJobsService->openAttempts
+            : 0;
+        return $this->scriptedEstimateAnswer;
+    }
+
     protected function buildChildConsoleCommandLine(string $commandName): array
     {
         if ($this->childScriptPath === null) {

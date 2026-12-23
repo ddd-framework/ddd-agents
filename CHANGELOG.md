@@ -107,6 +107,23 @@
   takes `default` for the conversation's own model.
 - `AgentEvalConsoleCommand::findDefaultAgentModelName()` delegates to `AgentEvalSuitePlanService::findDefaultAgentModelName()`.
 
+### Fixed
+
+- **Green runs:** `AgentQualityEvalRunSummary::$isGreen` (`AgentQualityEvalRunSummary::isSuiteRunGreen()`) is true only
+  for a run that ended FINISHED (or a row without status) with judged cases and none FAIL, ERROR or NO_VERDICT. Before,
+  a case without the judge's verdict (counted, not passed) left a run green below a pass rate of 1, and a stopped,
+  aborted or still active run could be green.
+- **The console run takes its slot after the cost question:** `app:agent:eval-suite` asks `Start the judged run?`
+  before it opens its row. Before, the run held the stage's slot while the operator decided, and after
+  `heartbeatStaleSeconds` the reaper ended it as PROCESS_LOST. A declined console run now leaves no row.
+- **The first close wins:** the suite process writes its case rows, heartbeat and progress
+  (`AgentEvalSuiteRunsService::appendCasesAndProgressWhileRunIsActive()`, one transaction) and its close
+  (`closeSuiteRun()`, new optional `$pendingCaseRows`) only while the row is PREPARING, RUNNING or STOPPING (a locking
+  read of its status). A run the reaper or `app:agent:eval-run-release-slot --force` already closed keeps that close
+  (state, reason, counts, the ERROR / NOT_RUN rows it stored); before, the process still alive appended its real rows
+  beside them and overwrote the state. `closeLostRun()` reads the progress again after its compare-and-set, so no case
+  run gets a second row.
+
 ### Adoption
 
 - **DDL** (additive; the code runs before it: until it ran, a console run records as before without the live row and

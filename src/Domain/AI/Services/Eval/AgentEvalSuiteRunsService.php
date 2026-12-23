@@ -13,8 +13,10 @@ use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteCases\AgentEvalSuiteCas
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteRun;
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteRuns;
 use DDD\Domain\AI\Repo\DB\Evals\SuiteRuns\DBAgentEvalSuiteRun;
+use DDD\Domain\AI\Repo\DB\Evals\SuiteRuns\DBAgentEvalSuiteRunModel;
 use DDD\Domain\AI\Repo\DB\Evals\SuiteRuns\DBAgentEvalSuiteRuns;
 use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineEntityRegistry;
+use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Domain\Base\Services\EntitiesService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Services\DDDService;
@@ -32,6 +34,12 @@ use Throwable;
  * (the suite command once the job columns exist): {@see openSuiteRun()} inserts the row at the start (strict: a second
  * run in the same slot fails on the UNIQUE `activeRunSlot`), {@see appendCases()} adds case rows while the run goes on,
  * {@see closeSuiteRun()} writes the header of the whole run, its end state and frees the slot.
+ *
+ * The first close wins: the process of a live run writes its rows, its heartbeat and its close only while the row is
+ * still active ({@see appendCasesAndProgressWhileRunIsActive()}, {@see closeSuiteRun()}: a locking read of the row's
+ * status and the write in one transaction). A row the reaper or a released slot already closed keeps its state, its
+ * counts and the rows that close stored for the running and queued case runs; the process's own results stay in its
+ * result files.
  *
  * @method AgentEvalSuiteRun|null find(int|string|null $entityId, bool $useEntityRegistrCache = true)
  * @method AgentEvalSuiteRuns|null findAll(?int $offset = null, $limit = null, bool $useEntityRegistrCache = true)
@@ -168,18 +176,7 @@ class AgentEvalSuiteRunsService extends EntitiesService
             return true;
         }
         try {
-            $agentEvalSuiteCases = AgentEvalSuiteCases::newInstance();
-            foreach ($caseRows->getElements() as $caseRow) {
-                $agentEvalSuiteCase = AgentEvalSuiteCase::fromEvalCaseRow($caseRow);
-                $agentEvalSuiteCase->agentEvalSuiteRunId = (int)$agentEvalSuiteRun->id;
-                $agentEvalSuiteCases->add($agentEvalSuiteCase);
-            }
-            DDDService::instance()->deactivateEntityRightsRestrictions();
-            try {
-                $agentEvalSuiteCases->batchUpdate();
-            } finally {
-                DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
-            }
+            $this->insertCaseRowsOfRun($agentEvalSuiteRun, $caseRows);
             return true;
         } catch (Throwable $throwable) {
             $this->logFailedRecordWrite($throwable, (string)$agentEvalSuiteRun->command, $agentEvalSuiteRun->suiteLabel, $caseRows->count());
@@ -188,11 +185,92 @@ class AgentEvalSuiteRunsService extends EntitiesService
     }
 
     /**
+     * The live write of the run's own process: the case rows not stored yet, the heartbeat (now) and the progress, in
+     * one transaction and only while the row is still active (PREPARING, RUNNING or STOPPING; a locking read of its
+     * status first). A row the reaper or a released slot closed is left as it is: nothing is written and the answer
+     * is false, as for a failed write (logged). The progress and the rows are written together, so the progress the
+     * reaper reads after its close names as running or queued only case runs without a stored row.
+     *
+     * @param AgentEvalSuiteRun $agentEvalSuiteRun the open run (with its id)
+     * @param AgentEvalCaseRows $caseRows the rows not stored yet (may be empty)
+     * @param AgentEvalSuiteRunProgress $agentEvalSuiteRunProgress the progress now
+     * @return bool whether the rows, the heartbeat and the progress were written
+     */
+    public function appendCasesAndProgressWhileRunIsActive(
+        AgentEvalSuiteRun $agentEvalSuiteRun,
+        AgentEvalCaseRows $caseRows,
+        AgentEvalSuiteRunProgress $agentEvalSuiteRunProgress
+    ): bool {
+        if (!isset($agentEvalSuiteRun->id)) {
+            return false;
+        }
+        $connection = EntityManagerFactory::getInstance()->getConnection();
+        $connection->beginTransaction();
+        try {
+            if (!$this->lockRunRowAndFindWhetherActive((int)$agentEvalSuiteRun->id)) {
+                $connection->rollBack();
+                return false;
+            }
+            $this->insertCaseRowsOfRun($agentEvalSuiteRun, $caseRows);
+            $agentEvalSuiteRun->heartbeatAt = $this->buildUtcDateTimeFromTimestamp(time());
+            $agentEvalSuiteRun->progress = $agentEvalSuiteRunProgress;
+            $this->writeColumnsOfRun($agentEvalSuiteRun, 'heartbeatAt', 'progress');
+            $connection->commit();
+            return true;
+        } catch (Throwable $throwable) {
+            if ($connection->isTransactionActive()) {
+                $connection->rollBack();
+            }
+            $this->logFailedRecordWrite($throwable, (string)$agentEvalSuiteRun->command, $agentEvalSuiteRun->suiteLabel, $caseRows->count());
+            return false;
+        }
+    }
+
+    /**
+     * Locks the run's row for the transaction that is open (`SELECT … FOR UPDATE`) and answers whether it is still
+     * active. A close by another process (the reaper's compare-and-set, a released slot) waits for this transaction,
+     * and this transaction sees a close committed before it.
+     */
+    protected function lockRunRowAndFindWhetherActive(int $agentEvalSuiteRunId): bool
+    {
+        $status = EntityManagerFactory::getInstance()->getConnection()->fetchOne(
+            'SELECT `r`.`status` FROM `' . DBAgentEvalSuiteRunModel::getTableName() . '` `r` WHERE `r`.`id` = :runId FOR UPDATE',
+            ['runId' => $agentEvalSuiteRunId]
+        );
+        return is_string($status) && in_array($status, AgentEvalSuiteRun::ACTIVE_STATUSES, true);
+    }
+
+    /**
+     * Inserts case rows of a run (one multi-row write, rights lifted: a system write); throws on a failed write.
+     */
+    protected function insertCaseRowsOfRun(AgentEvalSuiteRun $agentEvalSuiteRun, AgentEvalCaseRows $caseRows): void
+    {
+        if ($caseRows->count() === 0) {
+            return;
+        }
+        $agentEvalSuiteCases = AgentEvalSuiteCases::newInstance();
+        foreach ($caseRows->getElements() as $caseRow) {
+            $agentEvalSuiteCase = AgentEvalSuiteCase::fromEvalCaseRow($caseRow);
+            $agentEvalSuiteCase->agentEvalSuiteRunId = (int)$agentEvalSuiteRun->id;
+            $agentEvalSuiteCases->add($agentEvalSuiteCase);
+        }
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $agentEvalSuiteCases->batchUpdate();
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+    }
+
+    /**
      * Closes an open run: the header of the whole run computed from ALL its case rows (counts per verdict, cost by part
      * and total, as {@see AgentEvalSuiteRun::applyFinishedRun()}), finished now (UTC), the options and trace folder,
      * the end state and reason, the last progress, and the slot freed — one partial write of those columns (the
-     * case rows themselves were appended while the run went on). Best effort: a failed write is logged; the reaper
-     * frees a slot left behind.
+     * case rows themselves were appended while the run went on). Only while the row is still active: in one
+     * transaction with a locking read of its status, the rows of `$pendingCaseRows` and the header are written. A run
+     * the reaper or a released slot already closed keeps that close (state, reason, counts, the rows it stored for the
+     * running and queued case runs): nothing is written, the answer is false. Best effort: a failed write is logged;
+     * the reaper frees a slot left behind.
      *
      * @param AgentEvalSuiteRun $agentEvalSuiteRun the open run (with its id)
      * @param AgentEvalCaseRows $allCaseRows every case row of the run
@@ -201,7 +279,8 @@ class AgentEvalSuiteRunsService extends EntitiesService
      * @param AgentEvalStoredRunOptions $runOptions
      * @param string|null $logDirectoryName
      * @param AgentEvalSuiteRunProgress|null $agentEvalSuiteRunProgress the last progress; null keeps the stored one
-     * @return bool whether the close was written
+     * @param AgentEvalCaseRows|null $pendingCaseRows rows of the run not stored yet, written with the close
+     * @return bool whether the close was written (false for a row already closed)
      */
     public function closeSuiteRun(
         AgentEvalSuiteRun $agentEvalSuiteRun,
@@ -210,9 +289,19 @@ class AgentEvalSuiteRunsService extends EntitiesService
         string $endReason,
         AgentEvalStoredRunOptions $runOptions,
         ?string $logDirectoryName,
-        ?AgentEvalSuiteRunProgress $agentEvalSuiteRunProgress = null
+        ?AgentEvalSuiteRunProgress $agentEvalSuiteRunProgress = null,
+        ?AgentEvalCaseRows $pendingCaseRows = null
     ): bool {
+        $connection = EntityManagerFactory::getInstance()->getConnection();
+        $connection->beginTransaction();
         try {
+            if (!isset($agentEvalSuiteRun->id) || !$this->lockRunRowAndFindWhetherActive((int)$agentEvalSuiteRun->id)) {
+                $connection->rollBack();
+                return false;
+            }
+            if ($pendingCaseRows !== null) {
+                $this->insertCaseRowsOfRun($agentEvalSuiteRun, $pendingCaseRows);
+            }
             $finishedRun = AgentEvalSuiteRun::forFinishedRun(
                 (string)$agentEvalSuiteRun->command,
                 $agentEvalSuiteRun->suiteLabel,
@@ -243,8 +332,12 @@ class AgentEvalSuiteRunsService extends EntitiesService
                 $closedColumnNames[] = 'progress';
             }
             $this->writeColumnsOfRun($agentEvalSuiteRun, ...$closedColumnNames);
+            $connection->commit();
             return true;
         } catch (Throwable $throwable) {
+            if ($connection->isTransactionActive()) {
+                $connection->rollBack();
+            }
             $this->logFailedRecordWrite($throwable, (string)$agentEvalSuiteRun->command, $agentEvalSuiteRun->suiteLabel, $allCaseRows->count());
             return false;
         }

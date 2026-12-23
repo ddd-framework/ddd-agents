@@ -226,7 +226,10 @@ Nothing is written: the draft comes back as JSON, and keeping it as a fixture fi
 Since 3.19.0 a run summary of `GET /evalRuns` and `GET /evalRuns/{evalRunId}` (`AgentQualityEvalRunSummary`) also
 carries `status` (FINISHED for a row without one), `endReason`, `origin`, `startedByAccountId`, `maxCostInUSD`,
 `estimatedCostInUSD`, `totalCostInUSD`, `runCosts` (by part), `casesNotRun`, `casesSkipped`, `casesWithoutVerdict` and
-`followUpOfEvalRunId`; `casesJudged` leaves out the cases not run and the skipped ones. The newest run of
+`followUpOfEvalRunId`; `casesJudged` leaves out the cases not run and the skipped ones. `isGreen`
+(`AgentQualityEvalRunSummary::isSuiteRunGreen()`) is true only for a run that ended FINISHED (or a row without status)
+with judged cases and none FAIL, ERROR or NO_VERDICT, so a green run has a pass rate of 1; a stopped, aborted or
+still active run is never green. The newest run of
 `GET /summary` (`latestEvalRun`) is the newest FINISHED one (never a running, stopped or aborted run). The verdict
 filter of `GET /evalRuns/{evalRunId}` also takes `NOT_RUN`, `SKIPPED` and `NO_VERDICT`.
 

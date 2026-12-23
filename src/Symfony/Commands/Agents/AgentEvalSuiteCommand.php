@@ -341,6 +341,14 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
             }
             $this->writeEstimateLines($output, $this->getEstimateService()->estimateSelection($this->buildSelectionOfInput($input, $suites, $modelNames, $flavors)));
         }
+        // the operator answers before the run takes its slot: no slot is held while a person decides
+        if (!$asJson && !$isDryRun && $agentEvalSuiteRunOfAdmin === null
+            && !$this->confirmJudgedRunEstimate($input, $output, $agentEvalSuiteTasks->countTasksOfFlavor(AgentEvalSuiteTask::FLAVOR_JUDGE), $maxCostInUSD)
+        ) {
+            $output->writeln('<comment>Not started: declined after the cost estimate.</comment>');
+            $this->closeOpenRunBeforeCases(AgentEvalSuiteRun::END_REASON_START_CANCELLED);
+            return static::EXIT_DECLINED;
+        }
         if (!$isDryRun) {
             if ($agentEvalSuiteRunOfAdmin !== null) {
                 $this->openAgentEvalSuiteRun = $agentEvalSuiteRunOfAdmin;
@@ -351,13 +359,6 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
                     return static::EXIT_ANOTHER_RUN_ACTIVE;
                 }
             }
-        }
-        if (!$asJson && !$isDryRun && $agentEvalSuiteRunOfAdmin === null
-            && !$this->confirmJudgedRunEstimate($input, $output, $agentEvalSuiteTasks->countTasksOfFlavor(AgentEvalSuiteTask::FLAVOR_JUDGE), $maxCostInUSD)
-        ) {
-            $output->writeln('<comment>Not started: declined after the cost estimate.</comment>');
-            $this->closeOpenRunBeforeCases(AgentEvalSuiteRun::END_REASON_START_CANCELLED);
-            return static::EXIT_DECLINED;
         }
         if ($isDryRun) {
             if ($asJson) {
@@ -1299,8 +1300,10 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
     }
 
     /**
-     * With a live row: appends the case rows not stored yet, then writes the heartbeat and the progress. Best effort: a
-     * failing write is skipped (the next pass writes again; the rows stay pending).
+     * With a live row: appends the case rows not stored yet and writes the heartbeat and the progress, together and
+     * only while the row is still active ({@see AgentEvalSuiteRunsService::appendCasesAndProgressWhileRunIsActive()}):
+     * a row the reaper or a released slot closed gets nothing more. Best effort: a failing write is skipped (the next
+     * pass writes again; the rows stay pending).
      */
     protected function writeLiveRunProgress(AgentEvalSuiteRunState $agentEvalSuiteRunState, string $phase): void
     {
@@ -1308,32 +1311,36 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
             return;
         }
         try {
-            $this->appendPendingRowsToLiveRun($agentEvalSuiteRunState);
-            $this->getRunJobsService()->writeHeartbeatAndProgress($agentEvalSuiteRunState->liveRun, $this->buildLiveRunProgress($agentEvalSuiteRunState, $phase));
+            $pendingRows = $this->buildPendingRowsOfLiveRun($agentEvalSuiteRunState);
+            if ($this->getSuiteRunsService()->appendCasesAndProgressWhileRunIsActive(
+                $agentEvalSuiteRunState->liveRun,
+                $pendingRows,
+                $this->buildLiveRunProgress($agentEvalSuiteRunState, $phase)
+            )) {
+                $this->markRowsAsStoredOnLiveRun($agentEvalSuiteRunState, $pendingRows);
+            }
         } catch (Throwable) {
             // the next pass writes again
         }
     }
 
-    /** Appends the rows of the run not stored on the live row yet; they count as stored once written. */
-    protected function appendPendingRowsToLiveRun(AgentEvalSuiteRunState $agentEvalSuiteRunState): void
+    /** The rows of the run not stored on the live row yet. */
+    protected function buildPendingRowsOfLiveRun(AgentEvalSuiteRunState $agentEvalSuiteRunState): AgentEvalCaseRows
     {
-        if ($agentEvalSuiteRunState->liveRun === null) {
-            return;
-        }
         $pendingRows = AgentEvalCaseRows::newInstance();
         foreach ($agentEvalSuiteRunState->rowsByRun->buildAllRows()->getElements() as $agentEvalCaseRow) {
             if (!isset($agentEvalSuiteRunState->storedRowObjectIds[spl_object_id($agentEvalCaseRow)])) {
                 $pendingRows->add($agentEvalCaseRow);
             }
         }
-        if ($pendingRows->count() === 0) {
-            return;
-        }
-        if ($this->getSuiteRunsService()->appendCases($agentEvalSuiteRunState->liveRun, $pendingRows)) {
-            foreach ($pendingRows->getElements() as $storedRow) {
-                $agentEvalSuiteRunState->storedRowObjectIds[spl_object_id($storedRow)] = true;
-            }
+        return $pendingRows;
+    }
+
+    /** Rows written on the live row count as stored. */
+    protected function markRowsAsStoredOnLiveRun(AgentEvalSuiteRunState $agentEvalSuiteRunState, AgentEvalCaseRows $storedRows): void
+    {
+        foreach ($storedRows->getElements() as $storedRow) {
+            $agentEvalSuiteRunState->storedRowObjectIds[spl_object_id($storedRow)] = true;
         }
     }
 
@@ -1539,16 +1546,21 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
     {
         $agentEvalSuiteRunsService = $this->getSuiteRunsService();
         if ($agentEvalSuiteRunState->liveRun !== null) {
-            $this->appendPendingRowsToLiveRun($agentEvalSuiteRunState);
-            $agentEvalSuiteRunsService->closeSuiteRun(
+            // the rows not stored yet go with the close: a row closed meanwhile by the reaper or a released slot gets
+            // neither (the first close wins)
+            $pendingRows = $this->buildPendingRowsOfLiveRun($agentEvalSuiteRunState);
+            if ($agentEvalSuiteRunsService->closeSuiteRun(
                 $agentEvalSuiteRunState->liveRun,
                 $agentEvalSuiteRunState->rowsByRun->buildAllRows(),
                 $this->isStopRequested() ? AgentEvalSuiteRun::STATUS_STOPPED : AgentEvalSuiteRun::STATUS_FINISHED,
                 $this->findEndReasonOfRun($agentEvalSuiteRunState),
                 AgentEvalStoredRunOptions::forSuiteRecord($agentEvalSuiteRecord),
                 basename($suiteDirectory),
-                $this->buildLiveRunProgress($agentEvalSuiteRunState, AgentEvalSuiteRun::STATUS_FINISHED)
-            );
+                $this->buildLiveRunProgress($agentEvalSuiteRunState, AgentEvalSuiteRun::STATUS_FINISHED),
+                $pendingRows
+            )) {
+                $this->markRowsAsStoredOnLiveRun($agentEvalSuiteRunState, $pendingRows);
+            }
             $this->openAgentEvalSuiteRun = null;
             return;
         }

@@ -116,6 +116,42 @@ class AgentQualityEvalMappingTest extends IntegrationTestCase
         self::assertSame(1.0, $summary->passRate);
     }
 
+    public function testACaseWithoutAVerdictKeepsTheRunFromBeingGreen(): void
+    {
+        $suiteRun = $this->buildSuiteRun(4, 3, 0, 0, 0, 0);
+        $suiteRun->casesWithoutVerdict = 1;
+        $summary = AgentQualityEvalRunSummary::fromSuiteRun($suiteRun);
+
+        self::assertSame(4, $summary->casesJudged, 'a case without a verdict is counted');
+        self::assertSame(0.75, $summary->passRate);
+        self::assertFalse($summary->isGreen, 'a run with a pass rate below 1 is never green');
+    }
+
+    /**
+     * @return array<string, array{0: string|null, 1: bool}>
+     */
+    public static function provideStatusesOfARunWithOnlyPassedCases(): array
+    {
+        return [
+            'finished' => [AgentEvalSuiteRun::STATUS_FINISHED, true],
+            'row without status' => [null, true],
+            'stopped' => [AgentEvalSuiteRun::STATUS_STOPPED, false],
+            'aborted' => [AgentEvalSuiteRun::STATUS_ABORTED, false],
+            'preparing' => [AgentEvalSuiteRun::STATUS_PREPARING, false],
+            'running' => [AgentEvalSuiteRun::STATUS_RUNNING, false],
+            'stopping' => [AgentEvalSuiteRun::STATUS_STOPPING, false],
+        ];
+    }
+
+    #[DataProvider('provideStatusesOfARunWithOnlyPassedCases')]
+    public function testOnlyAFinishedRunIsGreen(?string $status, bool $expectedGreen): void
+    {
+        $suiteRun = $this->buildSuiteRun(3, 3, 0, 0, 0, 0);
+        $suiteRun->status = $status;
+
+        self::assertSame($expectedGreen, AgentQualityEvalRunSummary::fromSuiteRun($suiteRun)->isGreen);
+    }
+
     public function testARunWithoutAJudgedCaseIsNotGreenAndHasNoRate(): void
     {
         $summary = AgentQualityEvalRunSummary::fromSuiteRun($this->buildSuiteRun(3, 0, 0, 0, 3, 0));

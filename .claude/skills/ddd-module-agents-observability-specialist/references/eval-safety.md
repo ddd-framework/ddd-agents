@@ -73,7 +73,17 @@ at a terminal. What guards it:
   (the host's per-scope veto still runs in the child of every case that starts). The estimate counts them as skipped
   and prices them at nothing.
 - **One run at a time** per stage (the UNIQUE `activeRunSlot`), admin and console alike; a console run that finds the
-  slot taken ends at once (exit 5).
+  slot taken ends at once (exit 5). A console run asks its cost question (`confirmJudgedRunEstimate()`) before it
+  takes the slot: no slot is held while the operator decides, and a declined run leaves no row.
+- **The first close wins.** The process of a live run writes its case rows, heartbeat and progress
+  (`AgentEvalSuiteRunsService::appendCasesAndProgressWhileRunIsActive()`) and its close (`closeSuiteRun()`) only while
+  the row is still PREPARING, RUNNING or STOPPING: a locking read of the row's status (`SELECT … FOR UPDATE`) and the
+  write in one transaction. A run the reaper (PROCESS_LOST) or `app:agent:eval-run-release-slot --force`
+  (SLOT_RELEASED) closed keeps that close — its state, reason, counts and the rows it stored (ERROR for the running
+  case runs, NOT_RUN for the queued ones). A process that was only slow writes nothing more on it (both calls answer
+  false) and stops at its next stop check (the row is no longer RUNNING); its real results stay in its result files on
+  the host. No case run gets two rows: the close reads the progress again after its compare-and-set, and that progress
+  was written together with the rows it counts as finished.
 - **Never twice:** the transport `ai_eval_runs` has no retry and the worker claims the row once; a message a host does
   not route is refused in the web request (START_FAILED), never run there.
 - **A stop or a worker restart** ends the running read cases at once and lets running writes finish and restore; the

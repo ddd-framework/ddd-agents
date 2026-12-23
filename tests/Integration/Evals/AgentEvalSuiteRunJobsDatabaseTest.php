@@ -201,6 +201,82 @@ class AgentEvalSuiteRunJobsDatabaseTest extends DatabaseTestCase
         self::assertNull($agentEvalSuiteRunJobsService->findActiveRun(), 'the slot is free again');
     }
 
+    public function testTheFirstCloseWinsAndAProcessStillAliveWritesNothingOnItsClosedRun(): void
+    {
+        $agentEvalSuiteRunJobsService = $this->getJobsService();
+        $agentEvalSuiteRunsService = $this->getSuiteRunsService();
+        $liveRun = $agentEvalSuiteRunJobsService->openConsoleRun('app:agent:eval-suite', 'reaped', 5.0, null, null, 3, 11);
+        $passRow = AgentEvalCaseRow::fromArray(['case' => 'catalog.pass', 'suite' => 'tools', 'flavor' => 'call', 'passed' => true]);
+        $agentEvalSuiteRunProgress = AgentEvalSuiteRunProgress::newInstance();
+        $runningCaseRun = AgentEvalRunSelectedCaseRun::forCaseRun('tools', 'catalog.fail', null, 'call');
+        $agentEvalSuiteRunProgress->runningCaseRuns->add($runningCaseRun);
+        $queuedCaseRun = AgentEvalRunSelectedCaseRun::forCaseRun('tools', 'catalog.retry', null, 'call');
+        $agentEvalSuiteRunProgress->queuedCaseRuns->add($queuedCaseRun);
+        self::assertTrue($agentEvalSuiteRunsService->appendCasesAndProgressWhileRunIsActive($liveRun, AgentEvalCaseRows::fromRows($passRow), $agentEvalSuiteRunProgress));
+        self::assertSame(1, $this->countStoredCases((int)$liveRun->id));
+        $this->moveStartAndHeartbeatBack((int)$liveRun->id, $agentEvalSuiteRunJobsService->getHeartbeatStaleSeconds() + 5);
+        self::assertSame(1, $agentEvalSuiteRunJobsService->reapStaleRuns());
+
+        // the process was only slow: it goes on and tries to store its real rows and its close
+        $failRow = AgentEvalCaseRow::fromArray(['case' => 'catalog.fail', 'suite' => 'tools', 'flavor' => 'call', 'passed' => false]);
+        $retryRow = AgentEvalCaseRow::fromArray(['case' => 'catalog.retry', 'suite' => 'tools', 'flavor' => 'call', 'passed' => true]);
+        self::assertFalse(
+            $agentEvalSuiteRunsService->appendCasesAndProgressWhileRunIsActive($liveRun, AgentEvalCaseRows::fromRows($failRow), AgentEvalSuiteRunProgress::newInstance()),
+            'a closed row takes no more rows'
+        );
+        self::assertFalse($agentEvalSuiteRunsService->closeSuiteRun(
+            $liveRun,
+            AgentEvalCaseRows::fromRows($passRow, $failRow, $retryRow),
+            AgentEvalSuiteRun::STATUS_FINISHED,
+            AgentEvalSuiteRun::END_REASON_COMPLETED,
+            AgentEvalStoredRunOptions::fromStoredDocument([]),
+            'run-folder-reaped',
+            AgentEvalSuiteRunProgress::newInstance(),
+            AgentEvalCaseRows::fromRows($retryRow)
+        ), 'the close of the process loses against the reaper\'s');
+
+        $closedRow = $this->findStoredRow(DBAgentEvalSuiteRunModel::getTableName(), (int)$liveRun->id);
+        self::assertSame([AgentEvalSuiteRun::STATUS_ABORTED, AgentEvalSuiteRun::END_REASON_PROCESS_LOST, null], [$closedRow['status'], $closedRow['endReason'], $closedRow['logDirectoryName']]);
+        self::assertSame([3, 1, 1, 1], [(int)$closedRow['casesTotal'], (int)$closedRow['casesPassed'], (int)$closedRow['casesErrored'], (int)$closedRow['casesNotRun']]);
+        self::assertSame(3, $this->countStoredCases((int)$liveRun->id), 'one row per case run: no real row beside the reaper\'s');
+        self::assertSame(
+            ['catalog.pass' => AgentEvalSuiteCase::VERDICT_PASS, 'catalog.fail' => AgentEvalSuiteCase::VERDICT_ERROR, 'catalog.retry' => AgentEvalSuiteCase::VERDICT_NOT_RUN],
+            $this->findStoredVerdictsByCase((int)$liveRun->id)
+        );
+    }
+
+    public function testAForcedReleaseStoresOnlyTheCaseRunsTheLastWrittenProgressLeftOpen(): void
+    {
+        $agentEvalSuiteRunJobsService = $this->getJobsService();
+        $agentEvalSuiteRunsService = $this->getSuiteRunsService();
+        $liveRun = $agentEvalSuiteRunJobsService->openConsoleRun('app:agent:eval-suite', 'released', 5.0, null, null, 2, 11);
+        $earlyProgress = AgentEvalSuiteRunProgress::newInstance();
+        $runningCaseRun = AgentEvalRunSelectedCaseRun::forCaseRun('tools', 'catalog.pass', null, 'call');
+        $earlyProgress->runningCaseRuns->add($runningCaseRun);
+        $queuedCaseRun = AgentEvalRunSelectedCaseRun::forCaseRun('tools', 'catalog.retry', null, 'call');
+        $earlyProgress->queuedCaseRuns->add($queuedCaseRun);
+        self::assertTrue($agentEvalSuiteRunsService->appendCasesAndProgressWhileRunIsActive($liveRun, AgentEvalCaseRows::newInstance(), $earlyProgress));
+        DoctrineEntityRegistry::clear();
+        $runAsTheOperatorReadIt = $agentEvalSuiteRunJobsService->findRun((int)$liveRun->id);
+        self::assertNotNull($runAsTheOperatorReadIt);
+
+        $laterProgress = AgentEvalSuiteRunProgress::newInstance();
+        $laterQueuedCaseRun = AgentEvalRunSelectedCaseRun::forCaseRun('tools', 'catalog.retry', null, 'call');
+        $laterProgress->queuedCaseRuns->add($laterQueuedCaseRun);
+        $passRow = AgentEvalCaseRow::fromArray(['case' => 'catalog.pass', 'suite' => 'tools', 'flavor' => 'call', 'passed' => true]);
+        self::assertTrue($agentEvalSuiteRunsService->appendCasesAndProgressWhileRunIsActive($liveRun, AgentEvalCaseRows::fromRows($passRow), $laterProgress));
+
+        $agentEvalSuiteRunJobsService->releaseRunSlot($runAsTheOperatorReadIt, true, 1);
+
+        self::assertSame(
+            ['catalog.pass' => AgentEvalSuiteCase::VERDICT_PASS, 'catalog.retry' => AgentEvalSuiteCase::VERDICT_NOT_RUN],
+            $this->findStoredVerdictsByCase((int)$liveRun->id)
+        );
+        self::assertSame(2, $this->countStoredCases((int)$liveRun->id), 'the stored pass gets no ERROR row from the older progress');
+        $releasedRun = $agentEvalSuiteRunJobsService->findRun((int)$liveRun->id);
+        self::assertSame([AgentEvalSuiteRun::STATUS_ABORTED, AgentEvalSuiteRun::END_REASON_SLOT_RELEASED, 0], [$releasedRun?->status, $releasedRun?->endReason, $releasedRun?->runCosts?->chargedCases]);
+    }
+
     public function testARowWrittenAtTheEndReadsAsFinishedAndTheRestOfAStoppedRunIsItsFollowUp(): void
     {
         $recordedRun = $this->getSuiteRunsService()->recordSuiteRun(

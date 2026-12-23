@@ -472,8 +472,10 @@ class AgentEvalSuiteRunJobsService extends Service
 
     /**
      * Ends a run whose process is gone: claimed by {@see abortRun()} (so two reapers never both write), then its running
-     * case runs stored as ERROR (charged the default unit each) and its queued ones as NOT_RUN (from its last progress),
-     * the counts recomputed from every stored case, the cost: the last progress's plus the charges.
+     * case runs stored as ERROR (charged the default unit each) and its queued ones as NOT_RUN (from its last progress,
+     * read again after the close: a process still alive wrote its rows together with that progress and writes nothing
+     * once the row is closed, so no case run gets a second row), the counts recomputed from every stored case, the
+     * cost: the last progress's plus the charges.
      *
      * @return bool whether this call ended it
      */
@@ -483,7 +485,7 @@ class AgentEvalSuiteRunJobsService extends Service
         if (!$this->abortRun($agentEvalSuiteRunId, $endReason)) {
             return false;
         }
-        $agentEvalSuiteRunProgress = $agentEvalSuiteRun->progress;
+        $agentEvalSuiteRunProgress = $this->findRun($agentEvalSuiteRunId)?->progress ?? $agentEvalSuiteRun->progress;
         $defaultCaseRunCostInUSD = $this->getEstimateService()->getDefaultCaseRunCostInUSD();
         $lostRows = AgentEvalCaseRows::newInstance();
         $runCosts = $agentEvalSuiteRunProgress?->runCosts !== null ? clone $agentEvalSuiteRunProgress->runCosts : AgentEvalRunCosts::newInstance();
