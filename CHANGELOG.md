@@ -12,8 +12,11 @@
   unchanged (one member). Read rights follow the space (`DBAgentMemory` → new
   `AgentAccountRightsService::applyAgentMemoryReadRights()`): account-level rows by the account rule as before; a space
   row when the reader may read the space — the read rights of the space repository (an application's override of
-  `DBAgentSpace::applyReadRightsQuery()` included) embedded as a subquery, asked fresh; never a row of another
-  account's personal space, never one of a shared space the reader is no member of (unlike a conversation, also not by
+  `DBAgentSpace::applyReadRightsQuery()` included) embedded as a subquery, asked fresh; its conditions count even when
+  it returns false, and a space rule that adds no condition fails closed: every space only for a reader of every
+  space (`isAccountReaderOfAllAgentSpaces()`), anyone else reads the memories of the spaces it owns and of the shared
+  spaces of its audiences; never a row of another account's personal space (skipped only by a reader of every memory,
+  not by a reader of every row), never one of a shared space the reader is no member of (unlike a conversation, also not by
   its author after leaving the audience). Readers of every row read all (new per-table predicate
   `isAccountReaderOfAllAgentMemories()`). An application whose `applyNonAdminAccountCondition()` joins tables gets its
   condition on every memory row (narrower, never wider) and overrides `applyAgentMemoryReadRights()` to open its space

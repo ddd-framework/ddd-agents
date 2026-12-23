@@ -104,6 +104,30 @@ class AgentAccountRightsService extends Service
         if (!isset($readerAccount->id) || $this->isAccountReaderOfAllAgentRows($readerAccount)) {
             return false;
         }
+        return $this->addPersonalAgentSpacesOfOtherAccountsCondition($queryBuilder, $baseModelAlias, $readerAccount, $conversationRelation);
+    }
+
+    /**
+     * The condition of {@see applyPersonalAgentSpacesOfOtherAccountsExclusion()} without its exception for a reader of
+     * every row: the caller decides who passes (the conversation rules by {@see isAccountReaderOfAllAgentRows()}, the
+     * memory rule {@see applyAgentMemoryReadRights()} by {@see isAccountReaderOfAllAgentMemories()}). A second call on
+     * the same query and alias adds nothing.
+     *
+     * @param DoctrineQueryBuilder $queryBuilder
+     * @param string $baseModelAlias
+     * @param Account $readerAccount the account whose rights apply (with an id)
+     * @param string|null $conversationRelation null = the row carries `agentSpaceId`, else the relation to the conversation
+     * @return bool whether the condition is on the query (added now or before)
+     */
+    protected function addPersonalAgentSpacesOfOtherAccountsCondition(
+        DoctrineQueryBuilder &$queryBuilder,
+        string $baseModelAlias,
+        Account $readerAccount,
+        ?string $conversationRelation = null
+    ): bool {
+        if (!isset($readerAccount->id)) {
+            return false;
+        }
         $anchorAlias = "{$baseModelAlias}_personal_anchor_rights";
         $whereCondition = $queryBuilder->getDQLPart('where');
         if ($whereCondition !== null && str_contains((string)$whereCondition, " $anchorAlias WHERE ")) {
@@ -405,8 +429,12 @@ class AgentAccountRightsService extends Service
      *   ({@see \DDD\Domain\AI\Repo\DB\AgentSpaces\DBAgentSpace::applyReadRightsQuery()}, an application's override of
      *   it included) embedded as a subquery, so the members of a shared space read each other's memories of that space
      *   and an application that decides its spaces by an entity of its own decides its space memories the same way. The
-     *   row's `accountId` says who stated the memory and decides nothing here; it may be empty;
-     * - never a memory of another account's personal space ({@see applyPersonalAgentSpacesOfOtherAccountsExclusion()})
+     *   row's `accountId` says who stated the memory and decides nothing here; it may be empty. Fail closed: a space
+     *   rule that adds no condition opens every space only to a reader of every space
+     *   ({@see isAccountReaderOfAllAgentSpaces()}); anyone else then reads the memories of its own spaces and of the
+     *   shared spaces of its audiences ({@see buildAgentSpaceMemoryConditionOfAuthenticatedAccount()});
+     * - never a memory of another account's personal space (the condition of
+     *   {@see applyPersonalAgentSpacesOfOtherAccountsExclusion()}, skipped only by {@see isAccountReaderOfAllAgentMemories()})
      *   and never one of a shared space whose audience the reader does not belong to, its author included
      *   ({@see applyAgentMemorySharedAgentSpacesOfNonMembersExclusion()}), whatever an application's rules add;
      * - a reader of every memory ({@see isAccountReaderOfAllAgentMemories()}) reads every row; nobody authenticated
@@ -431,10 +459,7 @@ class AgentAccountRightsService extends Service
             return true;
         }
         $agentSpaceIdExpression = "$baseModelAlias.agentSpaceId";
-        $readableAgentSpaceIdsDql = $this->buildDqlOfAgentSpaceIdsReadableByAuthenticatedAccount($queryBuilder, "{$baseModelAlias}_agentSpace_memory_rights");
-        $agentSpaceMemoryCondition = $readableAgentSpaceIdsDql !== null
-            ? "$agentSpaceIdExpression IN ($readableAgentSpaceIdsDql)"
-            : "$agentSpaceIdExpression IS NOT NULL";
+        $agentSpaceMemoryCondition = $this->buildAgentSpaceMemoryConditionOfAuthenticatedAccount($queryBuilder, $baseModelAlias, $authAccount);
 
         $accountConditionQueryBuilder = new DoctrineQueryBuilder($queryBuilder->getEntityManager());
         $this->applyNonAdminAccountCondition($accountConditionQueryBuilder, $authAccount, "$baseModelAlias.accountId");
@@ -449,9 +474,71 @@ class AgentAccountRightsService extends Service
             }
             $queryBuilder->andWhere("(($agentSpaceIdExpression IS NULL AND ({$accountCondition})) OR $agentSpaceMemoryCondition)");
         }
-        $this->applyPersonalAgentSpacesOfOtherAccountsExclusion($queryBuilder, $baseModelAlias, $authAccount);
+        // by the memory predicate (passed above), not by the predicate of every row: narrowing it restores the exclusion
+        $this->addPersonalAgentSpacesOfOtherAccountsCondition($queryBuilder, $baseModelAlias, $authAccount);
         $this->applyAgentMemorySharedAgentSpacesOfNonMembersExclusion($queryBuilder, $baseModelAlias, $authAccount);
         return true;
+    }
+
+    /**
+     * The DQL condition "the memory's space may be read" of {@see applyAgentMemoryReadRights()}, fail closed:
+     *
+     * - the space repository's read rule yields a condition ({@see buildDqlOfAgentSpaceIdsReadableByAuthenticatedAccount()},
+     *   whatever the rule returns): the memory's space is one of the spaces it selects;
+     * - no usable condition and the reader reads every space ({@see isAccountReaderOfAllAgentSpaces()}): every space;
+     * - no usable condition otherwise: only the spaces the reader may use without a rule of the application — its own
+     *   (`accountId` of the space) and the shared spaces of its audiences
+     *   ({@see buildDqlOfAgentSpaceIdsUsableByReaderWithoutSpaceRule()}), never every space.
+     *
+     * @param DoctrineQueryBuilder $queryBuilder
+     * @param string $baseModelAlias the base model alias of the memory repository
+     * @param Account $readerAccount the authenticated account
+     * @return string
+     */
+    protected function buildAgentSpaceMemoryConditionOfAuthenticatedAccount(
+        DoctrineQueryBuilder &$queryBuilder,
+        string $baseModelAlias,
+        Account $readerAccount
+    ): string {
+        $agentSpaceIdExpression = "$baseModelAlias.agentSpaceId";
+        $readableAgentSpaceIdsDql = $this->buildDqlOfAgentSpaceIdsReadableByAuthenticatedAccount($queryBuilder, "{$baseModelAlias}_agentSpace_memory_rights");
+        if ($readableAgentSpaceIdsDql !== null) {
+            return "$agentSpaceIdExpression IN ($readableAgentSpaceIdsDql)";
+        }
+        if ($this->isAccountReaderOfAllAgentSpaces($readerAccount)) {
+            return "$agentSpaceIdExpression IS NOT NULL";
+        }
+        return $this->buildDqlOfAgentSpaceIdsUsableByReaderWithoutSpaceRule($queryBuilder, $agentSpaceIdExpression, "{$baseModelAlias}_agentSpace_memory_owner_rights", $readerAccount);
+    }
+
+    /**
+     * The fallback of {@see buildAgentSpaceMemoryConditionOfAuthenticatedAccount()}: `$agentSpaceIdExpression` is a
+     * space the reader owns (`accountId` of the space model the application's repository names) or a shared space of
+     * one of its audiences ({@see findSharedAgentSpaceIdsReadableByAccount()}). A space without an account (an
+     * application that anchors its spaces on an entity of its own) passes only through the application's space rule.
+     *
+     * @param DoctrineQueryBuilder $queryBuilder
+     * @param string $agentSpaceIdExpression
+     * @param string $subqueryAlias the alias of the space model inside the subquery (unique in `$queryBuilder`)
+     * @param Account $readerAccount
+     * @return string
+     */
+    protected function buildDqlOfAgentSpaceIdsUsableByReaderWithoutSpaceRule(
+        DoctrineQueryBuilder &$queryBuilder,
+        string $agentSpaceIdExpression,
+        string $subqueryAlias,
+        Account $readerAccount
+    ): string {
+        $agentSpaceModelClass = AgentSpace::getRepoClassInstance()::BASE_ORM_MODEL;
+        $queryBuilder->setParameter('rights_memory_agent_space_owner_id', (int)($readerAccount->id ?? 0));
+        $condition = "$agentSpaceIdExpression IN (SELECT $subqueryAlias.id FROM $agentSpaceModelClass $subqueryAlias"
+            . " WHERE $subqueryAlias.accountId = :rights_memory_agent_space_owner_id)";
+        $sharedAgentSpaceIds = isset($readerAccount->id) ? $this->findSharedAgentSpaceIdsReadableByAccount($readerAccount) : [];
+        if ($sharedAgentSpaceIds !== []) {
+            $queryBuilder->setParameter('rights_memory_agent_space_shared_ids', array_map('intval', $sharedAgentSpaceIds));
+            $condition = "($condition OR $agentSpaceIdExpression IN (:rights_memory_agent_space_shared_ids))";
+        }
+        return $condition;
     }
 
     /**
@@ -501,8 +588,10 @@ class AgentAccountRightsService extends Service
     /**
      * The DQL of a subquery that selects the ids of the spaces the authenticated account may read, built from the read
      * rights of the space repository (the application's repository and its override included): its conditions and
-     * joins, with the repository's alias renamed to `$subqueryAlias` and its parameters set on `$queryBuilder`. Null
-     * when the space repository restricts nothing (every space is readable).
+     * joins, with the repository's alias renamed to `$subqueryAlias` and its parameters set on `$queryBuilder`. The
+     * conditions count whatever the rule returns: a rule that adds conditions and returns false still restricts. Null
+     * when the rule adds no condition — NOT "every space": the caller decides that fail closed
+     * ({@see buildAgentSpaceMemoryConditionOfAuthenticatedAccount()}).
      *
      * @param DoctrineQueryBuilder $queryBuilder the query the subquery goes into
      * @param string $subqueryAlias the alias of the space model inside the subquery (unique in `$queryBuilder`)
@@ -513,9 +602,7 @@ class AgentAccountRightsService extends Service
         $agentSpaceRepoClass = AgentSpace::getRepoClassInstance();
         $agentSpaceAlias = $agentSpaceRepoClass::getBaseModelAlias();
         $agentSpaceQueryBuilder = $agentSpaceRepoClass::createQueryBuilder(true);
-        if (!$agentSpaceRepoClass::applyReadRightsQuery($agentSpaceQueryBuilder)) {
-            return null;
-        }
+        $this->applyReadRightsOfAgentSpaceRepository($agentSpaceQueryBuilder);
         $agentSpaceWhere = $agentSpaceQueryBuilder->getDQLPart('where');
         $agentSpaceFromParts = $agentSpaceQueryBuilder->getDQLPart('from');
         if ($agentSpaceWhere === null || empty($agentSpaceFromParts)) {
@@ -542,6 +629,19 @@ class AgentAccountRightsService extends Service
         return "SELECT $subqueryAlias.id FROM {$agentSpaceFrom->getFrom()} $subqueryAlias"
             . ($joinClauses !== [] ? ' ' . implode(' ', $joinClauses) : '')
             . ' WHERE ' . preg_replace($agentSpaceAliasPattern, $subqueryAlias, (string)$agentSpaceWhere);
+    }
+
+    /**
+     * Applies the read rights of the space repository (the application's repository and its override included) to
+     * `$agentSpaceQueryBuilder`, for {@see buildDqlOfAgentSpaceIdsReadableByAuthenticatedAccount()}.
+     *
+     * @param DoctrineQueryBuilder $agentSpaceQueryBuilder a query builder of the space repository
+     * @return bool what the rule returned (the caller reads the conditions, not this value)
+     */
+    protected function applyReadRightsOfAgentSpaceRepository(DoctrineQueryBuilder &$agentSpaceQueryBuilder): bool
+    {
+        $agentSpaceRepoClass = AgentSpace::getRepoClassInstance();
+        return $agentSpaceRepoClass::applyReadRightsQuery($agentSpaceQueryBuilder);
     }
 
     /**

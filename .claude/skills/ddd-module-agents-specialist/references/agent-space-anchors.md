@@ -88,7 +88,8 @@ The table: `app:entity:show-sql AgentSpaceAnchor` or the schema diff; the packag
   only past the rights by the service.
 - **Memories** (`DBAgentMemory` → `AgentAccountRightsService::applyAgentMemoryReadRights()`): a memory of a space
   follows the space, not its author — whoever may read the space reads its memories (the read rights of the space
-  repository as a subquery); never one of another account's personal space, never one of a shared space whose audience
+  repository as a subquery; a rule without a condition opens every space only to a reader of every space, anyone
+  else then reads its own and its audiences' shared spaces); never one of another account's personal space, never one of a shared space whose audience
   the reader does not belong to, the author included once it left. Account-level memories stay their account's.
 
 ## Host hooks (`AgentSpaceAnchorsService`, same-path subclass)

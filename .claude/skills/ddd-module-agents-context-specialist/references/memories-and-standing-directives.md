@@ -141,9 +141,14 @@ rule of `keepOnlyMemoriesFitForConversationSpaceId()`).
 - **Read rights** (`DBAgentMemory` → `AgentAccountRightsService::applyAgentMemoryReadRights()`): an account-level row by
   the account rule (`applyNonAdminAccountCondition()`, an application's hierarchy included); a space row when the
   reader may read the space — the read rights of the space repository (`DBAgentSpace::applyReadRightsQuery()`, an
-  application's override included) embedded as a subquery, asked fresh on every read; never a row of another account's
-  personal space, never one of a shared space whose audience the reader does not belong to — the author included once
-  it left the audience. A reader of every memory (`AgentAccountRightsService::isAccountReaderOfAllAgentMemories()`, default: a reader of every
+  application's override included) embedded as a subquery, asked fresh on every read. The conditions of that rule count
+  even when it returns false. Fail closed: a space rule that adds no condition opens every space only to a reader of
+  every space (`isAccountReaderOfAllAgentSpaces()`); anyone else then reads the memories of the spaces it owns
+  (`accountId` of the space) and of the shared spaces of its audiences, never all
+  (`buildAgentSpaceMemoryConditionOfAuthenticatedAccount()`). Never a row of another account's personal space, never
+  one of a shared space whose audience the reader does not belong to — the author included once it left the audience;
+  both exclusions skip only a reader of every memory, so narrowing that predicate brings them back also for a reader of
+  every agent row. A reader of every memory (`AgentAccountRightsService::isAccountReaderOfAllAgentMemories()`, default: a reader of every
   agent row) reads all. An application whose account condition joins tables of its own gets that condition on every
   row (narrower, never wider) and overrides `applyAgentMemoryReadRights()` to open its space memories.
 - **Provenance:** `accountId` of a space memory says who stated it. It is never compared by a read, the dedup or the
