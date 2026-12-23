@@ -187,7 +187,7 @@ of a conversation where the owner was present (never a scheduled, background, de
    target (a target whose label or first words do not match falls back to an ADD). The successor's text is the
    operation's `content` alone, so the prompt has an UPDATE restate everything the target states plus the new detail,
    and has a candidate that only shares a word with a neighbour ADDed; a host that overrides `AI.Memory.Reconcile`
-   keeps both rules, or an UPDATE deletes the target's other statements; CONFLICT stores nothing and appends a
+   keeps both rules, or an UPDATE deletes the target's other statements. CONFLICT stores nothing and appends a
    `MEMORY_CONFLICT` signal (with where and when the old value was said, `AI.Memory.ConflictExcerpt`) so the agent asks
    the owner, and resumes the conversation. The where and when is an `AgentMemoryConflictProvenance`, built with
    `newInstance()`: an application that words the age of the old value its own way (`describeStatedAgo()`) puts a

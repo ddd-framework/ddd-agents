@@ -83,7 +83,9 @@ The table: `app:entity:show-sql AgentSpaceAnchor` or the schema diff; the packag
   member who reads a colleague's shared conversation gets 404 on each; reads stay on `findVisibleConversation()`.
   The conversation read (`GET /{aiConversationId}`) tells the reader with `isWritableByReader` (false for such a
   member; hook `isConversationWritableByReader()`, decided by `findWritableConversation()`), and the web chat then
-  renders read-only (`AgentChatController` `isReadOnlyForReader`, web/README).
+  renders read-only (`AgentChatController` `isReadOnlyForReader`, web/README). A host with its own conversation client
+  takes `isWritableByReader` from the conversation read and, when it is false, leaves `clientId` and `uiStateJson` out
+  of its run-state polls.
 - **Using a space** (`AgentSpacesService::requireAgentSpaceUsableByAccount()`): an anchored space is decided by its
   anchor FIRST — the shared space for a member, a personal space for its owner (and only while the owner may have one);
   a reader of every row gets no exception. Every other space: the rules as before.
@@ -371,7 +373,8 @@ names as the signal names them (`findNameOfAgentSpaceForMove()`). Written by
 a failure is logged and never stops the move. The web chat renders it as a centered marker "Moved from %fromSpace% to
 %toSpace%" (`ConversationSpaceMoveMarker`, `AGENT_SPACE_MOVED_ROW_LABEL`, `parseSpaceMoveLine()`); the move's signal
 stays model-only. Override point: `buildMovedTimelineLineText()` (keep the shape, or the marker shows "Moved to another
-space").
+space"). A host that moves conversations without `AgentSpaceMovesService` writes this line itself
+(`appendPlatformTimelineLineAsInboundWriter()` with the text and the `AgentSpaceMoveLine` data block).
 
 *The spaces of the line.* After the readable line the text carries, on a line of its own, a data block of both spaces
 (`AgentSpaceMoveLine`, `AgentSpaceMoveLineSpace`): an HTML comment `<!-- agentSpaceMove {"from":{…},"to":{…}} -->`
