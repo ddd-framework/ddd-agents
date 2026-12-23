@@ -42,6 +42,10 @@
 
 ### Adoption (team spaces)
 
+- A column `AIConversations.workingContextAgentSpaceId` created as signed `INT` (3.12.0–3.18.0; unsigned since 3.19.0):
+  on MariaDB a `MODIFY … INT UNSIGNED` rewrites the whole table. While the column holds no value (check first), drop
+  and re-add it in one instant statement instead: `ALTER TABLE … DROP COLUMN workingContextAgentSpaceId, ADD COLUMN
+  workingContextAgentSpaceId INT UNSIGNED DEFAULT NULL, ALGORITHM=INSTANT`.
 - Nothing to do for a host that keeps one shared space: the defaults answer as before. No DDL: the `AgentSpaceAnchors`
   table is unchanged (one row per team space, unique `sharedAudienceKey`).
 - A host with team spaces overrides `findSharedAudienceKeysOfAccount()` (and `describeSharedAgentSpaceOfAccount()`),
