@@ -29,10 +29,12 @@ import {
   evalRunProgressFiguresOf,
   evalRunRemainingSecondsOf,
   isActiveEvalRunStatus,
+  isEmptyEvalFollowUpSelection,
 } from "./agent-evals-format";
-import type { AgentEvalFollowUpReference, AgentEvalRun, AgentEvalRunResponse, AgentEvalSuitesResponse } from "./agent-evals-types";
+import type { AgentEvalFollowUpReference, AgentEvalFollowUpSelectionResponse, AgentEvalRun, AgentEvalRunResponse, AgentEvalSuitesResponse } from "./agent-evals-types";
 import { EvalCapMeter, type EvalCapMeterMark } from "./EvalCapMeter";
 import { EvalCostBreakdown } from "./EvalCostBreakdown";
+import { EvalFollowUpEmptyReason } from "./EvalFollowUpEmptyReason";
 import { EvalStopDialog } from "./EvalStopDialog";
 
 /** The URL keys of the run screen: the verdict filter and the page of the case runs (1-based). */
@@ -42,7 +44,9 @@ export interface AgentEvalRunScreenProps {
   /** `createAgentQualityApi(…)` of the host: the run's figures and its case runs. */
   qualityApi: Pick<AgentQualityApi, "useQualityEvalRunQuery">;
   /** `createAgentEvalsApi(…)` of the host: the live state, the stop, the writing cases. Without it the screen shows the stored run only. */
-  evalsApi?: Pick<AgentEvalsApi, "useEvalRunProgressQuery" | "useStopEvalRunMutation" | "useEvalSuitesQuery">;
+  evalsApi?: Pick<AgentEvalsApi, "useEvalRunProgressQuery" | "useStopEvalRunMutation" | "useEvalSuitesQuery"> &
+    /** Since 3.22.2: with it, "Prepare repeat" is disabled with the reason when the repeat names no case run. */
+    Partial<Pick<AgentEvalsApi, "useEvalFollowUpSelectionQuery">>;
   /** The id of the run (the host's route parameter). */
   evalRunId: number;
   /** The agent's display name ("%agentName% on %modelName%" in the cost lines); default "Agent". */
@@ -223,6 +227,9 @@ export const AgentEvalRunScreen = ({
   const restCount = figures.notRun;
   const canPrepareRest = run !== null && !isActive && (restCount > 0 || outcome === "START_FAILED");
   const canPrepareRepeat = run !== null && !isActive && notPassedCount > 0;
+  const useRepeatSelectionQuery: ApiQueryHook<AgentEvalFollowUpReference, AgentEvalFollowUpSelectionResponse> = evalsApi?.useEvalFollowUpSelectionQuery ?? skippedQuery;
+  const repeatSelectionQuery = useRepeatSelectionQuery({ kind: "REPEAT", evalRunId }, { skip: !canPrepareRepeat || buildEvalRunStartHref === undefined });
+  const isRepeatEmpty = canPrepareRepeat && isEmptyEvalFollowUpSelection(repeatSelectionQuery.data);
   const followUpActions = (
     <>
       {canPrepareRest && (
@@ -230,10 +237,19 @@ export const AgentEvalRunScreen = ({
           {outcome === "START_FAILED" ? t("Prepare again", { context: "agent-eval-run" }) : t("{count, plural, one {Prepare rest run · # case run} other {Prepare rest run · # case runs}}", { count: restCount })}
         </FollowUpLink>
       )}
-      {canPrepareRepeat && (
+      {canPrepareRepeat && !isRepeatEmpty && (
         <FollowUpLink href={followUpHref({ kind: "REPEAT", evalRunId })} linkComponent={linkComponent}>
           {t("{count, plural, one {Prepare repeat · # case run} other {Prepare repeat · # case runs}}", { count: notPassedCount })}
         </FollowUpLink>
+      )}
+      {isRepeatEmpty && followUpHref({ kind: "REPEAT", evalRunId }) !== null && (
+        <span data-slot="agent-eval-run-repeat-unavailable" className="inline-flex flex-wrap items-center gap-2">
+          <Button type="button" variant="outline" size="sm" disabled>
+            <RotateCcw aria-hidden className="size-4" />
+            {t("Prepare repeat", { context: "agent-eval-run" })}
+          </Button>
+          <EvalFollowUpEmptyReason response={repeatSelectionQuery.data} />
+        </span>
       )}
     </>
   );

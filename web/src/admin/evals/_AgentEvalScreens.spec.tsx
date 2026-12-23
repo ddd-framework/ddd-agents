@@ -152,6 +152,15 @@ describe("AgentEvalRunStartScreen", () => {
     expect(container.querySelector("[data-slot='agent-eval-start-models']")).toBeNull();
   });
 
+  it("states why a follow-up has nothing to prepare instead of opening empty", async () => {
+    const followUpSelection = vi.fn(() => ({ kind: "REPEAT", caseRunCount: 0, emptyReasonCode: "no_cases", emptyReason: "This eval run stored no case runs: there is nothing to repeat.", followUpOfEvalRunId: 3419, selection: { caseRuns: { elements: [] } } }));
+    const { container } = render(withProviders(<AgentEvalRunStartScreen evalsApi={evalsApi({ followUpSelection })} followUp={{ kind: "REPEAT", evalRunId: 3419 }} estimateDelayMs={0} />));
+    await waitFor(() => expect(container.querySelector("[data-slot='agent-eval-start-follow-up-empty']")?.textContent).toContain("Repeat of run #3419"));
+    expect(container.querySelector("[data-slot='agent-eval-follow-up-empty']")?.getAttribute("data-reason")).toBe("no_cases");
+    expect(container.textContent).toContain("This eval run stored no case runs: there is nothing to repeat.");
+    expect(container.querySelector("[data-slot='agent-eval-start-follow-up']")).toBeNull();
+  });
+
   it("locks the start while the cost log is off", async () => {
     const { container } = render(withProviders(<AgentEvalRunStartScreen evalsApi={evalsApi({ suites: () => suites({ environment: { usageLogEnabled: false, jobColumnsAvailable: true } }) })} usageLogSettingsHref="/settings" estimateDelayMs={0} />));
     expect(screen.getAllByText("Start locked: the cost log is off.").length).toBeGreaterThan(0);
@@ -224,6 +233,27 @@ describe("AgentEvalRunScreen", () => {
     expect(screen.getByRole("link", { name: "Prepare repeat · 4 case runs" }).getAttribute("href")).toBe("/evals/start?followUpKind=REPEAT&followUpOf=3421");
     expect(screen.getByRole("link", { name: "Prepare repeat" }).getAttribute("href")).toBe("/evals/start?followUpKind=CASE&followUpOf=40129");
     expect(screen.queryByRole("button", { name: "Stop run" })).toBeNull();
+  });
+
+  it("disables \"Prepare repeat\" with the reason when the repeat names no case run", () => {
+    const ended = runningRun({ status: "FINISHED", endReason: "CAP_REACHED", progress: null, casesPlanned: 906, casesPassed: 89, casesFailed: 3, casesErrored: 1, casesNotRun: 813, totalCostInUSD: 20.06, maxCostInUSD: 20 });
+    const followUpSelection = vi.fn(() => ({ kind: "REPEAT", caseRunCount: 0, emptyReasonCode: "cases_without_suite", emptyReason: null, followUpOfEvalRunId: 3421, selection: { caseRuns: { elements: [] } } }));
+    const { container } = render(
+      withProviders(
+        <AgentEvalRunScreen
+          qualityApi={qualityApi(summaryOf({ status: "FINISHED", endReason: "CAP_REACHED", casesNotRun: 813 }))}
+          evalsApi={evalsApi({ runProgress: () => ({ evalRun: ended }), followUpSelection })}
+          evalRunId={3421}
+          buildEvalRunStartHref={(followUp) => `/evals/start?followUpKind=${followUp.kind}&followUpOf=${followUp.kind === "CASE" ? followUp.evalCaseId : followUp.evalRunId}`}
+        />,
+      ),
+    );
+    expect(followUpSelection).toHaveBeenCalledWith({ kind: "REPEAT", evalRunId: 3421 });
+    expect(screen.queryByRole("link", { name: "Prepare repeat · 4 case runs" })).toBeNull();
+    const unavailable = container.querySelector("[data-slot='agent-eval-run-repeat-unavailable']");
+    expect((unavailable?.querySelector("button") as HTMLButtonElement | null)?.disabled).toBe(true);
+    expect(unavailable?.textContent).toContain("Nothing to repeat: no case run of this run can be assigned to a suite.");
+    expect(screen.getByRole("link", { name: "Prepare rest run · 813 case runs" })).toBeTruthy();
   });
 
   it("shows a stopped run's cost once, counts only judged case runs as finished and names the run kind, not the command", () => {

@@ -270,8 +270,8 @@ public property of the named class.
 | `GET /runs/active` | — | `AdminAgentEvalActiveRunGetResponseDto`: `evalRun` (or null) |
 | `GET /runs/{evalRunId}/progress` | — | `AdminAgentEvalRunResponseDto`: `evalRun`; 404 `eval_run_not_found` |
 | `POST /runs/{evalRunId}/stop` | — | `AdminAgentEvalRunResponseDto`: `evalRun` (STOPPED / START_CANCELLED, or STOPPING); 404 `eval_run_not_found` |
-| `GET /runs/{evalRunId}/followUpSelection` | `kind` = `REST` or `REPEAT` | `AdminAgentEvalFollowUpSelectionGetResponseDto`: `kind`, `selection`, `caseRunCount` (null for a selection by filters), `followUpOfEvalRunId`; 400 for another kind |
-| `GET /cases/{evalCaseId}/followUpSelection` | `evalCaseId` = the stored case's id | the same, `kind` `CASE`; 404 `eval_case_not_found` |
+| `GET /runs/{evalRunId}/followUpSelection` | `kind` = `REST` or `REPEAT` | `AdminAgentEvalFollowUpSelectionGetResponseDto`: `kind`, `selection`, `caseRunCount` (null for a selection by filters), `emptyReasonCode` and `emptyReason` when it names no case run (`nothing_left`, `no_cases`, `cases_without_suite`: `AgentEvalSuiteRunJobsService::findFollowUpEmptyReasonCode()`, `findFollowUpEmptyReasonText()`), `followUpOfEvalRunId`; 400 for another kind |
+| `GET /cases/{evalCaseId}/followUpSelection` | `evalCaseId` = the stored case's id | the same, `kind` `CASE` (a case without its suite takes it as in a repeat of its run; one that stays without: no case run, `cases_without_suite`); 404 `eval_case_not_found` |
 
 `evalRun` (`AgentEvalSuiteRun`) carries the stored columns: `id`, `command`, `suiteLabel`, `host`, `startedAt`,
 `finishedAt`, the counts (`casesTotal`, `casesPassed`, `casesFailed`, `casesErrored`, `casesNotApplicable`,

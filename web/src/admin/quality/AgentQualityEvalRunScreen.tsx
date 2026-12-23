@@ -27,7 +27,7 @@ export interface AgentQualityEvalRunScreenProps {
   /** The host's display name of a model by its catalog name ("GPT-6 Luna"); null = the catalog name. */
   describeModelName?: (modelName: string) => string | null;
   /** Since 3.19.0: `createAgentEvalsApi(…)` of the host, for the live state and the stop (`AgentEvalRunScreen`). */
-  evalsApi?: Pick<AgentEvalsApi, "useEvalRunProgressQuery" | "useStopEvalRunMutation" | "useEvalSuitesQuery">;
+  evalsApi?: Pick<AgentEvalsApi, "useEvalRunProgressQuery" | "useStopEvalRunMutation" | "useEvalSuitesQuery"> & Partial<Pick<AgentEvalsApi, "useEvalFollowUpSelectionQuery">>;
   /** Since 3.19.0: the agent's display name in the cost lines. */
   agentName?: string;
   /** Since 3.19.0: the host's start screen with a follow-up ("Prepare rest run", "Prepare repeat"). */

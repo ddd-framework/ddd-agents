@@ -23,6 +23,18 @@ class AdminAgentEvalFollowUpSelectionGetResponseDto extends RestResponseDto
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public ?int $caseRunCount = null;
 
+    /**
+     * @var string|null Why the selection names no case run: `nothing_left` (REST: every case run ran), `no_cases` (the
+     * run stored none), `cases_without_suite` (no stored case run could be given a suite and a flavor); null when it
+     * names case runs
+     */
+    #[Parameter(in: Parameter::RESPONSE, required: false)]
+    public ?string $emptyReasonCode = null;
+
+    /** @var string|null The sentence of `emptyReasonCode` for the operator; null when the selection names case runs */
+    #[Parameter(in: Parameter::RESPONSE, required: false)]
+    public ?string $emptyReason = null;
+
     /** @var int|null The run it follows (send it as `followUpOfEvalRunId` when starting) */
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public ?int $followUpOfEvalRunId = null;

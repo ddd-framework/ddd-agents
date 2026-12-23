@@ -15,6 +15,7 @@ use DDD\Domain\AI\Entities\Evals\Runs\AgentEvalSuiteRunProgress;
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteCases\AgentEvalSuiteCase;
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteRun;
 use DDD\Domain\AI\Exceptions\Evals\AgentEvalRunAlreadyRunningException;
+use DDD\Domain\AI\Exceptions\Evals\AgentEvalRunRefusalTexts;
 use DDD\Domain\AI\Exceptions\Evals\AgentEvalRunStartRefusedException;
 use DDD\Domain\AI\Repo\DB\Evals\SuiteRuns\AgentEvalSuiteCases\DBAgentEvalSuiteCaseModel;
 use DDD\Domain\AI\Repo\DB\Evals\SuiteRuns\DBAgentEvalSuiteRunModel;
@@ -372,6 +373,105 @@ class AgentEvalSuiteRunJobsDatabaseTest extends DatabaseTestCase
 
         $guardRepeat = $this->getJobsService()->buildFollowUpSelection($this->getJobsService()->findRun((int)$unknownCommandRun?->id), AgentEvalSuiteRunJobsService::FOLLOW_UP_KIND_REPEAT);
         self::assertSame(0, $guardRepeat->countCaseRuns(), 'a command whose cases belong to no suite plans nothing');
+    }
+
+    public function testARepeatOfAToolsRunTakesPerCaseTheOneSuiteOfItsKindThatHoldsItsFixtureOrCase(): void
+    {
+        $this->configureThreeToolsSuites();
+        $toolsRun = $this->getSuiteRunsService()->recordSuiteRun(
+            'app:agent:eval-tools',
+            'tools run of a host with three tools suites',
+            1_761_658_758,
+            AgentEvalStoredRunOptions::forSingleModelRun('VENDOR.MODEL_B', 'call', []),
+            'run-folder-three-suites',
+            AgentEvalCaseRows::fromRows(
+                AgentEvalCaseRow::fromArray(['case' => 'venues.create', 'fixture' => 'Venues.Authoring', 'passed' => false]),
+                AgentEvalCaseRow::fromArray(['case' => 'drive.list', 'fixture' => 'Drive.Renamed', 'passed' => false]),
+                AgentEvalCaseRow::fromArray(['case' => 'calendar.list', 'fixture' => 'Calendar.Events', 'passed' => true]),
+                AgentEvalCaseRow::fromArray(['case' => 'shared.case', 'fixture' => 'Venues.Authoring', 'passed' => false]),
+                AgentEvalCaseRow::fromArray(['case' => 'venues.create', 'passed' => false]),
+                AgentEvalCaseRow::fromArray(['case' => 'unknown.case', 'fixture' => 'Unknown.Fixture', 'passed' => false])
+            )
+        );
+        DoctrineEntityRegistry::clear();
+
+        $toolsRepeat = $this->getJobsService()->buildFollowUpSelection($this->getJobsService()->findRun((int)$toolsRun?->id), AgentEvalSuiteRunJobsService::FOLLOW_UP_KIND_REPEAT);
+        self::assertSame(
+            ['efficiency|calendar.list|VENDOR.MODEL_B|call', 'packageTools|drive.list|VENDOR.MODEL_B|call', 'tools|venues.create|VENDOR.MODEL_B|call'],
+            $toolsRepeat->caseRuns?->getSortedCaseRunKeys(),
+            'by fixture and case (tools), by case alone (packageTools), by fixture and case (efficiency); a case two suites hold is left out, so is one no suite holds'
+        );
+        self::assertNull($this->getJobsService()->findFollowUpEmptyReasonCode($this->getJobsService()->findRun((int)$toolsRun?->id), 'REPEAT', $toolsRepeat));
+
+        $controller = new AdminAgentEvalsFixtureController();
+        $storedCaseIds = $this->findStoredCaseIds((int)$toolsRun?->id);
+        $caseRequest = new AdminAgentEvalCaseFollowUpSelectionGetRequestDto();
+        $caseRequest->evalCaseId = $storedCaseIds[1];
+        $caseFollowUp = $controller->getAgentEvalCaseFollowUpSelection($caseRequest);
+        self::assertSame(1, $caseFollowUp->caseRunCount);
+        self::assertSame('packageTools|drive.list|VENDOR.MODEL_B|call', $caseFollowUp->selection->caseRuns?->first()?->getCaseRunKey(), 'one case of the run: its suite decided the same way');
+        self::assertNull($caseFollowUp->emptyReasonCode);
+
+        $caseRequest->evalCaseId = $storedCaseIds[3];
+        $ambiguousCaseFollowUp = $controller->getAgentEvalCaseFollowUpSelection($caseRequest);
+        self::assertSame(0, $ambiguousCaseFollowUp->caseRunCount, 'a case two suites hold names no suite');
+        self::assertSame(AgentEvalSuiteRunJobsService::FOLLOW_UP_EMPTY_REASON_CASES_WITHOUT_SUITE, $ambiguousCaseFollowUp->emptyReasonCode);
+    }
+
+    public function testAFollowUpThatNamesNoCaseRunSaysWhy(): void
+    {
+        $this->configureThreeToolsSuites();
+        $ambiguousRun = $this->getSuiteRunsService()->recordSuiteRun(
+            'app:agent:eval-tools',
+            'only ambiguous cases',
+            1_761_658_758,
+            AgentEvalStoredRunOptions::forSingleModelRun('VENDOR.MODEL_B', 'call', []),
+            'run-folder-ambiguous',
+            AgentEvalCaseRows::fromRows(
+                AgentEvalCaseRow::fromArray(['case' => 'shared.case', 'fixture' => 'Venues.Authoring', 'passed' => false]),
+                AgentEvalCaseRow::fromArray(['case' => 'unknown.case', 'passed' => false])
+            )
+        );
+        $emptyRun = $this->getSuiteRunsService()->recordSuiteRun(
+            'app:agent:eval-tools',
+            'no cases',
+            1_761_658_758,
+            AgentEvalStoredRunOptions::forSingleModelRun('VENDOR.MODEL_B', 'call', []),
+            'run-folder-empty',
+            AgentEvalCaseRows::fromRows()
+        );
+        DoctrineEntityRegistry::clear();
+        $controller = new AdminAgentEvalsFixtureController();
+        $followUpRequest = new AdminAgentEvalFollowUpSelectionGetRequestDto();
+
+        $followUpRequest->evalRunId = (int)$ambiguousRun?->id;
+        $followUpRequest->kind = 'REPEAT';
+        $ambiguousRepeat = $controller->getAgentEvalRunFollowUpSelection($followUpRequest);
+        self::assertSame(0, $ambiguousRepeat->caseRunCount);
+        self::assertSame(AgentEvalSuiteRunJobsService::FOLLOW_UP_EMPTY_REASON_CASES_WITHOUT_SUITE, $ambiguousRepeat->emptyReasonCode);
+        self::assertSame(AgentEvalRunRefusalTexts::FOLLOW_UP_CASES_WITHOUT_SUITE_MESSAGE, $ambiguousRepeat->emptyReason);
+
+        $followUpRequest->kind = 'REST';
+        $ambiguousRest = $controller->getAgentEvalRunFollowUpSelection($followUpRequest);
+        self::assertSame(AgentEvalSuiteRunJobsService::FOLLOW_UP_EMPTY_REASON_NOTHING_LEFT, $ambiguousRest->emptyReasonCode, 'no case run was left unrun');
+
+        $followUpRequest->evalRunId = (int)$emptyRun?->id;
+        $followUpRequest->kind = 'REPEAT';
+        $emptyRepeat = $controller->getAgentEvalRunFollowUpSelection($followUpRequest);
+        self::assertSame(AgentEvalSuiteRunJobsService::FOLLOW_UP_EMPTY_REASON_NO_CASES, $emptyRepeat->emptyReasonCode);
+        self::assertSame(AgentEvalRunRefusalTexts::FOLLOW_UP_NO_CASES_MESSAGE, $emptyRepeat->emptyReason);
+    }
+
+    /** Three configured suites of tools cases, as a host with tools, package tools and efficiency suites has them. */
+    protected function configureThreeToolsSuites(): void
+    {
+        $fixturesFolder = __DIR__ . '/Fixtures/ThreeToolsSuites';
+        Config::overrideSettingForTest('AI.evalSuite.suites', [
+            'tools' => ['folder' => $fixturesFolder . '/tools', 'kind' => 'toolsCase'],
+            'packageTools' => ['folder' => $fixturesFolder . '/packageTools', 'kind' => 'toolsCase'],
+            'efficiency' => ['folder' => $fixturesFolder . '/efficiency', 'kind' => 'toolsCase', 'default' => false],
+            'selection' => ['folder' => $fixturesFolder . '/selection', 'kind' => 'selectionCase'],
+        ]);
     }
 
     public function testBeforeTheJobColumnsARunIsRecordedAsBeforeAndTheAdminStartIsRefused(): void

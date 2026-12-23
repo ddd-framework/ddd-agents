@@ -99,6 +99,14 @@
             ]
         },
         {
+            "key": "Every case run of this eval run has run: there is no rest left to run.",
+            "text": "Every case run of this eval run has run: there is no rest left to run.",
+            "hint": "Admin, eval run screen and its start screen: preparing the rest of a finished eval run finds no test case run that was left unrun, so there is nothing to start.",
+            "origins": [
+                "AgentEvalRunRefusalTexts"
+            ]
+        },
+        {
             "key": "I am waiting for your answer above.",
             "text": "I am waiting for your answer above.",
             "hint": "AI agent chat, closing message after the agent's task plan ended: first line when an item waits only for the owner's answer to a question card shown above.",
@@ -192,6 +200,14 @@
             "hint": "AI agent chat, pause report after the agent stopped working on a task on its own: the next open task items by title (%items%, joined by \"; \"). %placeholders% stay.",
             "origins": [
                 "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "No case run of this eval run can be repeated: none names its suite, and no single configured suite holds its fixture or case.",
+            "text": "No case run of this eval run can be repeated: none names its suite, and no single configured suite holds its fixture or case.",
+            "hint": "Admin, eval run screen and its start screen: the test cases of this eval run carry no suite, and the configured test suites do not tell unambiguously which one each case belongs to, so none can be repeated. 'Suite', 'fixture' and 'case' are technical terms of the eval setup.",
+            "origins": [
+                "AgentEvalRunRefusalTexts"
             ]
         },
         {
@@ -344,6 +360,14 @@
             "hint": "AI agent chat, closing message after the agent's task plan ended: first line when every item of the agent's task plan is done.",
             "origins": [
                 "AgentRunReportTexts"
+            ]
+        },
+        {
+            "key": "This eval run stored no case runs: there is nothing to repeat.",
+            "text": "This eval run stored no case runs: there is nothing to repeat.",
+            "hint": "Admin, eval run screen and its start screen: the eval run to be repeated recorded no test case runs at all, so a repeat has nothing to start.",
+            "origins": [
+                "AgentEvalRunRefusalTexts"
             ]
         },
         {

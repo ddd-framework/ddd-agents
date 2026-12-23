@@ -8,6 +8,7 @@ import {
   type AgentEvalEstimatePart,
   type AgentEvalFlavor,
   type AgentEvalFollowUpReference,
+  type AgentEvalFollowUpSelectionResponse,
   type AgentEvalRun,
   type AgentEvalRunCosts,
   type AgentEvalRunEstimate,
@@ -114,6 +115,13 @@ export const AGENT_EVAL_RUN_KIND_LABELS: Readonly<Record<string, string>> = {
   "app:agent:eval-tools": m("Tool cases", { context: "agent-eval-run-kind" }),
   "app:agent:eval-selection": m("Tool selection cases", { context: "agent-eval-run-kind" }),
 };
+
+/**
+ * Whether a follow-up selection names nothing to prepare: an exact selection without case runs, or one the server gave
+ * a reason for (`emptyReasonCode`). False while it loads and for a selection by filters (`caseRunCount` null).
+ */
+export const isEmptyEvalFollowUpSelection = (response: AgentEvalFollowUpSelectionResponse | null | undefined): boolean =>
+  response !== null && response !== undefined && ((typeof response.emptyReasonCode === "string" && response.emptyReasonCode !== "") || response.caseRunCount === 0);
 
 /** The label of what a run covers, untranslated (pass it to `t()` with the context `agent-eval-run-kind`); null for a command the package does not name. */
 export const evalRunKindLabelOf = (command: string | null | undefined): string | null => (typeof command === "string" ? (AGENT_EVAL_RUN_KIND_LABELS[command.trim()] ?? null) : null);

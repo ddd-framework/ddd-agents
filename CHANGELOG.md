@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Eval runs: "Prepare repeat" of a tools run works when the host configures several suites of one kind.** The cases
+  of `app:agent:eval-tools` (and `eval-selection`, `eval-recall`) carry no suite; 3.22.0 gave them the one configured
+  suite of the command's task kind, so a host with several (e.g. `tools`, `packageTools`, `efficiency`) got none and
+  every case was left out. The suite is now decided per case (`AgentEvalSuiteRunJobsService::findSuiteNameOfCaseWithoutSuite()`,
+  protected): among the configured suites of that kind, the one whose fixtures hold the case's fixture (file name or
+  skill) and case id, else the one holding the case id, else the one holding the fixture; a case that none or several
+  suites hold at that level is left out. A run naming one suite, or a host with one suite of the kind, is unchanged
+  (`findSuiteNameOfRunForCasesWithoutSuite()` still decides first). The single-case follow-up
+  (`/cases/{evalCaseId}/followUpSelection`) uses the same rule (before, such a case got an empty suite name).
+  Override point for the suites read: `buildSuiteCatalogOfTaskKindOfRun()`.
+- **Eval runs: a follow-up with nothing to prepare says why.** `followUpSelection` answers `emptyReasonCode` and
+  `emptyReason` when it names no case run: `nothing_left` (REST: every case run ran), `no_cases` (the run stored none),
+  `cases_without_suite` (no stored case run could be given a suite and a flavor)
+  (`AgentEvalSuiteRunJobsService::findFollowUpEmptyReasonCode()`, `findFollowUpEmptyReasonText()`,
+  `FOLLOW_UP_EMPTY_REASON_TEXTS`; the sentences are server messages in `AgentEvalRunRefusalTexts`). Web: the run screen
+  shows "Prepare repeat" disabled with the sentence when the repeat names no case run (it reads the repeat selection
+  through `evalsApi.useEvalFollowUpSelectionQuery`, now optional in its `evalsApi`), and the start screen states the
+  reason instead of opening an empty choice (`EvalFollowUpEmptyReason`, `isEmptyEvalFollowUpSelection()`,
+  `AgentEvalFollowUpEmptyReasonCode`). Hosts: translate the three new server messages and the three new web texts.
+
 ## 3.22.1 (2026-12-23)
 
 ### Fixed

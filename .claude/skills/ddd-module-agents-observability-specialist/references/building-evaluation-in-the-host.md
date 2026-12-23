@@ -284,9 +284,21 @@ closed row is never closed again by its process (eval-safety › "The first clos
 console run, also one from before the eval-run feature) repeats its stored cases' case runs; a stored case without its
 suite (the rows of `app:agent:eval-tools`, `eval-selection`, `eval-recall` carry none) takes the run's only suite
 (`suites` of its options), else the one configured suite of the command's task kind
-(`AgentEvalSuiteRunJobsService::SUITE_TASK_KIND_BY_SINGLE_EVAL_COMMAND`); one without its flavor the run's `flavor` (or
-its only entry of `flavors`). Cases that leave neither are left out (override points
-`findSuiteNameOfRunForCasesWithoutSuite()`, `findFlavorOfRunForCasesWithoutFlavor()`).
+(`AgentEvalSuiteRunJobsService::SUITE_TASK_KIND_BY_SINGLE_EVAL_COMMAND`); with several suites of that kind it is decided
+per case: the one suite whose fixtures hold the case's fixture (file name or skill) and case id, else the one holding
+the case id, else the one holding the fixture; none or several at that level = the case is left out. One without its
+flavor takes the run's `flavor` (or its only entry of `flavors`). Cases that leave neither are left out (override points
+`findSuiteNameOfRunForCasesWithoutSuite()`, `findSuiteNameOfCaseWithoutSuite()`, `buildSuiteCatalogOfTaskKindOfRun()`,
+`findFlavorOfRunForCasesWithoutFlavor()`). A follow-up that names no case run carries `emptyReasonCode` /
+`emptyReason` (`AgentEvalSuiteRunJobsService::FOLLOW_UP_EMPTY_REASON_NOTHING_LEFT`,
+`AgentEvalSuiteRunJobsService::FOLLOW_UP_EMPTY_REASON_NO_CASES`,
+`AgentEvalSuiteRunJobsService::FOLLOW_UP_EMPTY_REASON_CASES_WITHOUT_SUITE`, read by
+`AgentEvalSuiteRunJobsService::findFollowUpEmptyReasonCode()`; the sentence by
+`AgentEvalSuiteRunJobsService::findFollowUpEmptyReasonText()` from `AgentEvalSuiteRunJobsService::FOLLOW_UP_EMPTY_REASON_TEXTS`:
+`AgentEvalRunRefusalTexts::FOLLOW_UP_NOTHING_LEFT_MESSAGE`, `AgentEvalRunRefusalTexts::FOLLOW_UP_NO_CASES_MESSAGE`,
+`AgentEvalRunRefusalTexts::FOLLOW_UP_CASES_WITHOUT_SUITE_MESSAGE`, server messages); the run screen then shows "Prepare repeat" disabled with the sentence
+(`EvalFollowUpEmptyReason`, `isEmptyEvalFollowUpSelection()`; needs `useEvalFollowUpSelectionQuery` in its `evalsApi`)
+and the start screen states it instead of opening an empty choice.
 
 **Verdicts.** Besides PASS, FAIL, ERROR, NOT_APPLICABLE, EXPECTED_FAIL and NOT_RUN (the cost cap or a stop came first):
 SKIPPED — a write case this stage refuses (a production stage without `AI.evalSuite.allowWriteCases`), planned as a

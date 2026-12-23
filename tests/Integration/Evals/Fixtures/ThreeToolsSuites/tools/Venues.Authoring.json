@@ -1,0 +1,7 @@
+{
+    "skill": "Venues.Authoring",
+    "cases": [
+        {"id": "venues.create", "agentSpaceId": 7, "prompt": "Create a venue.", "expect": {"tool": "createVenue"}},
+        {"id": "shared.case", "agentSpaceId": 7, "prompt": "List the venues.", "expect": {"tool": "getVenues"}}
+    ]
+}

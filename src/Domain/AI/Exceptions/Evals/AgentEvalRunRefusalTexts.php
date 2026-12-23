@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Exceptions\Evals;
 
 /**
- * The sentences a client shows when an eval run cannot start, next to the code it branches on (the refusal code of
+ * The sentences a client shows when an eval run cannot start or a follow-up names nothing to run, next to the code it
+ * branches on (the refusal code of
  * {@see \DDD\Domain\AI\Exceptions\Evals\AgentEvalRunStartRefusedException} and
  * {@see \DDD\Domain\AI\Exceptions\Evals\AgentEvalRunAlreadyRunningException}, the code of an estimate's blocker). A client
  * translates them by their English text: they are listed in `i18n/server-messages.json`.
@@ -35,4 +36,10 @@ class AgentEvalRunRefusalTexts
     public const string ALREADY_RUNNING_MESSAGE = 'Another eval run is still running here: wait until it ends or stop it first.';
 
     public const string FOLLOW_UP_KIND_INVALID_MESSAGE = 'The kind of a follow-up run must be REST or REPEAT.';
+
+    public const string FOLLOW_UP_NOTHING_LEFT_MESSAGE = 'Every case run of this eval run has run: there is no rest left to run.';
+
+    public const string FOLLOW_UP_NO_CASES_MESSAGE = 'This eval run stored no case runs: there is nothing to repeat.';
+
+    public const string FOLLOW_UP_CASES_WITHOUT_SUITE_MESSAGE = 'No case run of this eval run can be repeated: none names its suite, and no single configured suite holds its fixture or case.';
 }

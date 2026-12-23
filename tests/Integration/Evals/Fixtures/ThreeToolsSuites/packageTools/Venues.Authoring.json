@@ -1,0 +1,6 @@
+{
+    "skill": "Venues.Authoring",
+    "cases": [
+        {"id": "shared.case", "agentSpaceId": 7, "prompt": "List the venues of the package.", "expect": {"tool": "getVenues"}}
+    ]
+}

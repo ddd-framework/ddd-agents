@@ -1,0 +1,7 @@
+{
+    "skill": "Drive.Files",
+    "cases": [
+        {"id": "drive.list", "agentSpaceId": 7, "prompt": "List my files.", "expect": {"tool": "listFiles"}},
+        {"id": "venues.create", "agentSpaceId": 7, "prompt": "Store the venue file.", "expect": {"tool": "putFile"}}
+    ]
+}

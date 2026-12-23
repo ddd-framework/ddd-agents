@@ -18992,6 +18992,16 @@
       "hint": "In the evaluation run screens (test runs of the agent through fixed cases): state badge of an ended run without any judged case run. Plain and short."
     },
     {
+      "key": "Nothing left to run: every case run of this run has run.",
+      "defaultText": "Nothing left to run: every case run of this run has run.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/EvalFollowUpEmptyReason.tsx"
+      ],
+      "hint": "On the run screen and the start screen of an evaluation run in the admin (automated test runs of the AI agent; a run executes test case runs, each a test case on a model): shown instead of preparing the rest of a run: no test case run of this run was left unrun. Informal admin voice, short."
+    },
+    {
       "key": "Nothing loaded of: %skills%",
       "defaultText": "Nothing loaded of: %skills%",
       "placeholders": [
@@ -19097,6 +19107,26 @@
       "usedIn": [
         "src/admin/connections/permissions/AgentConnectionReadBoundaryEditor.tsx"
       ]
+    },
+    {
+      "key": "Nothing to repeat: no case run of this run can be assigned to a suite.",
+      "defaultText": "Nothing to repeat: no case run of this run can be assigned to a suite.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/EvalFollowUpEmptyReason.tsx"
+      ],
+      "hint": "On the run screen and the start screen of an evaluation run in the admin (automated test runs of the AI agent; a run executes test case runs, each a test case on a model): shown next to the disabled “Prepare repeat” button or on the start screen: the run's test cases carry no test suite and none could be matched to exactly one configured suite, so none can be repeated. “Suite” = a configured group of test cases. Informal admin voice, short."
+    },
+    {
+      "key": "Nothing to repeat: this run stored no case runs.",
+      "defaultText": "Nothing to repeat: this run stored no case runs.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/EvalFollowUpEmptyReason.tsx"
+      ],
+      "hint": "On the run screen and the start screen of an evaluation run in the admin (automated test runs of the AI agent; a run executes test case runs, each a test case on a model): shown next to the disabled “Prepare repeat” button or on the start screen: the run recorded no test case runs, so a repeat has nothing to start. Informal admin voice, short."
     },
     {
       "key": "Nothing to run: every chosen case run is skipped here.",
@@ -21496,9 +21526,10 @@
         "agent-eval-run"
       ],
       "usedIn": [
-        "src/admin/evals/AgentEvalRunScreen.tsx"
+        "src/admin/evals/AgentEvalRunScreen.tsx",
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
       ],
-      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): link beside a failed case run: opens the start screen to run this case again. Plain and short."
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): link beside a failed case run: opens the start screen to run this case again. Plain and short. Also the disabled button beside the reason when nothing of the run can be repeated."
     },
     {
       "key": "Preparing",

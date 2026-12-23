@@ -1,0 +1,6 @@
+{
+    "skill": "Calendar.Events",
+    "cases": [
+        {"id": "calendar.list", "agentSpaceId": 7, "prompt": "What is on today?", "expect": {"tool": "getEvents"}}
+    ]
+}

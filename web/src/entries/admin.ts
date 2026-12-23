@@ -527,6 +527,7 @@ export {
   evalSelectionSuiteCountsOf,
   hasAgentEvalRunSelectionContent,
   isActiveEvalRunStatus,
+  isEmptyEvalFollowUpSelection,
   isKnownAgentEvalEstimatePart,
   parseAgentEvalFollowUpReference,
   wireMomentOf,
@@ -549,6 +550,7 @@ export {
   type AgentEvalFollowUpKind,
   type AgentEvalFollowUpReference,
   type AgentEvalFollowUpSelectionArg,
+  type AgentEvalFollowUpEmptyReasonCode,
   type AgentEvalFollowUpSelectionResponse,
   type AgentEvalRun,
   type AgentEvalRunArg,
@@ -589,6 +591,7 @@ export { AgentEvalRunStartScreen, type AgentEvalRunStartScreenProps } from "../a
 export { AGENT_EVALUATION_URL_KEYS, AgentEvaluationScreen, type AgentEvaluationScreenProps } from "../admin/evals/AgentEvaluationScreen";
 export { EvalCapMeter, type EvalCapMeterMark, type EvalCapMeterProps } from "../admin/evals/EvalCapMeter";
 export { EvalCostBreakdown, type EvalCostBreakdownProps } from "../admin/evals/EvalCostBreakdown";
+export { EvalFollowUpEmptyReason, type EvalFollowUpEmptyReasonProps } from "../admin/evals/EvalFollowUpEmptyReason";
 export { EvalStopDialog, type EvalStopDialogProps } from "../admin/evals/EvalStopDialog";
 
 // Conversations: the list with its figures, one conversation with its trace, delegation, sandbox, files and context,

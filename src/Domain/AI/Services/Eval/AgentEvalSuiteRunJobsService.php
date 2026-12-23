@@ -16,6 +16,7 @@ use DDD\Domain\AI\Exceptions\Evals\AgentEvalRunRefusalTexts;
 use DDD\Domain\AI\Entities\Evals\Runs\AgentEvalRunSelectedCaseRun;
 use DDD\Domain\AI\Entities\Evals\Runs\AgentEvalRunSelectedCaseRuns;
 use DDD\Domain\AI\Entities\Evals\Runs\AgentEvalRunSelection;
+use DDD\Domain\AI\Entities\Evals\Runs\AgentEvalSuiteCatalogEntries;
 use DDD\Domain\AI\Entities\Evals\Runs\AgentEvalSuiteRunProgress;
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteCases\AgentEvalSuiteCase;
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteRun;
@@ -75,12 +76,29 @@ class AgentEvalSuiteRunJobsService extends Service
 {
     /**
      * @var array<string, string> The task kind a single evaluation command evaluates, by command name: the suite of its
-     * stored cases (which carry none) is the one configured suite of that kind ({@see buildFollowUpSelection()})
+     * stored cases (which carry none) is the configured suite of that kind that holds the case
+     * ({@see buildFollowUpSelection()}, {@see findSuiteNameOfCaseWithoutSuite()})
      */
     public const array SUITE_TASK_KIND_BY_SINGLE_EVAL_COMMAND = [
         'app:agent:eval-tools' => AgentEvalSuiteTask::KIND_TOOLS_CASE,
         'app:agent:eval-selection' => AgentEvalSuiteTask::KIND_SELECTION_CASE,
         'app:agent:eval-recall' => AgentEvalSuiteTask::KIND_RECALL_CASE,
+    ];
+
+    /** @var string Why a follow-up selection names no case run: the run left no case run unrun (REST) */
+    public const string FOLLOW_UP_EMPTY_REASON_NOTHING_LEFT = 'nothing_left';
+
+    /** @var string Why a follow-up selection names no case run: the run stored no case run (REPEAT, CASE) */
+    public const string FOLLOW_UP_EMPTY_REASON_NO_CASES = 'no_cases';
+
+    /** @var string Why a follow-up selection names no case run: none of its stored case runs can be given a suite and flavor */
+    public const string FOLLOW_UP_EMPTY_REASON_CASES_WITHOUT_SUITE = 'cases_without_suite';
+
+    /** @var array<string, string> The sentence of each reason a follow-up selection is empty, by reason code */
+    public const array FOLLOW_UP_EMPTY_REASON_TEXTS = [
+        self::FOLLOW_UP_EMPTY_REASON_NOTHING_LEFT => AgentEvalRunRefusalTexts::FOLLOW_UP_NOTHING_LEFT_MESSAGE,
+        self::FOLLOW_UP_EMPTY_REASON_NO_CASES => AgentEvalRunRefusalTexts::FOLLOW_UP_NO_CASES_MESSAGE,
+        self::FOLLOW_UP_EMPTY_REASON_CASES_WITHOUT_SUITE => AgentEvalRunRefusalTexts::FOLLOW_UP_CASES_WITHOUT_SUITE_MESSAGE,
     ];
 
     /** @var string The setting of the seconds a started run may wait for its worker */
@@ -695,7 +713,9 @@ class AgentEvalSuiteRunJobsService extends Service
      * The selection of a follow-up of a run: REST — exactly the case runs the run did not run (its NOT_RUN cases); REPEAT
      * — the run's own selection (a console run without one: its stored cases' case runs). A stored case without its
      * suite or flavor (a run of a single evaluation command such as `app:agent:eval-tools`, whose rows carry no `suite`)
-     * takes the run's ({@see findSuiteNameOfRunForCasesWithoutSuite()}, {@see findFlavorOfRunForCasesWithoutFlavor()}).
+     * takes the run's ({@see findSuiteNameOfRunForCasesWithoutSuite()}, {@see findFlavorOfRunForCasesWithoutFlavor()});
+     * when the run names no single suite, the suite is decided per case ({@see findSuiteNameOfCaseWithoutSuite()}).
+     * A selection that names no case run says why with {@see findFollowUpEmptyReasonCode()}.
      *
      * @throws BadRequestException for another kind
      */
@@ -716,22 +736,59 @@ class AgentEvalSuiteRunJobsService extends Service
         return AgentEvalRunSelection::forCaseRuns($agentEvalRunSelectedCaseRuns, $agentEvalSuiteRun->selection);
     }
 
-    /** The selection of one stored case: its case run (suite, case, model, flavor), the harness models of its run. */
+    /**
+     * The selection of one stored case: its case run (suite, case, model, flavor), the harness models of its run. A
+     * case without its suite or flavor takes them as in a repeat of its run ({@see buildFollowUpSelection()}); one
+     * whose suite or flavor stays unknown gives a selection without case runs.
+     */
     public function buildSelectionForCase(AgentEvalSuiteCase $agentEvalSuiteCase): AgentEvalRunSelection
     {
-        $agentEvalRunSelectedCaseRuns = AgentEvalRunSelectedCaseRuns::newInstance();
-        $agentEvalRunSelectedCaseRun = AgentEvalRunSelectedCaseRun::forCaseRun(
-            (string)$agentEvalSuiteCase->suiteName,
-            (string)$agentEvalSuiteCase->caseId,
-            $agentEvalSuiteCase->modelName,
-            (string)$agentEvalSuiteCase->flavor
-        );
-        $agentEvalRunSelectedCaseRuns->add($agentEvalRunSelectedCaseRun);
-        $suiteRunSelection = null;
-        if ($agentEvalSuiteCase->agentEvalSuiteRunId !== null) {
-            $suiteRunSelection = $this->findRun($agentEvalSuiteCase->agentEvalSuiteRunId)?->selection;
+        $agentEvalSuiteRun = $agentEvalSuiteCase->agentEvalSuiteRunId !== null ? $this->findRun($agentEvalSuiteCase->agentEvalSuiteRunId) : null;
+        $suiteName = trim((string)$agentEvalSuiteCase->suiteName);
+        if ($suiteName === '' && $agentEvalSuiteRun !== null) {
+            $suiteName = (string)($this->findSuiteNameOfRunForCasesWithoutSuite($agentEvalSuiteRun)
+                ?? $this->findSuiteNameOfCaseWithoutSuite($agentEvalSuiteRun, (string)$agentEvalSuiteCase->caseId, $agentEvalSuiteCase->fixtureName, $this->buildSuiteCatalogOfTaskKindOfRun($agentEvalSuiteRun)));
         }
-        return AgentEvalRunSelection::forCaseRuns($agentEvalRunSelectedCaseRuns, $suiteRunSelection);
+        $flavor = trim((string)$agentEvalSuiteCase->flavor);
+        if ($flavor === '' && $agentEvalSuiteRun !== null) {
+            $flavor = (string)$this->findFlavorOfRunForCasesWithoutFlavor($agentEvalSuiteRun);
+        }
+        $agentEvalRunSelectedCaseRuns = AgentEvalRunSelectedCaseRuns::newInstance();
+        if ($suiteName !== '' && $flavor !== '' && trim((string)$agentEvalSuiteCase->caseId) !== '') {
+            $agentEvalRunSelectedCaseRun = AgentEvalRunSelectedCaseRun::forCaseRun($suiteName, (string)$agentEvalSuiteCase->caseId, $agentEvalSuiteCase->modelName, $flavor);
+            $agentEvalRunSelectedCaseRuns->add($agentEvalRunSelectedCaseRun);
+        }
+        return AgentEvalRunSelection::forCaseRuns($agentEvalRunSelectedCaseRuns, $agentEvalSuiteRun?->selection);
+    }
+
+    /**
+     * Why a follow-up selection names no case run ({@see FOLLOW_UP_EMPTY_REASON_TEXTS}): REST — the run left no case run
+     * unrun; REPEAT and CASE — the run stored no case run, or none of its stored case runs could be given a suite and a
+     * flavor. Null when the selection names case runs, and for a selection by filters (the repeat of an admin run).
+     */
+    public function findFollowUpEmptyReasonCode(AgentEvalSuiteRun $agentEvalSuiteRun, string $kind, AgentEvalRunSelection $agentEvalRunSelection): ?string
+    {
+        if ($agentEvalRunSelection->countCaseRuns() !== 0) {
+            return null;
+        }
+        $kind = strtoupper(trim($kind));
+        $sql = 'SELECT COUNT(*) FROM `' . DBAgentEvalSuiteCaseModel::getTableName() . '` `c` WHERE `c`.`agentEvalSuiteRunId` = :runId';
+        $parameters = ['runId' => (int)$agentEvalSuiteRun->id];
+        if ($kind === static::FOLLOW_UP_KIND_REST) {
+            $sql .= ' AND `c`.`verdict` = :verdict';
+            $parameters['verdict'] = AgentEvalSuiteCase::VERDICT_NOT_RUN;
+        }
+        $storedCaseCount = (int)EntityManagerFactory::getInstance()->getConnection()->fetchOne($sql, $parameters);
+        if ($storedCaseCount === 0) {
+            return $kind === static::FOLLOW_UP_KIND_REST ? static::FOLLOW_UP_EMPTY_REASON_NOTHING_LEFT : static::FOLLOW_UP_EMPTY_REASON_NO_CASES;
+        }
+        return static::FOLLOW_UP_EMPTY_REASON_CASES_WITHOUT_SUITE;
+    }
+
+    /** The sentence of a reason code of {@see findFollowUpEmptyReasonCode()}; null for none or an unknown code. */
+    public function findFollowUpEmptyReasonText(?string $followUpEmptyReasonCode): ?string
+    {
+        return $followUpEmptyReasonCode !== null ? (static::FOLLOW_UP_EMPTY_REASON_TEXTS[$followUpEmptyReasonCode] ?? null) : null;
     }
 
     /**
@@ -741,7 +798,7 @@ class AgentEvalSuiteRunJobsService extends Service
      */
     protected function findCaseRunsOfRun(AgentEvalSuiteRun $agentEvalSuiteRun, ?array $verdicts): AgentEvalRunSelectedCaseRuns
     {
-        $sql = 'SELECT `c`.`suiteName`, `c`.`caseId`, `c`.`modelName`, `c`.`flavor` FROM `' . DBAgentEvalSuiteCaseModel::getTableName() . '` `c`'
+        $sql = 'SELECT `c`.`suiteName`, `c`.`caseId`, `c`.`fixtureName`, `c`.`modelName`, `c`.`flavor` FROM `' . DBAgentEvalSuiteCaseModel::getTableName() . '` `c`'
             . ' WHERE `c`.`agentEvalSuiteRunId` = :runId';
         $parameters = ['runId' => (int)$agentEvalSuiteRun->id];
         $types = [];
@@ -754,12 +811,24 @@ class AgentEvalSuiteRunJobsService extends Service
         $agentEvalRunSelectedCaseRuns = AgentEvalRunSelectedCaseRuns::newInstance();
         $suiteNameOfRun = false;
         $flavorOfRun = false;
+        $suiteCatalogOfTaskKind = null;
         $modelNameOfRun = $agentEvalSuiteRun->getRunOptions()->getModelName();
         foreach ($caseRows as $caseRow) {
             $suiteName = trim((string)($caseRow['suiteName'] ?? ''));
             if ($suiteName === '') {
                 $suiteNameOfRun = $suiteNameOfRun === false ? $this->findSuiteNameOfRunForCasesWithoutSuite($agentEvalSuiteRun) : $suiteNameOfRun;
-                $suiteName = (string)$suiteNameOfRun;
+                if ($suiteNameOfRun === null) {
+                    $suiteCatalogOfTaskKind ??= $this->buildSuiteCatalogOfTaskKindOfRun($agentEvalSuiteRun);
+                    $fixtureName = $caseRow['fixtureName'] ?? null;
+                    $suiteName = (string)$this->findSuiteNameOfCaseWithoutSuite(
+                        $agentEvalSuiteRun,
+                        (string)($caseRow['caseId'] ?? ''),
+                        $fixtureName !== null ? (string)$fixtureName : null,
+                        $suiteCatalogOfTaskKind
+                    );
+                } else {
+                    $suiteName = $suiteNameOfRun;
+                }
             }
             $flavor = trim((string)($caseRow['flavor'] ?? ''));
             if ($flavor === '') {
@@ -777,11 +846,12 @@ class AgentEvalSuiteRunJobsService extends Service
     }
 
     /**
-     * The suite of a run's stored cases that carry none (rows of a single evaluation command, or of a run before the
-     * rows carried their suite): the run's only suite (`suites` of its options with one entry), else the one configured
-     * suite (`AI.evalSuite.suites`) whose task kind the run's command evaluates
-     * ({@see SUITE_TASK_KIND_BY_SINGLE_EVAL_COMMAND}); null when neither names exactly one suite (those cases are left
-     * out of the follow-up). Override point for an application that maps its own commands.
+     * The suite of all of a run's stored cases that carry none (rows of a single evaluation command, or of a run before
+     * the rows carried their suite): the run's only suite (`suites` of its options with one entry), else the one
+     * configured suite (`AI.evalSuite.suites`) whose task kind the run's command evaluates
+     * ({@see SUITE_TASK_KIND_BY_SINGLE_EVAL_COMMAND}); null when neither names exactly one suite: the suite is then
+     * decided per case ({@see findSuiteNameOfCaseWithoutSuite()}). Override point for an application that maps its own
+     * commands.
      */
     protected function findSuiteNameOfRunForCasesWithoutSuite(AgentEvalSuiteRun $agentEvalSuiteRun): ?string
     {
@@ -806,6 +876,80 @@ class AgentEvalSuiteRunJobsService extends Service
             }
         }
         return count($suiteNamesOfTaskKind) === 1 ? $suiteNamesOfTaskKind[0] : null;
+    }
+
+    /**
+     * The suite of one stored case without one, when the run names no single suite
+     * ({@see findSuiteNameOfRunForCasesWithoutSuite()} answered null, e.g. several configured suites of the command's
+     * task kind): among the suites of `$suiteCatalogOfTaskKind`, the one whose plan holds the case's fixture and case
+     * id; else, when none does, the one that holds the case id; else the one that holds the fixture. A fixture matches by
+     * its file name or its skill. Null when no suite or more than one suite matches at the first level that matches at
+     * all: the case is left out of the follow-up. Override point.
+     *
+     * @param AgentEvalSuiteRun $agentEvalSuiteRun the run of the case
+     * @param string $caseId the stored case id
+     * @param string|null $fixtureName the stored fixture of the case; null when the row names none
+     * @param AgentEvalSuiteCatalogEntries $suiteCatalogOfTaskKind the configured suites of the run's task kind with their cases
+     * @return string|null
+     */
+    protected function findSuiteNameOfCaseWithoutSuite(
+        AgentEvalSuiteRun $agentEvalSuiteRun,
+        string $caseId,
+        ?string $fixtureName,
+        AgentEvalSuiteCatalogEntries $suiteCatalogOfTaskKind
+    ): ?string {
+        $caseId = trim($caseId);
+        $fixtureName = trim((string)$fixtureName);
+        if ($caseId === '') {
+            return null;
+        }
+        $suiteNamesHoldingFixtureAndCase = [];
+        $suiteNamesHoldingCase = [];
+        $suiteNamesHoldingFixture = [];
+        foreach ($suiteCatalogOfTaskKind->getElements() as $agentEvalSuiteCatalogEntry) {
+            foreach ($agentEvalSuiteCatalogEntry->cases->getElements() as $agentEvalSuiteCatalogCase) {
+                $holdsCase = $agentEvalSuiteCatalogCase->caseId === $caseId;
+                $holdsFixture = $fixtureName !== ''
+                    && ($agentEvalSuiteCatalogCase->fixtureName === $fixtureName || $agentEvalSuiteCatalogCase->skillName === $fixtureName);
+                if ($holdsCase && $holdsFixture) {
+                    $suiteNamesHoldingFixtureAndCase[$agentEvalSuiteCatalogEntry->suiteName] = true;
+                }
+                if ($holdsCase) {
+                    $suiteNamesHoldingCase[$agentEvalSuiteCatalogEntry->suiteName] = true;
+                }
+                if ($holdsFixture) {
+                    $suiteNamesHoldingFixture[$agentEvalSuiteCatalogEntry->suiteName] = true;
+                }
+            }
+        }
+        foreach ([$suiteNamesHoldingFixtureAndCase, $suiteNamesHoldingCase, $suiteNamesHoldingFixture] as $matchingSuiteNames) {
+            if ($matchingSuiteNames !== []) {
+                return count($matchingSuiteNames) === 1 ? (string)array_key_first($matchingSuiteNames) : null;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The configured suites whose task kind the run's command evaluates ({@see SUITE_TASK_KIND_BY_SINGLE_EVAL_COMMAND}),
+     * with the cases their fixtures hold ({@see AgentEvalSuitePlanService::buildSuiteCatalog()}); none for another
+     * command. Override point for an application that maps its own commands.
+     */
+    protected function buildSuiteCatalogOfTaskKindOfRun(AgentEvalSuiteRun $agentEvalSuiteRun): AgentEvalSuiteCatalogEntries
+    {
+        $suiteCatalogOfTaskKind = AgentEvalSuiteCatalogEntries::newInstance();
+        $taskKind = static::SUITE_TASK_KIND_BY_SINGLE_EVAL_COMMAND[(string)$agentEvalSuiteRun->command] ?? null;
+        if ($taskKind === null) {
+            return $suiteCatalogOfTaskKind;
+        }
+        /** @var AgentEvalSuitePlanService $agentEvalSuitePlanService */
+        $agentEvalSuitePlanService = DDDService::instance()->getService(AgentEvalSuitePlanService::class);
+        foreach ($agentEvalSuitePlanService->buildSuiteCatalog()->getElements() as $agentEvalSuiteCatalogEntry) {
+            if ($agentEvalSuiteCatalogEntry->taskKind === $taskKind) {
+                $suiteCatalogOfTaskKind->add($agentEvalSuiteCatalogEntry);
+            }
+        }
+        return $suiteCatalogOfTaskKind;
     }
 
     /**

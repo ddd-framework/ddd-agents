@@ -301,8 +301,18 @@ export interface AgentEvalFollowUpSelectionResponse {
   selection?: AgentEvalRunSelection | null;
   /** The case runs of an exact selection; null for a selection by filters. */
   caseRunCount?: number | null;
+  /**
+   * Why the selection names no case run (since 3.22.2): `nothing_left` (a rest: every case run ran), `no_cases` (the run
+   * stored none), `cases_without_suite` (no stored case run could be given a suite and a flavor); null when it names some.
+   */
+  emptyReasonCode?: AgentEvalFollowUpEmptyReasonCode | string | null;
+  /** The server's sentence of `emptyReasonCode`; null when the selection names case runs. */
+  emptyReason?: string | null;
   followUpOfEvalRunId?: number | null;
 }
+
+/** Why a follow-up selection names no case run. */
+export type AgentEvalFollowUpEmptyReasonCode = "nothing_left" | "no_cases" | "cases_without_suite";
 
 /** A refused start as the screens read it: 422 with a refusal code (and the fresh estimate), or 409 with the running run. */
 export interface AgentEvalRunStartRefusal {

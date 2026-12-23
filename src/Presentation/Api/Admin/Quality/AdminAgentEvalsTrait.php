@@ -200,7 +200,8 @@ trait AdminAgentEvalsTrait
 
     /**
      * The selection of a follow-up of a run: REST — exactly its NOT_RUN case runs (the cost cap or a stop came first);
-     * REPEAT — its selection again. Estimate it, then start it with `followUpOfEvalRunId`.
+     * REPEAT — its selection again. Estimate it, then start it with `followUpOfEvalRunId`. A selection without case
+     * runs carries `emptyReasonCode` and `emptyReason` (nothing to prepare).
      *
      * @param AdminAgentEvalFollowUpSelectionGetRequestDto $requestDto
      * @return AdminAgentEvalFollowUpSelectionGetResponseDto
@@ -216,8 +217,11 @@ trait AdminAgentEvalsTrait
         $agentEvalSuiteRun = $this->findAgentEvalRunOrThrow($requestDto->evalRunId);
         $responseDto = new AdminAgentEvalFollowUpSelectionGetResponseDto();
         $responseDto->kind = strtoupper(trim($requestDto->kind));
-        $responseDto->selection = $this->getAgentEvalSuiteRunJobsServiceOfEndpoints()->buildFollowUpSelection($agentEvalSuiteRun, $requestDto->kind);
+        $agentEvalSuiteRunJobsService = $this->getAgentEvalSuiteRunJobsServiceOfEndpoints();
+        $responseDto->selection = $agentEvalSuiteRunJobsService->buildFollowUpSelection($agentEvalSuiteRun, $requestDto->kind);
         $responseDto->caseRunCount = $responseDto->selection->countCaseRuns();
+        $responseDto->emptyReasonCode = $agentEvalSuiteRunJobsService->findFollowUpEmptyReasonCode($agentEvalSuiteRun, $requestDto->kind, $responseDto->selection);
+        $responseDto->emptyReason = $agentEvalSuiteRunJobsService->findFollowUpEmptyReasonText($responseDto->emptyReasonCode);
         $responseDto->followUpOfEvalRunId = (int)$agentEvalSuiteRun->id;
         return $responseDto;
     }
@@ -246,8 +250,13 @@ trait AdminAgentEvalsTrait
         }
         $responseDto = new AdminAgentEvalFollowUpSelectionGetResponseDto();
         $responseDto->kind = 'CASE';
-        $responseDto->selection = $this->getAgentEvalSuiteRunJobsServiceOfEndpoints()->buildSelectionForCase($agentEvalSuiteCase);
+        $agentEvalSuiteRunJobsService = $this->getAgentEvalSuiteRunJobsServiceOfEndpoints();
+        $responseDto->selection = $agentEvalSuiteRunJobsService->buildSelectionForCase($agentEvalSuiteCase);
         $responseDto->caseRunCount = $responseDto->selection->countCaseRuns();
+        if ($responseDto->caseRunCount === 0) {
+            $responseDto->emptyReasonCode = AgentEvalSuiteRunJobsService::FOLLOW_UP_EMPTY_REASON_CASES_WITHOUT_SUITE;
+            $responseDto->emptyReason = $agentEvalSuiteRunJobsService->findFollowUpEmptyReasonText($responseDto->emptyReasonCode);
+        }
         $responseDto->followUpOfEvalRunId = $agentEvalSuiteCase->agentEvalSuiteRunId;
         return $responseDto;
     }

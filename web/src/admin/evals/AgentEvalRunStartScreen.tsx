@@ -44,12 +44,14 @@ import {
   type EvalRunSelectionMode,
   evalSelectionSuiteCountsOf,
   hasAgentEvalRunSelectionContent,
+  isEmptyEvalFollowUpSelection,
   parseAgentEvalFollowUpReference,
 } from "./agent-evals-format";
 import type { AgentEvalFlavor, AgentEvalFollowUpReference, AgentEvalRun, AgentEvalRunEstimate, AgentEvalRunStartRefusal, AgentEvalSuiteCatalogEntry } from "./agent-evals-types";
 import { evalCapCheckOf, evalCapPresetsOf, evalCostToCoverOf, evalMaxCapOf, type EvalStartBlocker, evalStartBlockersOf, evalStartedCaseRunsOf, parseEvalCapInput } from "./eval-cap";
 import { EvalCapMeter } from "./EvalCapMeter";
 import { EvalCostBreakdown } from "./EvalCostBreakdown";
+import { EvalFollowUpEmptyReason } from "./EvalFollowUpEmptyReason";
 
 export interface AgentEvalRunStartScreenProps {
   /** `createAgentEvalsApi(…)` of the host. */
@@ -234,6 +236,7 @@ export const AgentEvalRunStartScreen = ({
   const suiteCounts = evalSelectionSuiteCountsOf(selection, catalog);
   const caseRunCount = draft.caseRuns?.length ?? 0;
   const isFollowUpLoading = followUpReference !== null && followUpQuery.isLoading;
+  const isFollowUpEmpty = followUpReference !== null && !isFollowUpLoading && isEmptyEvalFollowUpSelection(followUpQuery.data);
 
   const setDraftValues = (values: Partial<EvalRunSelectionDraft>) => {
     setDraft((current) => ({ ...current, ...values }));
@@ -447,6 +450,18 @@ export const AgentEvalRunStartScreen = ({
               >
                 {t("What should run?")}
               </StepHeading>
+              {isFollowUpEmpty && (
+                <div data-slot="agent-eval-start-follow-up-empty" className="mb-3 space-y-1 rounded-lg border border-border bg-muted/40 p-3 text-sm">
+                  <p className="font-medium">
+                    {followUpReference?.kind === "REPEAT"
+                      ? t("Repeat of run #%id%", { replacements: { id: String(followUpReference.evalRunId) } })
+                      : followUpReference?.kind === "REST"
+                        ? t("Rest of run #%id%", { replacements: { id: String(followUpReference.evalRunId) } })
+                        : t("Prepare repeat", { context: "agent-eval-run" })}
+                  </p>
+                  <EvalFollowUpEmptyReason response={followUpQuery.data} />
+                </div>
+              )}
               {isFollowUpLoading ? (
                 <Skeleton className="h-16 w-full" />
               ) : draft.caseRuns !== null ? (
