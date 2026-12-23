@@ -218,7 +218,7 @@ class AIConversation extends Entity
      * the conversation's working-context route, never by an entity write (an update keeps the stored value); read and
      * written only while the column exists (`personal.besideApplicationSpaces` of `AI.agentSpaceAnchors`).
      */
-    #[DatabaseColumn(onUpdateAction: '`workingContextAgentSpaceId`')]
+    #[DatabaseColumn(isUnsigned: true, onUpdateAction: '`workingContextAgentSpaceId`')]
     #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     public ?int $workingContextAgentSpaceId = null;
 

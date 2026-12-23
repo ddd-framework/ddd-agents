@@ -148,6 +148,13 @@
   started in the admin (they plan through the plan service).
 - A host's own contract test fixtures that list the agent's handlers per folder add `MessageHandlers/Evals/`.
 
+
+### Fixed
+
+- **`AIConversation::$workingContextAgentSpaceId` is unsigned like `agentSpaceId`** (`INT UNSIGNED` on MariaDB, `bigint`
+  on PostgreSQL), the type of the id it names. A host that already created the column as signed `INT` / `integer`
+  (3.12.0–3.18.0) aligns it before production; the schema diff shows the change.
+
 ## 3.18.0 (2026-12-23)
 
 ### Fixed
