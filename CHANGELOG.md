@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.20.0 (2026-12-23)
 
 ### Added (team spaces beside the application's spaces)
 
