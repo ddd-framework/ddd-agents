@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\AgentApplicationWording;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\Eligibility\AgentAutomationEligibility;
 use DDD\Domain\AI\Entities\Conversations\Eligibility\AgentAutomationStateReason;
+use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationSchedule;
 use DDD\Domain\AI\Entities\Conversations\Schedules\AIConversationScheduleStatus;
 use DDD\Domain\AI\Services\Conversations\Eligibility\AgentAutomationEligibilityService;
@@ -1041,6 +1042,23 @@ class AgentTaskSchedulesMCPPackageTransitionToolsTest extends IntegrationTestCas
             $responseDto->note
         );
         self::assertStringNotContainsString('2099-07-01', $responseDto->note);
+    }
+
+    public function testADraftThatStartsOnItsApprovalPromisesNoTimeOfItsOwn(): void
+    {
+        $this->replaceService(AgentScheduleApprovalsService::class, new ScheduleApprovalsServiceWithoutOrderRowsDouble());
+        $schedule = static::buildSchedule(self::KIND_ONE_TIME, AIConversationScheduleStatus::PENDING_APPROVAL);
+        $schedule->runSettings = RunSettings::newInstance();
+        $schedule->runSettings->startsOnApproval = true;
+
+        $responseDto = static::buildPackage()->updateTaskSchedule(
+            static::buildUpdateRequest(['title' => 'Orders']),
+            static::buildSchedulesService($schedule),
+            static::buildProvenanceOfAChatTurn()
+        );
+
+        // the approval sets the moment: a background task starts when it is approved, never at a stored time
+        self::assertSame(self::NOTE_UPDATED . 'It starts as soon as it is approved. ' . self::NOTE_CONFIRM_THE_CHANGE, $responseDto->note);
     }
 
     public function testANewCronMovesTheFirstFiringOfARecurringDraftWaitingForItsApproval(): void

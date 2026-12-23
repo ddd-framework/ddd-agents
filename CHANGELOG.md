@@ -11,7 +11,8 @@
   `AIConversationSchedulesService::persistScheduleEdit()` now recomputes `nextRunAt` of a draft as well (override point
   `isNextRunAtRecomputedOnEdit()`; a PAUSED row still keeps its anchor), and the schedule tools word a draft's time as
   "Once approved, it fires at: <time> (<weekday>)" — for a recurring draft with "approved later than that, at the next
-  slot after the approval" (`AgentTasksMCPPackage::composeNextFiringNote()`, also in the answers of the create tools).
+  slot after the approval", for a draft that starts on its approval (a background task) "It starts as soon as it is
+  approved." (`AgentTasksMCPPackage::composeNextFiringNote()`, also in the answers of the create tools).
 
 ## 3.24.1 (2026-12-23)
 

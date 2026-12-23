@@ -329,7 +329,7 @@ class AIConversationScheduleTransition extends ValueObject
         $this->allowTo(AIConversationScheduleStatus::ARCHIVED);
     }
 
-    /** Only a live row (ACTIVE or PAUSED) is edited; an ACTIVE row re-arms its fire anchor from edited timing. */
+    /** Only a live row (ACTIVE, PAUSED or PENDING_APPROVAL) is edited; an ACTIVE row re-arms its fire anchor from edited timing. */
     protected function decideEdit(AIConversationSchedule $schedule): void
     {
         if (!self::isLive($schedule)) {

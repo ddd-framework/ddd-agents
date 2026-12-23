@@ -909,13 +909,17 @@ class AgentTasksMCPPackage extends MCPPackage
      * "Next firing: <moment in the schedule's zone with offset> (<weekday>). " — or '' when there is no next run. The
      * weekday comes from the same zoned instant, so the model verifies day AND time against one line. A draft waiting
      * for its approval does not fire yet: its line says when it fires once approved (a recurring draft approved after
-     * that slot starts at the next one).
+     * that slot starts at the next one); a draft that starts on its approval (a background task,
+     * `RunSettings::$startsOnApproval`) has no time of its own: its moment is the approval.
      *
      * @param AIConversationSchedule $schedule
      * @return string
      */
     public static function composeNextFiringNote(AIConversationSchedule $schedule): string
     {
+        if ($schedule->isPendingApproval() && isset($schedule->runSettings) && $schedule->runSettings->startsOnApproval === true) {
+            return 'It starts as soon as it is approved. ';
+        }
         if (!isset($schedule->nextRunAt)) {
             return '';
         }

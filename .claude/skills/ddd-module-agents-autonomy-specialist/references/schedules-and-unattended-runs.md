@@ -37,11 +37,12 @@ legality question — may it be paused, resumed, edited, fired now, expired, clo
 the draft of its order (the proposals set with `setProposedOrderConstraints()`), fills the zone and computes `nextRunAt`.
 `persistScheduleEdit()` re-arms the anchor when the cron, the zone or the one-time moment of an ACTIVE schedule
 changed, recomputes `nextRunAt` the same way for a draft (`PENDING_APPROVAL`: there it is the first firing once approved,
-which the tools and lists show; the due scan reads only ACTIVE rows and the approval arms it anew), keeps the anchor of a
+which the edit and create answers show and lists sort by; the due scan reads only ACTIVE rows and the approval arms it anew), keeps the anchor of a
 PAUSED one (the resume computes it; override point `isNextRunAtRecomputedOnEdit()`), and asks
 `AgentScheduleApprovalsService::onScheduleEdited()` (a change of the hashed fields ends the order). The schedule tools
 tell the model a draft's time as "Once approved, it fires at: …" (`AgentTasksMCPPackage::composeNextFiringNote()`), a
-recurring draft with the note that a later approval starts at the next slot.
+recurring draft with the note that a later approval starts at the next slot, a draft that starts on its approval
+(`RunSettings::$startsOnApproval`, a background task) as "It starts as soon as it is approved."
 
 ### Approved orders
 
@@ -452,9 +453,9 @@ A host that writes its own schedule tools instead, one per action in its own MCP
    `getStartOfCreationDay()`, `exceedsCronFiringsPerDay()` over `countCronFiringsPerDay()`, and
    `isMaxRunsWithinRange()` for a run count.
 4. **Calls `AIConversationSchedulesService::createSchedule()`**, which decides the owning account (the authenticated
-   account, except for `INITIATOR_TYPE_ADMIN`), checks the space, sets ACTIVE, fills the zone and computes `nextRunAt`;
+   account, except for `INITIATOR_TYPE_ADMIN`), checks the space, sets PENDING_APPROVAL, fills the zone and computes `nextRunAt`;
    it refuses a one-time row that also carries a cron and an invalid cron (`BadRequestException`).
-5. **Echoes the next firing** with its offset, so the owner sees the local moment.
+5. **Echoes the next firing** with its offset, so the owner sees the local moment (a draft: "Once approved, it fires at: …").
 
 ```php
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
