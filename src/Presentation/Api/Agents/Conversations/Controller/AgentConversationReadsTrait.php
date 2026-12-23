@@ -510,6 +510,11 @@ trait AgentConversationReadsTrait
      * The run state of one conversation — the read a polling client repeats (2 s while a turn runs): run state, owed-turn
      * mark, newest stored message id, title and summary; no messages, no expand, no lazy generation. Recover-on-read like
      * the conversation read (the poll is the presence signal).
+     * A reader who may not write into the conversation ({@see self::isConversationWritableByReader()}) gets the run state
+     * alone: its client is not recorded and it gets no client tool request, mailbox or credential. A writer's client is
+     * recorded under the writer's own account and gets only a client tool request meant for it (of a turn its account
+     * started); the realtime mailbox and the listener credential go to the conversation's own account only
+     * ({@see self::isSignedInAccountTheConversationAccount()}), every other writer polls.
      *
      * @param AIConversationRunStateGetRequestDto $requestDto
      * @param AIConversationsService $aiConversationsService
@@ -549,9 +554,20 @@ trait AgentConversationReadsTrait
         $aiConversation = $this->findVisibleConversation($aiConversationsService, (int)$requestDto->aiConversationId);
         $aiConversationsService->recoverIfStuck($aiConversation);
         $aiConversation->lastMessageId = $aiConversationMessagesService->findHighestMessageId($aiConversation);
-        $this->stampUIClientOfConversation($aiConversation, $requestDto->clientId ?? null, $requestDto->findUIState(), false);
         $responseDto = AIConversationRunStateGetResponseDto::fromConversation($aiConversation);
+        // A reader of a colleague's conversation (no write right, the rule of the write routes) keeps the read-only run
+        // state and follows it by polling: no client statement, no client tool request, no mailbox, no credential.
+        if (!$this->isConversationWritableByReader($aiConversationsService, $aiConversation)) {
+            return $responseDto;
+        }
+        // A writer's client is recorded under the writer's own account and gets only the requests of a turn it started.
+        $this->stampUIClientOfConversation($aiConversation, $requestDto->clientId ?? null, $requestDto->findUIState(), false);
         $responseDto->clientToolRequest = $this->findClientToolRequestDeliveryOfClient($aiConversation, $requestDto->clientId ?? null);
+        // The mailbox (which also reads the conversation account's own mailbox) and the listener credential belong to the
+        // conversation's account: a writer of another account (parent account, reseller, admin) polls instead.
+        if (!$this->isSignedInAccountTheConversationAccount($aiConversation)) {
+            return $responseDto;
+        }
         $responseDto->realtimeMessages = $this->findRealtimeMessageDeliveriesOfClient($aiConversation, $requestDto->clientId ?? null);
         $responseDto->realtimeListenerCredential = $this->findRealtimeListenerCredentialOfConversation($aiConversation);
         return $responseDto;

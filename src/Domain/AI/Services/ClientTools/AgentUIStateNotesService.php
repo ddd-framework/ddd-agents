@@ -138,8 +138,10 @@ class AgentUIStateNotesService extends Service
     }
 
     /**
-     * The presences of the conversation's root that reported a UI state; null when the conversation has no root id
-     * or the application does not bind `Agent.UI`.
+     * The presences of the conversation's root that reported a UI state, of the clients of the account that started
+     * the turn (else of the conversation's account, {@see AgentClientPresenceService::findTargetAccountId()}): the UI
+     * state of another person who reads or writes into the conversation never reaches the turn. Null when the
+     * conversation has no root id or the application does not bind `Agent.UI`.
      *
      * @throws Throwable a failed read
      */
@@ -149,9 +151,12 @@ class AgentUIStateNotesService extends Service
         if ($rootConversationId <= 0 || !$this->isUISkillBound()) {
             return null;
         }
+        $agentClientPresenceService = $this->getAgentClientPresenceService();
+        $conversationAccountId = isset($conversation->accountId) ? (int)$conversation->accountId : null;
+        $targetAccountId = $agentClientPresenceService->findTargetAccountId($rootConversationId, $conversationAccountId);
         $reportedPresences = new AgentClientPresences();
-        foreach ($this->getAgentClientPresenceService()->findPresencesOfConversation($rootConversationId)->getElements() as $agentClientPresence) {
-            if ($agentClientPresence->uiStateJson !== null) {
+        foreach ($agentClientPresenceService->findPresencesOfConversation($rootConversationId)->getElements() as $agentClientPresence) {
+            if ($agentClientPresence->uiStateJson !== null && ($targetAccountId === null || $agentClientPresence->accountId === $targetAccountId)) {
                 $reportedPresences->add($agentClientPresence);
             }
         }

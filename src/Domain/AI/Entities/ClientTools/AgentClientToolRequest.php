@@ -93,6 +93,12 @@ class AgentClientToolRequest extends ValueObject
     /** @var string The client that is to execute it (a client id) */
     public string $targetClientId;
 
+    /**
+     * @var int|null The account whose client is to execute it: the account that started the turn (the account of the
+     * target client); null on a request stored before it existed, which then counts as {@see $accountId}'s
+     */
+    public ?int $targetAccountId = null;
+
     /** @var DateTime Until when the tool waits */
     public DateTime $expiresAt;
 
@@ -123,6 +129,12 @@ class AgentClientToolRequest extends ValueObject
         return is_string($argument) || is_int($argument) || is_bool($argument) ? $argument : null;
     }
 
+    /** Whether the request is meant for a client of account `$accountId` ({@see $targetAccountId}, else {@see $accountId}) */
+    public function isForAccount(int $accountId): bool
+    {
+        return ($this->targetAccountId ?? $this->accountId) === $accountId;
+    }
+
     /** What the client receives */
     public function toDelivery(\DateTimeInterface $now): AgentClientToolRequestDelivery
     {
@@ -149,6 +161,7 @@ class AgentClientToolRequest extends ValueObject
             'requestType' => $this->requestType,
             'argumentsJson' => $this->argumentsJson,
             'targetClientId' => $this->targetClientId,
+            'targetAccountId' => $this->targetAccountId,
             'expiresAt' => $this->expiresAt->getTimestamp(),
         ];
     }
@@ -170,6 +183,7 @@ class AgentClientToolRequest extends ValueObject
         $agentClientToolRequest->requestType = $cacheEntry['requestType'];
         $agentClientToolRequest->argumentsJson = is_string($cacheEntry['argumentsJson'] ?? null) ? $cacheEntry['argumentsJson'] : '{}';
         $agentClientToolRequest->targetClientId = $cacheEntry['targetClientId'];
+        $agentClientToolRequest->targetAccountId = is_int($cacheEntry['targetAccountId'] ?? null) ? $cacheEntry['targetAccountId'] : null;
         $agentClientToolRequest->expiresAt = DateTime::fromTimestamp($cacheEntry['expiresAt']);
         return $agentClientToolRequest;
     }

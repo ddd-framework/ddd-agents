@@ -183,7 +183,7 @@ class AgentRealtimeChannelService extends Service
         }
         $agentClientPresenceService = $this->getAgentClientPresenceService();
         return $agentRealtimeAudience->conversationId !== null
-            ? $agentClientPresenceService->findTargetPresence($agentRealtimeAudience->conversationId) !== null
+            ? $agentClientPresenceService->findTargetPresence($agentRealtimeAudience->conversationId, $agentRealtimeAudience->accountId) !== null
             : $agentClientPresenceService->findNewestPresenceOfAccount($agentRealtimeAudience->accountId) !== null;
     }
 

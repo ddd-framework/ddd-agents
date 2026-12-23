@@ -28,6 +28,18 @@ class AgentClientPresences extends ObjectSet
         return $agentClientPresences;
     }
 
+    /** The statements of the clients of account `$accountId` */
+    public function filterByAccount(int $accountId): static
+    {
+        $agentClientPresences = new static();
+        foreach ($this->getElements() as $agentClientPresence) {
+            if ($agentClientPresence->accountId === $accountId) {
+                $agentClientPresences->add($agentClientPresence);
+            }
+        }
+        return $agentClientPresences;
+    }
+
     /**
      * The client a client tool request goes to among these: the one the user sent from last, else the newest visible
      * one, else the newest one; null for an empty set.

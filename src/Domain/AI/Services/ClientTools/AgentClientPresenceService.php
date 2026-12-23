@@ -25,8 +25,14 @@ use Throwable;
  * ({@see recordClientStatementWithoutConversation()}). That statement has a key of its own per account, so it never
  * replaces what a client that shows a conversation stated; {@see findNewestPresenceOfAccount()} reads both.
  *
- * A client tool request goes to the client {@see findTargetPresence()} picks; no fresh statement = no client. Without
- * a shared cache nothing is stated and every read answers "no client".
+ * A statement is kept under the account of the person whose client stated it (the signed-in account), never under the
+ * conversation's account: a person who may write into another account's conversation (a parent account, a reseller,
+ * an admin) is a client of their own account there. A send of the user also states who started the turn
+ * ({@see findTurnInitiatorAccountId()}).
+ *
+ * A client tool request goes to the client {@see findTargetPresence()} picks among the clients of the account that
+ * started the turn ({@see findTargetAccountId()}); no fresh statement of that account = no client. Without a shared
+ * cache nothing is stated and every read answers "no client".
  */
 class AgentClientPresenceService extends Service
 {
@@ -38,6 +44,9 @@ class AgentClientPresenceService extends Service
 
     /** @var string The prefix of an account's newest statement of a client that shows no conversation */
     public const string ACCOUNT_WITHOUT_CONVERSATION_KEY_PREFIX = 'agent-client-presence-without-conversation-';
+
+    /** @var string The prefix of the account that sent the newest owner input of a conversation (the turn's initiator) */
+    public const string TURN_INITIATOR_KEY_PREFIX = 'agent-client-turn-initiator-';
 
     /** @var int How long statements are kept after the last one */
     public const int PRESENCE_TTL_SECONDS = 900;
@@ -54,9 +63,10 @@ class AgentClientPresenceService extends Service
      * ignored; the UI state is normalized ({@see AgentUIState::normalize()}), never refused. Never throws.
      *
      * @param int $conversationId the root conversation the client shows
-     * @param int $accountId the account that read or sent
+     * @param int $accountId the signed-in account whose client read or sent (never the conversation's account for another person)
      * @param AgentUIState|null $agentUIState what the client reported; null keeps the stated one
-     * @param bool $isOwnerSend whether the statement comes with a send of the user
+     * @param bool $isOwnerSend whether the statement comes with a send of the user: `$accountId` then also becomes the
+     *                          turn's initiator ({@see findTurnInitiatorAccountId()})
      */
     public function recordClientStatement(int $conversationId, int $accountId, ?string $clientId, ?AgentUIState $agentUIState, bool $isOwnerSend = false): void
     {
@@ -101,10 +111,14 @@ class AgentClientPresenceService extends Service
                     $cacheEntries[] = $otherClientPresence->toCacheEntry();
                 }
             }
-            $sharedCache->setMultiple([
+            $valuesByCacheKey = [
                 static::buildPresenceKey(static::CONVERSATION_KEY_PREFIX, $conversationId) => $cacheEntries,
                 static::buildPresenceKey(static::ACCOUNT_KEY_PREFIX, $accountId) => $agentClientPresence->toCacheEntry(),
-            ], static::PRESENCE_TTL_SECONDS);
+            ];
+            if ($isOwnerSend && $accountId > 0) {
+                $valuesByCacheKey[static::buildPresenceKey(static::TURN_INITIATOR_KEY_PREFIX, $conversationId)] = $accountId;
+            }
+            $sharedCache->setMultiple($valuesByCacheKey, static::PRESENCE_TTL_SECONDS);
         } catch (Throwable $presenceFailure) {
             DDDService::instance()->getLogger()->warning('[AgentUI] client statement skipped', ['conversationId' => $conversationId, 'reason' => $presenceFailure->getMessage()]);
         }
@@ -174,10 +188,37 @@ class AgentClientPresenceService extends Service
         return $agentClientPresences;
     }
 
-    /** The client a client tool request of the conversation goes to ({@see AgentClientPresences::pickTargetPresence()}); null when none is fresh */
-    public function findTargetPresence(int $conversationId): ?AgentClientPresence
+    /**
+     * The account that sent the newest owner input of the conversation (a message, a widget signal, the start) from a
+     * client: the account that started the turn. Null when no send was stated within {@see PRESENCE_TTL_SECONDS} or
+     * without a shared cache.
+     */
+    public function findTurnInitiatorAccountId(int $conversationId): ?int
     {
-        return $this->findPresencesOfConversation($conversationId)->filterFresh(new DateTime())->pickTargetPresence();
+        $turnInitiatorAccountId = $this->readSharedCacheValue(static::buildPresenceKey(static::TURN_INITIATOR_KEY_PREFIX, $conversationId));
+        return is_int($turnInitiatorAccountId) && $turnInitiatorAccountId > 0 ? $turnInitiatorAccountId : null;
+    }
+
+    /**
+     * The account whose clients a client tool request and the UI state of the conversation come from: the turn's
+     * initiator ({@see findTurnInitiatorAccountId()}), else `$conversationAccountId` (the conversation's owner).
+     */
+    public function findTargetAccountId(int $conversationId, ?int $conversationAccountId): ?int
+    {
+        return $this->findTurnInitiatorAccountId($conversationId) ?? ($conversationAccountId !== null && $conversationAccountId > 0 ? $conversationAccountId : null);
+    }
+
+    /**
+     * The client a client tool request of the conversation goes to ({@see AgentClientPresences::pickTargetPresence()})
+     * among the fresh clients of the target account ({@see findTargetAccountId()}); null when none is fresh. Pass the
+     * conversation's account: without it and without a stated initiator, every client of the conversation counts (the
+     * behaviour before the target account existed).
+     */
+    public function findTargetPresence(int $conversationId, ?int $conversationAccountId = null): ?AgentClientPresence
+    {
+        $freshPresences = $this->findPresencesOfConversation($conversationId)->filterFresh(new DateTime());
+        $targetAccountId = $this->findTargetAccountId($conversationId, $conversationAccountId);
+        return ($targetAccountId !== null ? $freshPresences->filterByAccount($targetAccountId) : $freshPresences)->pickTargetPresence();
     }
 
     /**

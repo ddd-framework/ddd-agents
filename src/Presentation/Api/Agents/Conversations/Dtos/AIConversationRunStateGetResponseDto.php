@@ -41,7 +41,8 @@ class AIConversationRunStateGetResponseDto extends RestResponseDto
     /**
      * @var AgentClientToolRequestDelivery|null A request of a UI tool the reading client is to execute now (`Agent.UI`):
      * delivered to the client named by the read's `clientId` only; the client posts its answer to
-     * `clientToolRequests/{id}/answer`
+     * `clientToolRequests/{id}/answer`; only a request meant for a client of the signed-in account (the account that
+     * started the turn), null for a caller who may only read the conversation
      */
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public ?AgentClientToolRequestDelivery $clientToolRequest = null;
@@ -49,14 +50,15 @@ class AIConversationRunStateGetResponseDto extends RestResponseDto
     /**
      * @var AgentRealtimeMessageDeliveries|null The open messages of the realtime port for the reading client (types other
      * packages registered, e.g. a call's ring), from the mailbox of a host without a transport; a client acts on one
-     * type and key once
+     * type and key once; null for every caller but the conversation's own account
      */
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public ?AgentRealtimeMessageDeliveries $realtimeMessages = null;
 
     /**
      * @var AgentRealtimeListenerCredential|null What the client needs to listen on the host's realtime transport; null
-     * without a transport (the run-state read then delivers)
+     * without a transport (the run-state read then delivers) and for every caller but the conversation's own account (a
+     * reader, or a writer of another account such as a parent account: it follows the conversation by polling)
      */
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public ?AgentRealtimeListenerCredential $realtimeListenerCredential = null;

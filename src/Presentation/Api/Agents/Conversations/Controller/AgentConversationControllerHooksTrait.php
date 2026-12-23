@@ -38,6 +38,7 @@ use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
+use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationInjectSignalPostRequestDto;
@@ -577,18 +578,26 @@ trait AgentConversationControllerHooksTrait
     /**
      * Records the statement of the client that reads, sends or answers (`Agent.UI`): its UI state for the `[SIGNAL:ui]`
      * note and its presence for the client tool requests ({@see AgentClientPresenceService}, shared cache, no table).
-     * Never fails the request it rides on: a missing cache, a refused write or a bad value is logged and skipped.
+     * The client is recorded under the SIGNED-IN account ({@see self::findSignedInAccountId()}), never under the
+     * conversation's account: a parent account, a reseller or an admin who writes into another account's conversation
+     * is a client of their own account there, so a client tool request of the owner's turn never reaches their browser.
+     * Nothing is recorded without a signed-in account. Never fails the request it rides on: a missing cache, a refused
+     * write or a bad value is logged and skipped.
      */
     protected function stampUIClientOfConversation(AIConversation $conversation, ?string $clientId, ?AgentUIState $agentUIState, bool $isOwnerSend): void
     {
         if ($clientId === null || $clientId === '' || !isset($conversation->id)) {
             return;
         }
+        $signedInAccountId = $this->findSignedInAccountId();
+        if ($signedInAccountId === null) {
+            return;
+        }
         try {
             $agentClientPresenceService = $this->getAgentClientPresenceService();
             $agentClientPresenceService->recordClientStatement(
                 (int)($conversation->rootConversationId ?? $conversation->id),
-                (int)($conversation->accountId ?? 0),
+                $signedInAccountId,
                 $clientId,
                 $agentUIState,
                 $isOwnerSend
@@ -619,6 +628,25 @@ trait AgentConversationControllerHooksTrait
         }
     }
 
+    /** The id of the signed-in account (the person whose client reads, sends or answers); null without one */
+    protected function findSignedInAccountId(): ?int
+    {
+        $authAccount = AuthService::instance()->getAccount();
+        return $authAccount instanceof Account && isset($authAccount->id) && (int)$authAccount->id > 0 ? (int)$authAccount->id : null;
+    }
+
+    /**
+     * Whether the signed-in account is the conversation's own account: only then does the run-state read hand out the
+     * realtime mailbox of the conversation (which also reads the account's own mailbox, e.g. a call's ring) and the
+     * realtime listener credential of that account. Another person who may write into the conversation (a parent
+     * account, a reseller, an admin of another account) follows it by polling the run state.
+     */
+    protected function isSignedInAccountTheConversationAccount(AIConversation $conversation): bool
+    {
+        $signedInAccountId = $this->findSignedInAccountId();
+        return $signedInAccountId !== null && isset($conversation->accountId) && (int)$conversation->accountId === $signedInAccountId;
+    }
+
     /** The presence of the user's clients the reads and sends of the traits state into (from the container) */
     protected function getAgentClientPresenceService(): AgentClientPresenceService
     {
@@ -628,12 +656,14 @@ trait AgentConversationControllerHooksTrait
     }
 
     /**
-     * The client tool request the reading client is to execute now (`Agent.UI`, from the realtime mailbox); null
-     * without one. Never fails the run-state read: an error is logged and answers null.
+     * The client tool request the reading client is to execute now (`Agent.UI`, from the realtime mailbox): only one
+     * meant for a client of the signed-in account (the account that started the turn); null without one or without a
+     * signed-in account. Never fails the run-state read: an error is logged and answers null.
      */
     protected function findClientToolRequestDeliveryOfClient(AIConversation $conversation, ?string $clientId): ?AgentClientToolRequestDelivery
     {
-        if ($clientId === null || $clientId === '' || !isset($conversation->id)) {
+        $signedInAccountId = $this->findSignedInAccountId();
+        if ($clientId === null || $clientId === '' || !isset($conversation->id) || $signedInAccountId === null) {
             return null;
         }
         try {
@@ -642,7 +672,8 @@ trait AgentConversationControllerHooksTrait
             return $agentClientToolRequestsService->findDeliveryForClient(
                 (int)($conversation->rootConversationId ?? $conversation->id),
                 (int)($conversation->accountId ?? 0),
-                $clientId
+                $clientId,
+                $signedInAccountId
             );
         } catch (Throwable $throwable) {
             DDDService::instance()->getLogger()->warning('[AgentUI] client tool request delivery skipped', ['conversationId' => $conversation->id, 'reason' => $throwable->getMessage()]);

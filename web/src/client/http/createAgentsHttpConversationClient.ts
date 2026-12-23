@@ -279,19 +279,34 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
     const decisionLayer = mapWireDecisionLayerStatus(response.decisionLayer);
     if (decisionLayer !== null) conversation.decisionLayer = decisionLayer;
     // whether the reader may write into it: only the open read carries it
-    if (typeof response.isWritableByReader === "boolean") conversation.isWritableByReader = response.isWritableByReader;
+    if (typeof response.isWritableByReader === "boolean") {
+      conversation.isWritableByReader = response.isWritableByReader;
+      if (response.isWritableByReader) this.readOnlyConversationIds.delete(conversationId);
+      else this.readOnlyConversationIds.add(conversationId);
+    }
     return conversation;
   };
 
+  /**
+   * The conversations whose metadata read said the signed-in person may only read them (`isWritableByReader: false`):
+   * their run-state polls state no client and no UI state, and take no client tool request or realtime delivery (the
+   * server answers a reader none of them either).
+   */
+  protected readonly readOnlyConversationIds = new Set<number>();
+
   getConversationRunState = async (conversationId: number): Promise<ConversationRunStateRead> => {
-    const uiClient = this.options.uiClient;
+    const isReadOnlyForReader = this.readOnlyConversationIds.has(conversationId);
+    const uiClient = isReadOnlyForReader ? null : this.options.uiClient;
     const response = await this.request<WireConversationRunStateResponse>({
       operation: "getConversationRunState",
       method: "GET",
       path: `/${conversationId}/runState`,
       query: { ...buildAgentUIRunStateQuery(uiClient) },
     });
-    acceptAgentUIRunStateDeliveries(conversationId, response, uiClient, this.answerClientToolRequest, this.options.onRealtimeMessage);
+    if (!isReadOnlyForReader) {
+      acceptAgentUIRunStateDeliveries(conversationId, response, uiClient, this.answerClientToolRequest, this.options.onRealtimeMessage);
+    }
+    // a reader gets no credential (null): the host's transport stays unbound for it and the poll keeps it current
     this.options.onRealtimeListenerCredential?.(conversationId, response.realtimeListenerCredential ?? null);
     return mapWireConversationRunState(response);
   };

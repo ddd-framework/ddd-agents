@@ -148,7 +148,8 @@ trait AgentConversationWritesTrait
             $requestDto->outcome,
             $requestDto->text ?? null,
             $requestDto->detailsJson ?? null,
-            $requestDto->pictureBase64 ?? null
+            $requestDto->pictureBase64 ?? null,
+            $this->findSignedInAccountId() ?? 0
         );
         $this->stampUIClientOfConversation($conversation, $requestDto->clientId, $requestDto->findUIState(), false);
         $responseDto = new AIConversationClientToolRequestAnswerPostResponseDto();

@@ -582,7 +582,9 @@ class AgentUIMCPPackage extends MCPPackage
         int $waitSeconds
     ): AgentClientToolAnswer {
         $conversationId = $agentToolCallProvenance->rootConversationId ?? $agentToolCallProvenance->conversationId;
-        $accountId = AuthService::instance()->getAccount()?->id;
+        // the conversation's account (its mailbox and the fallback target); the signed-in account where the provenance
+        // carries no conversation. The client is the one of the account that started the turn (requestAndWait()).
+        $accountId = $agentToolCallProvenance->conversation?->accountId ?? AuthService::instance()->getAccount()?->id;
         if ($conversationId === null || $accountId === null) {
             return AgentClientToolAnswer::ofKind(AgentClientToolAnswer::KIND_NO_CLIENT);
         }

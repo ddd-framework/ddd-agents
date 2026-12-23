@@ -20,6 +20,29 @@
   stored step card (`OwnerStepConfirmation`) reads its step through `GET …/stepConfirmations/{id}`, which resolves the
   conversation under the write rights, so a reader sees "The step could not be loaded" there.
 
+### Fixed
+
+- **Security: a reader or a writer of another account no longer receives the owner's client tool requests or realtime
+  credential.** The run-state read (`GET /{aiConversationId}/runState`) resolves under read rights; it recorded the
+  polling browser as a client of the conversation's account, so a colleague who may only read a conversation of a
+  shared space (and a parent account, reseller or admin who may write into another account's conversation) could be
+  picked as the target of a client tool request of the owner's agent (its UI ran it), its UI state could reach the
+  owner's turn as `[SIGNAL:ui]`, and it received the owner's realtime listener credential and mailbox. Now: a reader
+  who may not write (`isConversationWritableByReader()`) gets the run state alone; a client is recorded under the
+  SIGNED-IN account (`stampUIClientOfConversation()`, new hook `findSignedInAccountId()`); a send states the turn's
+  initiator (`AgentClientPresenceService::findTurnInitiatorAccountId()`, `TURN_INITIATOR_KEY_PREFIX`, 15 minutes in the
+  shared cache) and a client tool request goes to a client of that account, else of the conversation's owner
+  (`findTargetAccountId()`, `findTargetPresence($conversationId, $conversationAccountId = null)`,
+  `AgentClientPresences::filterByAccount()`); the request keeps it (`AgentClientToolRequest::$targetAccountId`,
+  `isForAccount()`) and is delivered (`findDeliveryForClient(…, $readingAccountId = null)`) and answered
+  (`answerRequest(…, $answeringAccountId = null)`) only for a client of that account; the `[SIGNAL:ui]` note reads the
+  same account's clients; `realtimeMessages` and `realtimeListenerCredential` go to the conversation's own account only
+  (new hook `isSignedInAccountTheConversationAccount()`), every other caller polls. `AgentUIMCPPackage::sendClientToolRequest()`
+  addresses the conversation's account (was the signed-in account of the turn's process). Web: the HTTP client leaves
+  `clientId` and `uiStateJson` out of the run-state read of a conversation its metadata read called read-only and takes
+  no delivery there; an automatic signal (render report, widget correction, parked ride-along) is not sent before the
+  conversation's metadata arrived. Presence statements written before the update expire within 15 minutes.
+
 ### Changed
 
 - **Web: one-word labels that mean something else elsewhere are asked with a context.** Default texts are unchanged;

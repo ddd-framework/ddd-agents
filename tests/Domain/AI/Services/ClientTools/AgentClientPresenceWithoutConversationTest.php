@@ -209,7 +209,10 @@ class AgentClientPresenceWithoutConversationTest extends UnitTestCase
 
         self::assertSame($serializedBefore, [serialize($this->sharedCache->valuesByKey[$conversationKey]), serialize($this->sharedCache->valuesByKey[$accountKey])]);
         self::assertSame($ttlsBefore, [$this->sharedCache->ttlSecondsByKey[$conversationKey], $this->sharedCache->ttlSecondsByKey[$accountKey]]);
-        self::assertEqualsCanonicalizing([$conversationKey, $accountKey, static::getStatementKey()], array_keys($this->sharedCache->valuesByKey));
+        // the send also states the turn's initiator under a key of its own
+        $turnInitiatorKey = AgentClientPresenceService::TURN_INITIATOR_KEY_PREFIX . static::CONVERSATION_ID;
+        self::assertSame(static::ACCOUNT_ID, $this->sharedCache->valuesByKey[$turnInitiatorKey]);
+        self::assertEqualsCanonicalizing([$conversationKey, $accountKey, $turnInitiatorKey, static::getStatementKey()], array_keys($this->sharedCache->valuesByKey));
     }
 
     public function testAFreshConversationStatementIsPreferredWithItsRouteAndUIStateThenTheStatementWithoutOne(): void

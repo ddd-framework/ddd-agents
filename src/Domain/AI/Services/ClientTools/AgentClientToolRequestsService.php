@@ -149,8 +149,11 @@ class AgentClientToolRequestsService extends Service
         $agentScriptedUIClientService = $this->getAgentScriptedUIClientService();
         $isScripted = $agentScriptedUIClientService->hasScriptedScreen($conversationId);
         $targetClientId = AgentScriptedUIClientService::SCRIPTED_CLIENT_ID;
+        $targetAccountId = null;
         if (!$isScripted) {
-            $targetPresence = $this->getAgentClientPresenceService()->findTargetPresence($conversationId);
+            // a client of the account that started the turn (else of the owner): never a browser of another person who
+            // may only read or write into the conversation
+            $targetPresence = $this->getAgentClientPresenceService()->findTargetPresence($conversationId, $accountId);
             if ($targetPresence === null) {
                 return AgentClientToolAnswer::ofKind(AgentClientToolAnswer::KIND_NO_CLIENT);
             }
@@ -159,6 +162,7 @@ class AgentClientToolRequestsService extends Service
                 return AgentClientToolAnswer::ofKind(AgentClientToolAnswer::KIND_BACKGROUND);
             }
             $targetClientId = $targetPresence->clientId;
+            $targetAccountId = $targetPresence->accountId > 0 ? $targetPresence->accountId : $accountId;
         }
         $sharedCache = $this->getSharedCache();
         if ($sharedCache === null) {
@@ -173,6 +177,7 @@ class AgentClientToolRequestsService extends Service
         $agentClientToolRequest->requestType = $requestType;
         $agentClientToolRequest->argumentsJson = $argumentsJson;
         $agentClientToolRequest->targetClientId = $targetClientId;
+        $agentClientToolRequest->targetAccountId = $targetAccountId ?? $accountId;
         $agentClientToolRequest->expiresAt = (clone $now)->modify('+' . $waitSeconds . ' seconds');
         $sharedCache->set($this->buildRequestKey($agentClientToolRequest->id), $agentClientToolRequest->toCacheEntry(), $waitSeconds + static::ANSWER_TTL_MARGIN_SECONDS);
 
@@ -207,8 +212,12 @@ class AgentClientToolRequestsService extends Service
      * The request the reading client is to execute now: the oldest open request of the conversation's mailbox
      * addressed to the client and not yet answered. A client executes a request id once (the npm runner remembers
      * the ids), so a request is delivered with every read until it is answered or expires.
+     *
+     * @param int $accountId the conversation's account (its mailbox)
+     * @param int|null $readingAccountId the signed-in account that reads: a request meant for a client of another
+     *                                   account ({@see AgentClientToolRequest::isForAccount()}) is not delivered to it
      */
-    public function findDeliveryForClient(int $conversationId, int $accountId, string $clientId): ?AgentClientToolRequestDelivery
+    public function findDeliveryForClient(int $conversationId, int $accountId, string $clientId, ?int $readingAccountId = null): ?AgentClientToolRequestDelivery
     {
         if (!AgentClientPresence::isValidClientId($clientId)) {
             return null;
@@ -223,7 +232,9 @@ class AgentClientToolRequestsService extends Service
                 continue;
             }
             $agentClientToolRequest = $this->findRequest((int)$agentRealtimeMessage->messageKey);
-            if ($agentClientToolRequest === null || $agentClientToolRequest->conversationId !== $conversationId || $this->hasAnswer($agentClientToolRequest->id)) {
+            if ($agentClientToolRequest === null || $agentClientToolRequest->conversationId !== $conversationId || $this->hasAnswer($agentClientToolRequest->id)
+                || ($readingAccountId !== null && !$agentClientToolRequest->isForAccount($readingAccountId))
+            ) {
                 continue;
             }
             return $agentClientToolRequest->toDelivery($now);
@@ -240,6 +251,8 @@ class AgentClientToolRequestsService extends Service
      * @param string|null $detailsJson one flat JSON object (strings, numbers, booleans); other entries are dropped, at
      *                                 most AgentClientToolRequest::MAX_ANSWER_DETAILS_JSON_CHARS
      * @param string|null $pictureBase64 a screen picture (base64), at most {@see getMaxPictureBase64Chars()}
+     * @param int|null $answeringAccountId the signed-in account that answers: a request meant for a client of another
+     *                                     account answers NotFoundException
      * @throws BadRequestException a value out of its bounds, a picture that is none
      * @throws ConflictException the request no longer waits for an answer (answered, expired)
      * @throws NotFoundException no such request of this conversation for this client
@@ -252,7 +265,8 @@ class AgentClientToolRequestsService extends Service
         string $outcome,
         ?string $text,
         ?string $detailsJson,
-        ?string $pictureBase64 = null
+        ?string $pictureBase64 = null,
+        ?int $answeringAccountId = null
     ): void {
         if (preg_match('/^[A-Z][A-Z_]{1,47}$/', $outcome) !== 1) {
             throw new BadRequestException('The outcome is a code of capital letters and underscores, at most ' . AgentClientToolRequest::MAX_OUTCOME_CHARS . ' characters.');
@@ -265,7 +279,9 @@ class AgentClientToolRequestsService extends Service
             throw new BadRequestException('The answer details have at most ' . AgentClientToolRequest::MAX_ANSWER_DETAILS_JSON_CHARS . ' characters as JSON.');
         }
         $agentClientToolRequest = $this->findRequest($requestId);
-        if ($agentClientToolRequest === null || $agentClientToolRequest->conversationId !== $conversationId || $agentClientToolRequest->targetClientId !== $clientId) {
+        if ($agentClientToolRequest === null || $agentClientToolRequest->conversationId !== $conversationId || $agentClientToolRequest->targetClientId !== $clientId
+            || ($answeringAccountId !== null && $clientId !== AgentScriptedUIClientService::SCRIPTED_CLIENT_ID && !$agentClientToolRequest->isForAccount($answeringAccountId))
+        ) {
             throw new NotFoundException('No client tool request ' . $requestId . ' for this client.');
         }
         if ($clientId !== AgentScriptedUIClientService::SCRIPTED_CLIENT_ID && !$this->isCurrentAccountAllowedToUseUI()) {

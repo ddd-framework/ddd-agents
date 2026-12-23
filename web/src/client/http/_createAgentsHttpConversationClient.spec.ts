@@ -621,6 +621,45 @@ describe("createAgentsHttpConversationClient", () => {
     expect(uiClient.acceptClientToolRequest).not.toHaveBeenCalled();
   });
 
+  test("a conversation the reader may only read is polled without client id and UI state, and takes no delivery", async () => {
+    const uiClient = { clientId: "client-a", readUIState: () => ({ routePath: "/orders/42" }), acceptClientToolRequest: vi.fn() };
+    const onRealtimeListenerCredential = vi.fn();
+    const runStateBody = {
+      id: 7,
+      runState: "RUNNING",
+      lastMessageId: 41,
+      title: null,
+      summary: null,
+      updated: "u",
+      clientToolRequest: { id: 1000000000001, requestType: "READ_SCREEN", argumentsJson: "{}", secondsLeft: 20 },
+    };
+    const { client, requests } = buildClient(
+      [
+        { body: { id: 7, runState: "RUNNING", lastMessageId: 41, title: null, summary: null, updated: "u" } },
+        { body: { aiConversation: { id: 7, runState: "RUNNING" }, isWritableByReader: false } },
+        { body: runStateBody },
+        { body: { aiConversation: { id: 7, runState: "RUNNING" }, isWritableByReader: true } },
+        { body: { id: 7, runState: "RUNNING", lastMessageId: 41, title: null, summary: null, updated: "u" } },
+      ],
+      { uiClient, onRealtimeListenerCredential },
+    );
+
+    await client.getConversationRunState?.(7);
+    expect(requests[0].url.searchParams.get("clientId"), "before the metadata: as before").toBe("client-a");
+
+    await client.getConversationMetadata(7);
+    await client.getConversationRunState?.(7);
+    expect(requests[2].url.searchParams.has("clientId")).toBe(false);
+    expect(requests[2].url.searchParams.has("uiStateJson")).toBe(false);
+    expect(uiClient.acceptClientToolRequest).not.toHaveBeenCalled();
+    expect(onRealtimeListenerCredential).toHaveBeenLastCalledWith(7, null);
+
+    await client.getConversationMetadata(7);
+    await client.getConversationRunState?.(7);
+    expect(requests[4].url.searchParams.get("clientId"), "writable again: the client is stated").toBe("client-a");
+    expect(requests[4].url.searchParams.get("uiStateJson")).toBe(JSON.stringify({ routePath: "/orders/42" }));
+  });
+
   test("every failure rejects with an AgentsClientError of the matching kind", async () => {
     const { client } = buildClient([
       { status: 404, body: { error: "AIConversation 7 not found." } },

@@ -48,7 +48,12 @@ through a type provider.
 The package always keeps a **mailbox in the shared cache** (`config/app/AI/agentRealtimeChannel.php`,
 `sharedCacheGroup`; null tries `redis`, then Core's default group): the run-state read carries the pending messages
 (`realtimeMessages`) and the credential (`realtimeListenerCredential`), so delivery works without any transport — a
-polling client picks the message up on its next read. A host with a push channel overrides the transport hooks in a
+polling client picks the message up on its next read. Both go to the conversation's OWN account only
+(`isSignedInAccountTheConversationAccount()`): a reader who may not write gets the run state alone, and a writer of
+another account (a parent account, a reseller, an admin) gets the client tool requests of the turns it started and
+follows the rest by polling (no mailbox, no credential: the conversation mailbox also reads the owner's account mailbox,
+and the credential is minted for the owner's account). The web client leaves `clientId` and `uiStateJson` out of the
+run-state read of a conversation its metadata read called read-only. A host with a push channel overrides the transport hooks in a
 same-path subclass (the client hands what arrives to `acceptArrivedRealtimeMessage()` of `@mgamadeus/ddd-agents/ui`): `publishMessageToTransport()`, `clearMessageOnTransport()`, `issueListenerCredential()`,
 `askTransportWhetherClientIsListening()`; each must swallow its own failures (the mailbox stays the authority).
 `sendMessage()` writes the mailbox BEFORE it rings the transport, and `clearMessage()` clears it before it tells the

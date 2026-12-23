@@ -132,6 +132,10 @@ export const useConversationSignals = (inputs: ConversationSignalsInputs): Conve
         return false;
       }
       const targetConversationId = conversation?.id ?? conversationId;
+      // An automatic signal waits for the conversation's metadata: until it arrives the chat does not know whether the
+      // reader may write (a reader of a colleague's conversation sends nothing). A click is the user's own act and the
+      // server refuses a reader's anyway; an automatic one is simply dropped, as on any other failure.
+      if (!isCustomerClick && targetConversationId && conversation?.id !== targetConversationId) return false;
       // No conversation yet (e.g. a briefing CTA clicked on the cold dashboard greeting): start one via the
       // start-with-signal path — an EMPTY visible message carrying the click as the invisible START signal, so the
       // agent's first turn already has it and it speaks first (no visible bubble, no deferred re-inject). Once a
