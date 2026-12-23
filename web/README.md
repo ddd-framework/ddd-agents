@@ -1505,7 +1505,9 @@ export const agentEvalsApi = createAgentEvalsApi({ baseApi: adminApi, apiPrefix:
   `describeAccount?`, `followUp?` or the URL keys `AGENT_EVAL_RUN_START_URL_KEYS`, `buildEvalRunHref?`,
   `onEvalRunStarted?`, `usageLogSettingsHref?`, `estimateDelayMs?`, the page-head props): suites or single cases, a
   skill filter, models (each with its cost per case run and its measured / assumed units), the flavor when a chosen
-  suite has two, the cap (required, presets above the estimate), the judge's and the simulated user's model; beside it
+  suite has two, the cap (required, presets above the estimate, none above the highest cap a start accepts —
+  `maxCapInUSD` of the estimate or the environment, named under the field; a cap above it blocks the start with
+  `cap_above_maximum`), the judge's and the simulated user's model; beside it
   the estimate by part (`EvalCostBreakdown`) with the sum, the range, the cap against it (`EvalCapMeter`), the duration,
   the writing and the skipped case runs and every blocker (`evalStartBlockersOf`, `parseEvalCapInput`,
   `evalCapCheckOf`, `evalCapPresetsOf`). "Continue to confirmation" asks with every line, the start sends the shown

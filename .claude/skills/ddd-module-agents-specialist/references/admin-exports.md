@@ -544,7 +544,7 @@ Start, watch and stop eval runs (`AdminAgentEvalsTrait`); the routes and the hos
 | `evalCapCheckOf` | function | How a cap stands against an estimate. |
 | `EvalCapPresetChoice` | type | A cap the screen offers as a one-click choice. |
 | `evalCapAbovePercent` | function | An amount raised by a percentage, rounded up to the cent (as `AgentEvalRunCapPreset::abovePercent()`). |
-| `evalCapPresetsOf` | function | The cap presets of an estimate: its own, else the stage's percentages above the cost to cover. |
+| `evalCapPresetsOf` | function | The cap presets of an estimate: its own, else the stage's percentages above the cost to cover; none above the highest cap (third argument `maxCapInUSD`, default the estimate's `maxCapInUSD`): one preset at exactly that cap instead, none when the cost to cover is above it. |
 | `EvalStartBlockerCode` | type | Why the start screen cannot start now; the server's blocker codes pass through. |
 | `EvalStartBlocker` | type | One reason the start is blocked, with the server's sentence for a server blocker. |
 | `EvalStartGateInput` | type | What `evalStartBlockersOf` reads. |
