@@ -38,11 +38,11 @@ export const useSpaceMoveDisplayName = (space: SpaceMoveLineSpace | null | undef
     const isUsableName = (name: unknown): name is string => typeof name === "string" && name.trim() !== "";
     const readNameOfSide = async (): Promise<string | null> => {
       if (readSpaceMoveLineSpaceName !== undefined) {
-        const nameOfSide = await Promise.resolve(readSpaceMoveLineSpaceName(lineSpace, controller.signal)).catch(() => null);
+        const nameOfSide = await Promise.resolve().then(() => readSpaceMoveLineSpaceName(lineSpace, controller.signal)).catch(() => null);
         if (isUsableName(nameOfSide)) return nameOfSide;
       }
       if (agentSpaceKey !== null && readAgentSpaceName !== undefined && !controller.signal.aborted) {
-        const nameByKey = await Promise.resolve(readAgentSpaceName(agentSpaceKey, controller.signal)).catch(() => undefined);
+        const nameByKey = await Promise.resolve().then(() => readAgentSpaceName(agentSpaceKey, controller.signal)).catch(() => undefined);
         if (isUsableName(nameByKey)) return nameByKey;
       }
       return null;

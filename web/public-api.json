@@ -195,7 +195,8 @@
       "FilePreviewReadContext",
       "FilePreviewSource",
       "FilePreviewVariant",
-      "HostColorSchemeSource"
+      "HostColorSchemeSource",
+      "SpaceMoveLineSpace"
     ]
   },
   "./renderer": {
@@ -1758,7 +1759,8 @@
       "AgentsWidgetTextProps",
       "AgentsWidgetTextTone",
       "AgentsWidgetTextVariant",
-      "HostColorSchemeSource"
+      "HostColorSchemeSource",
+      "SpaceMoveLineSpace"
     ]
   },
   "./ui": {
@@ -2389,6 +2391,7 @@
       "EVAL_RUN_POLLING_INTERVAL_MS",
       "EvalCapMeter",
       "EvalCostBreakdown",
+      "EvalFollowUpEmptyReason",
       "EvalRunCounts",
       "EvalStopDialog",
       "GOOGLE_CONNECT_CAPABILITIES",
@@ -2770,6 +2773,7 @@
       "isAgentConnectionsListTab",
       "isAgentRunLive",
       "isCountedRunStep",
+      "isEmptyEvalFollowUpSelection",
       "isEvalEstimateConfirmedBy",
       "isJsonContainer",
       "isKnownAgentContextSegmentType",
@@ -3130,6 +3134,7 @@
       "AgentEvalEstimatePartDefinition",
       "AgentEvalEstimateResponse",
       "AgentEvalFlavor",
+      "AgentEvalFollowUpEmptyReasonCode",
       "AgentEvalFollowUpKind",
       "AgentEvalFollowUpReference",
       "AgentEvalFollowUpSelectionArg",
@@ -3396,6 +3401,7 @@
       "EvalCostBreakdownProps",
       "EvalCostLine",
       "EvalEstimateUnitCounts",
+      "EvalFollowUpEmptyReasonProps",
       "EvalRunProgressFigures",
       "EvalRunSelectionDraft",
       "EvalRunSelectionMode",
