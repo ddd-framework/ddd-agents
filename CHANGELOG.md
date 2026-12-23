@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Documentation
+
+- **Hosts with their own conversation client or their own move path (adoption notes for 3.24.0 and 3.22.3).** A host
+  that reads conversations through its own client takes `isWritableByReader` from the conversation read itself and,
+  when it is `false`, leaves `clientId` and `uiStateJson` out of its run-state polls; otherwise the read-only mode does
+  not apply on its side (the server still drops both for a caller who may not write). A host that moves conversations
+  without `AgentSpaceMovesService` writes the move line itself with
+  `AIConversationMessagesService::appendPlatformTimelineLineAsInboundWriter()` and `AgentSpaceMoveLine`.
+
 ## 3.24.0 (2026-12-23)
 
 ### Added
