@@ -20,7 +20,9 @@ its label in, the trigger wrapped in the host's tooltip out; the trigger then ha
 The chat's own props (the opening request, `onNewConversation`, `onMessageSent`, the slots) are in the web README ›
 "AgentChat in a host window". A start on its way survives a remount of `AgentChat` (React StrictMode's extra unmount
 and mount): the host may set the opening request before the chat mounts; a chat really closed while its start runs
-drops the answer (`AgentsChatState.mountedChatCount` 0, `startAbandoned`).
+drops the answer (`AgentsChatState.mountedChatCount` 0, `startAbandoned`). A new opening request handed to a chat
+mounted again while that start still runs does not wait for it: the start is abandoned (its late answer opens
+nothing, its late failure leaves no error card) and the new request goes out at once.
 
 ## Placement standard
 
