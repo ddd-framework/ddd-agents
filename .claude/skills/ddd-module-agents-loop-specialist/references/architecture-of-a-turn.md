@@ -87,7 +87,9 @@ opens `ENVELOPE_AI_CONVERSATION_TURN` itself.
 
 1. `AgentRun::forWorkerResume()`; `mintRunToken()` + `claimRun()`. Lost → return (a live worker drives).
 2. `releaseRunOfIneligibleScope()`: a space or account that no longer permits automated work is released through
-   `AgentRunRelease::afterScopeNotEligible()` before anything is loaded.
+   `AgentRunRelease::afterScopeNotEligible()` before anything is loaded. Every release without a usable scope (not
+   eligible at the claim or mid-turn, space not usable) also writes one info line to the application log with
+   conversation, space and reason, beside the trace line that only a trace-enabled process writes.
 3. The chunk event is recorded (`ddd-module-agents-observability-specialist`).
 4. Pre-drive, inside a catch that releases with `afterPreDriveFailure()` and rethrows: attach the space's relations
    (`loadAgentSpaceRelationsIfMissing()`), load the compaction cover (`findCompactionCoverNodes()`) and the bounded tail
@@ -253,7 +255,8 @@ The display summary, in full (`AIConversationsService::generateAndPersistSummary
   compaction cover (`AIConversation::hasContentForDisplaySummary()`) gets no summary and costs no model call; the web
   client lists only conversations with a title.
 - **Never an empty card after a call.** When the model answers without title or text, its call fails (provider,
-  budget) or the scope refuses automation (summarize worker), a conversation without a stored summary gets the
+  budget), the scope refuses automation or the summarize job fails anywhere else (loading, preload: the summarize
+  worker), a conversation without a stored summary gets the
   fallback title from the owner's first words (`AIConversation::buildFallbackDisplaySummary()`,
   `AIConversationsService::persistFallbackSummaryWhenNoneIsStored()`; no model call; title at most
   `AIConversation::FALLBACK_DISPLAY_SUMMARY_TITLE_MAX_CHARACTERS`, text at most

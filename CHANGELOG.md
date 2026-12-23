@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.21.1 (2026-12-23)
 
 ### Fixed
 
@@ -26,7 +26,7 @@
   rerank, language detection, done criteria) go through `AgentSpacesService::billModelCallToBillingEntityOrAccount()`
   (new); `ArgusAgentActivityLines` and `ArgusAgentMemoryConflictExcerpt` get a `budgetAccount` (set to the
   conversation's account). `ArgusAgentSentinelCanaryGuard::setBillingEntity()` takes an optional budget account (the
-  guard evaluation passes the run's owner). The main turn keeps its billing (`ArgusAIConversation`).
+  guard evaluation passes the run's owner). The main turn keeps its payer (`ArgusAIConversation`); only a billing entity that names no account now bills the conversation's account with that entity instead of nothing.
 - **A failed summarize job leaves the fallback title.** The handler (`AIConversationSummarizeHandler`) stored the
   fallback title of a conversation without a summary only when the scope refused automation and the service only when
   the model call failed; a failure before or around the model call (loading, preload) left the history card empty. Any
