@@ -17,6 +17,11 @@ declare(strict_types=1);
  * - acceptedMissingTables: tables of package entities the host does not create (a feature it never switches on; a
  *   feature a package declares as switched off or unbound is not required anyway).
  *
+ * - acceptedOversightAdminTraits: oversight admin traits of the check `oversightAdminTraits` whose access the host
+ *   guards otherwise (its admins are its operators, `access_control` restricts the path): the short name
+ *   (`BrowserSessionsControllerTrait`) or the class name; the trait is not probed or reported. `probeAccounts` accepts
+ *   the WARNING that no probe account may use the agent without the oversight right (subject `probe accounts`).
+ *
  * renamesStateFile: the path of the application's `.ddd-renames.json` (absolute, or relative to the project directory)
  * for `pendingRenames`; null = the first one in the project directory or a parent directory up to the repository root.
  *
@@ -38,6 +43,7 @@ return [
     'acceptedSkillRightGaps' => [],
     'acceptedSkillOnlyRights' => [],
     'acceptedMissingTables' => [],
+    'acceptedOversightAdminTraits' => [],
     'renamesStateFile' => null,
     'databaseConnectTimeoutSeconds' => 5,
     'oversightAgentUserProbeRoleNames' => [],

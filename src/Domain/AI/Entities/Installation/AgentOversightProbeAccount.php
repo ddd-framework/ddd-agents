@@ -29,12 +29,20 @@ class AgentOversightProbeAccount extends ValueObject
      */
     public bool $isAgentUserWithoutOversightRight = false;
 
-    public static function create(Account $account, string $description, bool $isAgentUserWithoutOversightRight = false): static
+    /**
+     * @var string|null The one role of a role probe (an account with only that role, judged by
+     *                  `AgentOversightAdminTraitsInstallationCheckService::isProbeAccountRefusedByAccessHook()`); null
+     *                  for every other probe
+     */
+    public ?string $probeRoleName = null;
+
+    public static function create(Account $account, string $description, bool $isAgentUserWithoutOversightRight = false, ?string $probeRoleName = null): static
     {
         $agentOversightProbeAccount = new static();
         $agentOversightProbeAccount->account = $account;
         $agentOversightProbeAccount->description = $description;
         $agentOversightProbeAccount->isAgentUserWithoutOversightRight = $isAgentUserWithoutOversightRight;
+        $agentOversightProbeAccount->probeRoleName = $probeRoleName;
         return $agentOversightProbeAccount;
     }
 

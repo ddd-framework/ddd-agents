@@ -48,11 +48,14 @@ use Throwable;
  *   host's hooks decide it); the host names the roles of such an account in {@see SETTING_AGENT_USER_PROBE_ROLE_NAMES}
  *   or overrides {@see buildAgentUserProbeAccountsWithoutOversightRight()}.
  *
- * A host whose oversight role differs (e.g. its admins are its operators) accepts the finding in
- * `config/app/AI/installationCheck.php`. Override points: {@see buildOversightAdminTraits()} (the traits, an
+ * A host whose oversight role differs (e.g. its admins are its operators) accepts a trait in
+ * {@see SETTING_ACCEPTED_OVERSIGHT_ADMIN_TRAITS} of `config/app/AI/installationCheck.php` (its short name or class
+ * name: the trait is not probed and reported, like every accepted name of the installation check), and the uncovered
+ * case with {@see ACCEPTED_NAME_UNCOVERED_AGENT_USER_PROBE}. Override points: {@see buildOversightAdminTraits()} (the traits, an
  * application's own), {@see findControllerClassNamesOfRoutes()} (where the controllers come from),
  * {@see buildProbeAccountsForOversightCheck()}, {@see buildAgentUserProbeAccountsWithoutOversightRight()},
- * {@see buildProbeAccount()}.
+ * {@see buildProbeAccount()}, {@see isProbeAccountRefusedByAccessHook()} (the role probes),
+ * {@see isProbeAccountRefusedByAccessHookOfController()} (every probe), {@see isOversightAdminTraitAccepted()}.
  */
 class AgentOversightAdminTraitsInstallationCheckService extends Service implements AgentInstallationCheckInterface
 {
@@ -70,6 +73,16 @@ class AgentOversightAdminTraitsInstallationCheckService extends Service implemen
     /** @var string The subject of the finding that the probes include no account that may use the agent without the oversight right */
     public const string SUBJECT_UNCOVERED_AGENT_USER_PROBE = 'probe accounts';
 
+    /**
+     * @var string The setting (string[]): the accepted findings of the check — trait short names or class names
+     *             (`BrowserSessionsControllerTrait`; the trait is not probed or reported) and
+     *             {@see ACCEPTED_NAME_UNCOVERED_AGENT_USER_PROBE} (the uncovered case is not reported)
+     */
+    public const string SETTING_ACCEPTED_OVERSIGHT_ADMIN_TRAITS = 'AI.installationCheck.acceptedOversightAdminTraits';
+
+    /** @var string The accepted name of the finding that the probes include no account that may use the agent without the oversight right */
+    public const string ACCEPTED_NAME_UNCOVERED_AGENT_USER_PROBE = 'probeAccounts';
+
     public function getInstallationCheckName(): string
     {
         return static::CHECK_NAME;
@@ -80,7 +93,7 @@ class AgentOversightAdminTraitsInstallationCheckService extends Service implemen
         $agentInstallationFindings = AgentInstallationFindings::newInstance();
         $installedOversightAdminTraits = AgentOversightAdminTraits::newInstance();
         foreach ($this->buildOversightAdminTraits()->getElements() as $agentOversightAdminTrait) {
-            if (trait_exists($agentOversightAdminTrait->traitClassName)) {
+            if (trait_exists($agentOversightAdminTrait->traitClassName) && !$this->isOversightAdminTraitAccepted($agentOversightAdminTrait)) {
                 $installedOversightAdminTraits->add($agentOversightAdminTrait);
             }
         }
@@ -98,10 +111,10 @@ class AgentOversightAdminTraitsInstallationCheckService extends Service implemen
                 if (!$agentOversightProbeAccounts->hasAgentUserWithoutOversightRight()) {
                     $uncoveredTraitShortNames[$agentOversightAdminTrait->getTraitShortName()] = $agentOversightAdminTrait->getTraitShortName();
                 }
-                $this->addFindingsOfMountedTrait($agentInstallationFindings, $controllerClassName, $agentOversightAdminTrait, $agentOversightProbeAccounts);
+                $this->addFindingsOfMountedTrait($agentInstallationFindings, $controllerClassName, $agentOversightAdminTrait);
             }
         }
-        if ($uncoveredTraitShortNames !== []) {
+        if ($uncoveredTraitShortNames !== [] && !in_array(static::ACCEPTED_NAME_UNCOVERED_AGENT_USER_PROBE, $this->readAcceptedOversightAdminTraitNames(), true)) {
             $agentInstallationFindings->addFinding(
                 static::CHECK_NAME,
                 AgentInstallationFinding::SEVERITY_WARNING,
@@ -111,7 +124,8 @@ class AgentOversightAdminTraitsInstallationCheckService extends Service implemen
                 . '): an access hook that admits every agent user (the general agent gate) is not found by this check.',
                 'Name the roles of such an account in ' . static::SETTING_AGENT_USER_PROBE_ROLE_NAMES
                 . " of config/app/AI/installationCheck.php (e.g. ['login', '<the agent role>']), or override "
-                . 'buildAgentUserProbeAccountsWithoutOversightRight() of ' . self::class . ' in a same-path subclass.'
+                . 'buildAgentUserProbeAccountsWithoutOversightRight() of ' . self::class . ' in a same-path subclass; a host that checks these hooks '
+                . "otherwise lists '" . static::ACCEPTED_NAME_UNCOVERED_AGENT_USER_PROBE . "' in acceptedOversightAdminTraits of config/app/AI/installationCheck.php."
             );
         }
         return $agentInstallationFindings;
@@ -128,7 +142,9 @@ class AgentOversightAdminTraitsInstallationCheckService extends Service implemen
         foreach ($agentOversightAdminTrait->refusedProbeRoleNames as $probeRoleName) {
             $agentOversightProbeAccount = AgentOversightProbeAccount::create(
                 $this->buildProbeAccount($probeRoleName),
-                "an account with only the role '$probeRoleName'"
+                "an account with only the role '$probeRoleName'",
+                false,
+                $probeRoleName
             );
             $agentOversightProbeAccounts->add($agentOversightProbeAccount);
         }
@@ -256,19 +272,43 @@ class AgentOversightAdminTraitsInstallationCheckService extends Service implemen
         return array_values($traitClassNames);
     }
 
-    /** The findings of one controller that mounts an oversight trait (see the class). */
+    /**
+     * The findings of one controller that mounts an oversight trait (see the class), with the probe accounts of
+     * {@see buildProbeAccountsForOversightCheck()}.
+     */
     protected function addFindingsOfMountedTrait(
         AgentInstallationFindings $agentInstallationFindings,
         string $controllerClassName,
+        AgentOversightAdminTrait $agentOversightAdminTrait
+    ): void {
+        $this->addFindingsOfMountedTraitForProbeAccounts(
+            $agentInstallationFindings,
+            $controllerClassName,
+            $agentOversightAdminTrait,
+            $this->buildProbeAccountsForOversightCheck($agentOversightAdminTrait)
+        );
+    }
+
+    /**
+     * The findings of one controller that mounts an oversight trait, probed with `$agentOversightProbeAccounts` in their
+     * order: the first account the hook lets through, or the first hook call that cannot be judged, is the one finding.
+     * A role probe ({@see AgentOversightProbeAccount::$probeRoleName}) is judged by {@see isProbeAccountRefusedByAccessHook()},
+     * every other probe by {@see isProbeAccountRefusedByAccessHookOfController()}.
+     */
+    protected function addFindingsOfMountedTraitForProbeAccounts(
+        AgentInstallationFindings $agentInstallationFindings,
+        string $controllerClassName,
         AgentOversightAdminTrait $agentOversightAdminTrait,
-        ?AgentOversightProbeAccounts $agentOversightProbeAccounts = null
+        AgentOversightProbeAccounts $agentOversightProbeAccounts
     ): void {
         $subject = $controllerClassName . ' (' . $agentOversightAdminTrait->getTraitShortName() . ')';
         $hookIsTheTraitsOwn = $this->isMethodDeclaredByTrait($controllerClassName, $agentOversightAdminTrait);
-        $agentOversightProbeAccounts ??= $this->buildProbeAccountsForOversightCheck($agentOversightAdminTrait);
+        $acceptHint = "list '{$agentOversightAdminTrait->getTraitShortName()}' in acceptedOversightAdminTraits of config/app/AI/installationCheck.php.";
         foreach ($agentOversightProbeAccounts->getElements() as $agentOversightProbeAccount) {
             try {
-                $isProbeAccountRefused = $this->isProbeAccountRefusedByAccessHookOfController($controllerClassName, $agentOversightAdminTrait->accessHookMethodName, $agentOversightProbeAccount->account);
+                $isProbeAccountRefused = $agentOversightProbeAccount->probeRoleName !== null
+                    ? $this->isProbeAccountRefusedByAccessHook($controllerClassName, $agentOversightAdminTrait->accessHookMethodName, $agentOversightProbeAccount->probeRoleName)
+                    : $this->isProbeAccountRefusedByAccessHookOfController($controllerClassName, $agentOversightAdminTrait->accessHookMethodName, $agentOversightProbeAccount->account);
             } catch (Throwable $throwable) {
                 $agentInstallationFindings->addFinding(
                     static::CHECK_NAME,
@@ -277,7 +317,7 @@ class AgentOversightAdminTraitsInstallationCheckService extends Service implemen
                     "The controller mounts {$agentOversightAdminTrait->getTraitShortName()}, which needs {$agentOversightAdminTrait->requiredAccess}; "
                     . "whether its access hook {$agentOversightAdminTrait->accessHookMethodName}() refuses other accounts could not be determined ("
                     . get_class($throwable) . ').',
-                    'Check by hand that the hook (and the firewall\'s access_control of the path) admits only that access, then accept the finding in config/app/AI/installationCheck.php.'
+                    'Check by hand that the hook (and the firewall\'s access_control of the path) admits only that access, then ' . $acceptHint
                 );
                 return;
             }
@@ -292,15 +332,15 @@ class AgentOversightAdminTraitsInstallationCheckService extends Service implemen
                 . "{$agentOversightAdminTrait->accessHookMethodName}() lets {$agentOversightProbeAccount->description} through"
                 . ($hookIsTheTraitsOwn ? ' (the trait\'s empty default: only the firewall\'s access_control guards the path).' : '.'),
                 "Override {$agentOversightAdminTrait->accessHookMethodName}() in the controller and throw a ForbiddenException for every account without that access; "
-                . 'a path that access_control already restricts to it: accept the finding in config/app/AI/installationCheck.php.'
+                . 'a path that access_control already restricts to it (or a host whose oversight role differs): ' . $acceptHint
             );
             return;
         }
     }
 
     /**
-     * Whether the access hook refuses a probe account with the one role `$probeRoleName`: true when it throws a refusal
-     * (403 or 401), false when it returns.
+     * Whether the access hook refuses a probe account with the one role `$probeRoleName` ({@see buildProbeAccount()}):
+     * true when it throws a refusal (403 or 401), false when it returns. Judges the role probes; override point.
      *
      * @throws Throwable any other throwable of the hook (it cannot be judged outside a request)
      */
@@ -355,6 +395,37 @@ class AgentOversightAdminTraitsInstallationCheckService extends Service implemen
         $account->id = static::PROBE_ACCOUNT_ID;
         $account->roles = $roles;
         return $account;
+    }
+
+    /**
+     * Whether the host accepts the findings of `$agentOversightAdminTrait`: its short name or its class name is listed
+     * in {@see SETTING_ACCEPTED_OVERSIGHT_ADMIN_TRAITS}. Override point.
+     */
+    protected function isOversightAdminTraitAccepted(AgentOversightAdminTrait $agentOversightAdminTrait): bool
+    {
+        $acceptedNames = $this->readAcceptedOversightAdminTraitNames();
+        return in_array($agentOversightAdminTrait->getTraitShortName(), $acceptedNames, true)
+            || in_array(ltrim($agentOversightAdminTrait->traitClassName, '\\'), $acceptedNames, true);
+    }
+
+    /**
+     * The names of {@see SETTING_ACCEPTED_OVERSIGHT_ADMIN_TRAITS} (class names without a leading backslash); [] when unset.
+     *
+     * @return string[]
+     */
+    protected function readAcceptedOversightAdminTraitNames(): array
+    {
+        $configuredNames = Config::getSetting(static::SETTING_ACCEPTED_OVERSIGHT_ADMIN_TRAITS);
+        if (!is_array($configuredNames)) {
+            return [];
+        }
+        $acceptedNames = [];
+        foreach ($configuredNames as $configuredName) {
+            if (is_string($configuredName) && $configuredName !== '') {
+                $acceptedNames[] = ltrim($configuredName, '\\');
+            }
+        }
+        return $acceptedNames;
     }
 
     /** Whether the controller's access hook is still the one the trait declares (not overridden) */

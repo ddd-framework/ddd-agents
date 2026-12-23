@@ -52,7 +52,9 @@ the agent without the oversight right: its roles in `oversightAgentUserProbeRole
 `config/app/AI/installationCheck.php`, or `buildAgentUserProbeAccountsWithoutOversightRight()`; without it one WARNING
 names the uncovered case) and warns when one passes (the empty default included: then only `access_control` guards the path) or when the hook
 cannot be called outside a request (the finding names the trait and the access it needs). A host whose oversight role
-is another accepts the finding in `config/app/AI/installationCheck.php`; its own oversight traits join through a
+is another lists the trait (short or class name) in `acceptedOversightAdminTraits` of
+`config/app/AI/installationCheck.php`, and `probeAccounts` for the uncovered case (an accepted name is not reported, so
+a suite that fails on WARNING gets green); its own oversight traits join through a
 same-path subclass (`buildOversightAdminTraits()`).
 
 ## The traits and their access hooks

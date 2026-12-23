@@ -14,14 +14,22 @@
   `buildAgentUserProbeAccountsWithoutOversightRight()`. Without such an account the output carries one WARNING
   (subject `probe accounts`) naming the uncovered case; never blocking. Override points:
   `buildProbeAccountsForOversightCheck()` (the probe set per trait, `AgentOversightProbeAccount`,
-  `AgentOversightProbeAccounts`), `buildProbeAccountWithRoles()`, `isProbeAccountRefusedByAccessHookOfController()`.
-  Adoption: a host whose quality or eval hook admits its admins on purpose (admins are its operators) accepts the new
-  finding as before; every host sets `oversightAgentUserProbeRoleNames` (or the override) to remove the uncovered-case
+  `AgentOversightProbeAccounts`), `buildProbeAccountWithRoles()`, `isProbeAccountRefusedByAccessHookOfController()`
+  (every probe), `addFindingsOfMountedTraitForProbeAccounts()`.
+- **Installation check `oversightAdminTraits`: accept list.** `acceptedOversightAdminTraits` of
+  `config/app/AI/installationCheck.php` (`AgentOversightAdminTraitsInstallationCheckService::SETTING_ACCEPTED_OVERSIGHT_ADMIN_TRAITS`)
+  takes trait short names (`BrowserSessionsControllerTrait`) or class names: the trait is not probed or reported, like
+  every accepted name of the installation check; `probeAccounts` accepts the uncovered-case WARNING. The hints name the
+  key. A host whose suite fails on WARNING gets green by accepting. Override point: `isOversightAdminTraitAccepted()`.
+- **Compatible with 3.22.0 subclasses.** `addFindingsOfMountedTrait()` keeps its 3.22.0 signature (the probe set goes to
+  `addFindingsOfMountedTraitForProbeAccounts()`), and the role probes (`AgentOversightProbeAccount::$probeRoleName`) are
+  still judged by `isProbeAccountRefusedByAccessHook()`: an override of either keeps working.
+- **Adoption:** a host whose quality or eval hook admits its admins on purpose (admins are its operators) lists the trait in
+  `acceptedOversightAdminTraits`; every host sets `oversightAgentUserProbeRoleNames` (or the override) to remove the uncovered-case
   line. Until then every host that mounts an oversight trait sees this new WARNING (subject `probe accounts`); a
   host whose `AgentInstallationCheckTestCase` subclass adds WARNING to `getFailingSeverities()` fails its suite until it
-  configures the probe. The package's `installationCheck.php` is replaced whole by the host's file: the key goes into
-  the host's own file. `isProbeAccountRefusedByAccessHook()` stays but is no longer called by the check: a host that
-  overrode it moves the override to `isProbeAccountRefusedByAccessHookOfController()`.
+  configures the probe or lists `probeAccounts` in `acceptedOversightAdminTraits`. The package's `installationCheck.php`
+  is replaced whole by the host's file: the keys go into the host's own file.
 
 ## 3.22.0 (2026-12-23)
 
