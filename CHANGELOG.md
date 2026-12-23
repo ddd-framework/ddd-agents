@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **The line of a move names the spaces as the reader knows them today.** The timeline line of a move (3.22.3) froze
+  both space names in the mover's language; a reader with another language, or a translation added later, kept the old
+  name. The line's text now carries, on a line of its own after the readable line, a data block of both spaces: an HTML
+  comment `<!-- agentSpaceMove {"from":{…},"to":{…}} -->` with `kind` (`SHARED`, `PERSONAL`, `RECORD`, `APPLICATION`),
+  `id`, `key` (`AgentSpace::getWidgetSelfHydrationKey()`) and `name` (the mover's name, the fallback) of each side
+  (`AgentSpaceMoveLine`, `AgentSpaceMoveLineSpace`; read with `AgentSpaceMoveLine::fromTimelineLineText()`). No new
+  column, no DDL. Override point `AgentSpaceMovesService::buildMovedTimelineLine()`; `buildMovedTimelineLineText()`
+  still words the readable line. Web: `ConversationSpaceMoveMarker` names each space through the existing host hook
+  `AgentsEnvironment.readAgentSpaceName(key)` and falls back to the stored name (no hook, a space the hook does not
+  name); `parseSpaceMoveLine()` also answers `fromSpace` / `toSpace` (`SpaceMoveLineSpace`), `parseSpaceMoveDataBlock()`.
+  Lines written before keep rendering from their text. Hosts: update the web package together with the backend — an
+  older web shows a new line as "Moved to another space"; a host reading the row text itself takes the readable line
+  from the text's first line (`AgentSpaceMoveLine::removeDataBlockFromTimelineLineText()`).
+
 ## 3.22.3 (2026-12-23)
 
 ### Fixed

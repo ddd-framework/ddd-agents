@@ -1230,6 +1230,11 @@ After a move the conversation carries a stored line of the move (backend: a `TOO
 renders it as a centered marker "Moved from %fromSpace% to %toSpace%" (`ConversationSpaceMoveMarker`, names read by
 `parseSpaceMoveLine()`, `isSpaceMoveLine()`; "Moved to another space" when the text gives no names), also after a
 reload, in the look of the call marker (its design roles `--agents-call-marker…`). Hosts: translate the two texts.
+A newer line carries a data block of both spaces after its readable line (`<!-- agentSpaceMove {…} -->`;
+`parseSpaceMoveDataBlock()`, `SpaceMoveLineSpace`: `kind`, `agentSpaceId`, `agentSpaceKey`, `name`): the marker then
+names each space as the application names it for the reader today, through `AgentsEnvironment.readAgentSpaceName(key)`
+(the hook the header of a widget of another space reads), and keeps the stored name without the hook, for a space the
+hook does not name, and on an older line without the block.
 
 With the personal space beside the application's own spaces (backend setting `personal.besideApplicationSpaces`) a
 personal conversation may carry a working context, one of the application's spaces the owner is looking at

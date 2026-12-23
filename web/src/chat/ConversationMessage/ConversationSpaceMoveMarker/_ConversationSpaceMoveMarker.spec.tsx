@@ -1,22 +1,30 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import React, { createRef } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { getAgentsEnvironment, setAgentsEnvironment } from "../../../provider/environment";
 import { AgentsConversationClientProvider } from "../../../client/AgentsConversationClientContext";
 import { createInMemoryAgentsConversationClient } from "../../../client/testing/createInMemoryAgentsConversationClient";
 import { ConversationWidgetContext, defaultConversationWidgetCallbacks } from "../../../renderer/ConversationWidgetCallbacksContext";
 import type { ChatMessage } from "../../chat-message";
 import { ConversationMessageList } from "../../ConversationMessageList/ConversationMessageList";
-import { AGENT_SPACE_MOVED_ROW_LABEL, isSpaceMoveLine, parseSpaceMoveLine } from "./space-move-line";
+import { AGENT_SPACE_MOVED_ROW_LABEL, isSpaceMoveLine, parseSpaceMoveDataBlock, parseSpaceMoveLine } from "./space-move-line";
 
 /**
  * A move of the conversation into another space writes a stored line (a TOOL_MESSAGE the model never reads, labelled
  * `platform:AGENT_SPACE_MOVED`): the chat shows it as a marker naming both spaces, also after a reload.
  */
 describe("ConversationSpaceMoveMarker — the line of a move into another space", () => {
+  const environmentBeforeThisSpec = getAgentsEnvironment();
   afterEach(() => {
     cleanup();
+    setAgentsEnvironment(environmentBeforeThisSpec);
   });
+
+  /** A newer stored line: the readable line, then the data block of both spaces (backend `AgentSpaceMoveLine`). */
+  const LINE_WITH_DATA_BLOCK =
+    'Conversation moved from "Persönlich" to "Team".\n' +
+    '<!-- agentSpaceMove {"from":{"kind":"PERSONAL","id":12,"key":12,"name":"Persönlich"},"to":{"kind":"SHARED","id":34,"key":9034,"name":"Team \\u003Cb\\u003E"}} -->';
 
   const moveLineOf = (lineText: string): ChatMessage => ({
     id: 21,
@@ -48,8 +56,10 @@ describe("ConversationSpaceMoveMarker — the line of a move into another space"
     expect(parseSpaceMoveLine('Conversation moved from "Personal" to "Team \\"Sales\\" to go".')).toEqual({
       fromSpaceName: "Personal",
       toSpaceName: 'Team "Sales" to go',
+      fromSpace: null,
+      toSpace: null,
     });
-    expect(parseSpaceMoveLine("Something else.")).toEqual({ fromSpaceName: null, toSpaceName: null });
+    expect(parseSpaceMoveLine("Something else.")).toEqual({ fromSpaceName: null, toSpaceName: null, fromSpace: null, toSpace: null });
     expect(isSpaceMoveLine(moveLineOf("x"))).toBe(true);
     expect(isSpaceMoveLine({ ...moveLineOf("x"), signalSource: "platform:OTHER" })).toBe(false);
   });
@@ -69,5 +79,47 @@ describe("ConversationSpaceMoveMarker — the line of a move into another space"
   it("degrades to a line without names for a text of another shape", () => {
     renderHistory([moveLineOf("moved")]);
     expect(screen.getByTestId("conversation-space-move-marker")).toHaveTextContent("Moved to another space");
+  });
+
+  it("reads both spaces from the data block of a newer line; an older line or a broken block has none", () => {
+    expect(parseSpaceMoveLine(LINE_WITH_DATA_BLOCK)).toEqual({
+      fromSpaceName: "Persönlich",
+      toSpaceName: "Team <b>",
+      fromSpace: { kind: "PERSONAL", agentSpaceId: 12, agentSpaceKey: 12, name: "Persönlich" },
+      toSpace: { kind: "SHARED", agentSpaceId: 34, agentSpaceKey: 9034, name: "Team <b>" },
+    });
+    expect(parseSpaceMoveDataBlock('Conversation moved from "A" to "B".')).toBeNull();
+    expect(parseSpaceMoveDataBlock('moved\n<!-- agentSpaceMove {"from":1} -->')).toBeNull();
+    expect(parseSpaceMoveDataBlock("moved\n<!-- agentSpaceMove {broken} -->")).toBeNull();
+  });
+
+  it("names the spaces as the application names them for the reader today, by the stored keys", async () => {
+    const readAgentSpaceName = vi.fn(async (agentSpaceKey: number) => (agentSpaceKey === 12 ? "Personal" : agentSpaceKey === 9034 ? "Sales team" : undefined));
+    setAgentsEnvironment({ ...environmentBeforeThisSpec, readAgentSpaceName });
+    renderHistory([moveLineOf(LINE_WITH_DATA_BLOCK)]);
+    await waitFor(() => expect(screen.getByTestId("conversation-space-move-marker")).toHaveTextContent("Moved from Personal to Sales team"));
+    expect(readAgentSpaceName).toHaveBeenCalledWith(12, expect.any(AbortSignal));
+    expect(readAgentSpaceName).toHaveBeenCalledWith(9034, expect.any(AbortSignal));
+    expect(screen.queryByText(/agentSpaceMove/)).toBeNull();
+  });
+
+  it("keeps the stored name of a space the reader's application does not know, and without the hook", async () => {
+    const readAgentSpaceName = vi.fn(async (agentSpaceKey: number) => (agentSpaceKey === 12 ? "Personal" : undefined));
+    setAgentsEnvironment({ ...environmentBeforeThisSpec, readAgentSpaceName });
+    renderHistory([moveLineOf(LINE_WITH_DATA_BLOCK)]);
+    await waitFor(() => expect(screen.getByTestId("conversation-space-move-marker")).toHaveTextContent("Moved from Personal to Team <b>"));
+    cleanup();
+
+    setAgentsEnvironment({ ...environmentBeforeThisSpec, readAgentSpaceName: undefined });
+    renderHistory([moveLineOf(LINE_WITH_DATA_BLOCK)]);
+    expect(screen.getByTestId("conversation-space-move-marker")).toHaveTextContent("Moved from Persönlich to Team <b>");
+  });
+
+  it("an older line without data block keeps rendering from its text and reads no name", () => {
+    const readAgentSpaceName = vi.fn(async () => "never");
+    setAgentsEnvironment({ ...environmentBeforeThisSpec, readAgentSpaceName });
+    renderHistory([moveLineOf('Conversation moved from "Personal" to "Shared with the team".')]);
+    expect(screen.getByTestId("conversation-space-move-marker")).toHaveTextContent("Moved from Personal to Shared with the team");
+    expect(readAgentSpaceName).not.toHaveBeenCalled();
   });
 });

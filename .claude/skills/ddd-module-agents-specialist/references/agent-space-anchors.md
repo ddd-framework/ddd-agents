@@ -370,6 +370,20 @@ a failure is logged and never stops the move. The web chat renders it as a cente
 stays model-only. Override point: `buildMovedTimelineLineText()` (keep the shape, or the marker shows "Moved to another
 space").
 
+*The spaces of the line.* After the readable line the text carries, on a line of its own, a data block of both spaces
+(`AgentSpaceMoveLine`, `AgentSpaceMoveLineSpace`): an HTML comment `<!-- agentSpaceMove {"from":{…},"to":{…}} -->`
+(`AgentSpaceMoveLine::DATA_BLOCK_PREFIX`) whose sides hold `kind` (`SHARED`, `PERSONAL`, `RECORD`, or
+`AgentSpaceMoveLineSpace::KIND_APPLICATION` for a space without an anchor; null without a space), `id`, `key`
+(`AgentSpace::getWidgetSelfHydrationKey()`) and `name` (the mover's name). No column of its own (the message row has
+none for it, no DDL); the JSON escapes `<`, `>`, `&`, so a name never ends the comment. Read it with
+`AgentSpaceMoveLine::fromTimelineLineText()` (null for a line written before the block existed),
+`AgentSpaceMoveLine::removeDataBlockFromTimelineLineText()` for the readable line. Writer:
+`buildMovedTimelineLineTextWithSpaces()`; override point `buildMovedTimelineLine()` (the sides,
+`buildMovedTimelineLineSpace()`); a failure to build the block writes the readable line alone. The web marker names
+each space through the host hook `AgentsEnvironment.readAgentSpaceName(key)` (the one the header of a widget of
+another space reads) in the reader's language today, and falls back to the stored name: without the hook, for a space
+the hook does not name, and for an older line without the block (its names come from the readable line).
+
 **Memories never move.** The memories of a space (BUSINESS scope) stay with the source space; the owner's own memories
 (USER scope) hold everywhere they held. The preview says so (`sourceSpaceMemoriesStayBehind`).
 

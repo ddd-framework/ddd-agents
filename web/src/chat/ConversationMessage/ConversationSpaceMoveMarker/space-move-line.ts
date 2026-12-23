@@ -6,10 +6,27 @@ import type { ChatMessage } from "../../chat-message";
  */
 export const AGENT_SPACE_MOVED_ROW_LABEL = "platform:AGENT_SPACE_MOVED";
 
-/** The two space names of a move's timeline line; null names when the stored text has another shape. */
+/**
+ * One side of a move as the line's data block stores it (backend `AgentSpaceMoveLineSpace`): kind (`SHARED`, `PERSONAL`,
+ * `RECORD`, `APPLICATION`; null without a space), id, the key the host reads the name by
+ * (`AgentsEnvironment.readAgentSpaceName`) and the name the mover saw.
+ */
+export interface SpaceMoveLineSpace {
+  kind: string | null;
+  agentSpaceId: number | null;
+  agentSpaceKey: number | null;
+  name: string;
+}
+
+/**
+ * The two spaces of a move's timeline line: the stored names (null when the stored text has another shape) and, on a
+ * line written with its data block, both spaces (null on an older line).
+ */
 export interface SpaceMoveLine {
   fromSpaceName: string | null;
   toSpaceName: string | null;
+  fromSpace?: SpaceMoveLineSpace | null;
+  toSpace?: SpaceMoveLineSpace | null;
 }
 
 /** Whether the row is the timeline line of a move into another space. */
@@ -28,14 +45,52 @@ const parseJsonString = (jsonString: string): string | null => {
   }
 };
 
+/** The data block after the readable line: `<!-- agentSpaceMove {"from":{…},"to":{…}} -->` (backend `AgentSpaceMoveLine`). */
+const SPACE_MOVE_DATA_BLOCK_PATTERN = /<!--\s*agentSpaceMove\s+(\{.*\})\s*-->/s;
+
+const readSpaceMoveLineSpace = (sideData: unknown): SpaceMoveLineSpace | null => {
+  if (typeof sideData !== "object" || sideData === null) return null;
+  const { kind, id, key, name } = sideData as Record<string, unknown>;
+  if (typeof name !== "string") return null;
+  return {
+    kind: typeof kind === "string" ? kind : null,
+    agentSpaceId: typeof id === "number" && Number.isInteger(id) ? id : null,
+    agentSpaceKey: typeof key === "number" && Number.isInteger(key) ? key : null,
+    name,
+  };
+};
+
+/** Both spaces of the line's data block; null for a text without a readable block (a line written before it existed). */
+export const parseSpaceMoveDataBlock = (messageText: string | null | undefined): { fromSpace: SpaceMoveLineSpace; toSpace: SpaceMoveLineSpace } | null => {
+  const match = SPACE_MOVE_DATA_BLOCK_PATTERN.exec(messageText ?? "");
+  if (match === null) return null;
+  try {
+    const lineData: unknown = JSON.parse(match[1]);
+    if (typeof lineData !== "object" || lineData === null) return null;
+    const fromSpace = readSpaceMoveLineSpace((lineData as Record<string, unknown>).from);
+    const toSpace = readSpaceMoveLineSpace((lineData as Record<string, unknown>).to);
+    return fromSpace !== null && toSpace !== null ? { fromSpace, toSpace } : null;
+  } catch {
+    return null;
+  }
+};
+
+const nonBlankOrNull = (name: string | null | undefined): string | null => (name !== undefined && name !== null && name.trim() !== "" ? name : null);
+
 /**
- * The names of the stored line `Conversation moved from "<from>" to "<to>".` (`AgentSpaceMovesService::MOVED_TIMELINE_LINE_TEXT`,
- * each name a JSON string); a text of another shape (an application's own line) gives no names.
+ * The spaces of the stored line `Conversation moved from "<from>" to "<to>".` (`AgentSpaceMovesService::MOVED_TIMELINE_LINE_TEXT`,
+ * each name a JSON string), followed on a newer line by its data block: the names come from the block, else from the
+ * readable line; a text of another shape without a block (an application's own line) gives no names.
  */
 export const parseSpaceMoveLine = (messageText: string | null | undefined): SpaceMoveLine => {
-  const match = SPACE_MOVE_LINE_PATTERN.exec((messageText ?? "").trim());
-  if (match === null) return { fromSpaceName: null, toSpaceName: null };
-  const fromSpaceName = parseJsonString(match[1]);
-  const toSpaceName = parseJsonString(match[2]);
-  return fromSpaceName !== null && toSpaceName !== null ? { fromSpaceName, toSpaceName } : { fromSpaceName: null, toSpaceName: null };
+  const text = messageText ?? "";
+  const dataBlock = parseSpaceMoveDataBlock(text);
+  const readableLine = text.replace(SPACE_MOVE_DATA_BLOCK_PATTERN, "").trim();
+  const match = SPACE_MOVE_LINE_PATTERN.exec(readableLine);
+  const lineFromSpaceName = match !== null ? parseJsonString(match[1]) : null;
+  const lineToSpaceName = match !== null ? parseJsonString(match[2]) : null;
+  const fromSpaceName = nonBlankOrNull(dataBlock?.fromSpace.name) ?? lineFromSpaceName;
+  const toSpaceName = nonBlankOrNull(dataBlock?.toSpace.name) ?? lineToSpaceName;
+  const names = fromSpaceName !== null && toSpaceName !== null ? { fromSpaceName, toSpaceName } : { fromSpaceName: null, toSpaceName: null };
+  return { ...names, fromSpace: dataBlock?.fromSpace ?? null, toSpace: dataBlock?.toSpace ?? null };
 };

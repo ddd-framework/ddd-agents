@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Integration\AgentSpaces\Anchors;
 
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
+use DDD\Domain\AI\Entities\AgentSpaces\AgentSpaceMoveLine;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpaces;
 use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceAnchor;
 use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceConversationsFilter;
@@ -533,9 +534,18 @@ class AgentSpaceAnchorsDatabaseTest extends DatabaseTestCase
         self::assertNotSame('', $personalSpaceName);
         self::assertSame(
             sprintf(AgentSpaceMovesService::MOVED_TIMELINE_LINE_TEXT, json_encode($personalSpaceName, JSON_UNESCAPED_UNICODE), json_encode($sharedSpaceName, JSON_UNESCAPED_UNICODE)),
-            $timelineLineRow['message'],
+            AgentSpaceMoveLine::removeDataBlockFromTimelineLineText($timelineLineRow['message']),
             'names both spaces'
         );
+        $agentSpaceMoveLine = AgentSpaceMoveLine::fromTimelineLineText($timelineLineRow['message']);
+        self::assertNotNull($agentSpaceMoveLine, 'the text carries both spaces as a data block');
+        self::assertSame(AgentSpaceAnchor::KIND_PERSONAL, $agentSpaceMoveLine->fromSpace->kind);
+        self::assertSame($firstPersonalAgentSpaceId, $agentSpaceMoveLine->fromSpace->agentSpaceId);
+        self::assertSame($firstPersonalAgentSpaceId, $agentSpaceMoveLine->fromSpace->agentSpaceKey, 'the key a client reads the name by');
+        self::assertSame($personalSpaceName, $agentSpaceMoveLine->fromSpace->name);
+        self::assertSame(AgentSpaceAnchor::KIND_SHARED, $agentSpaceMoveLine->toSpace->kind);
+        self::assertSame($sharedAgentSpaceId, $agentSpaceMoveLine->toSpace->agentSpaceId);
+        self::assertSame($sharedSpaceName, $agentSpaceMoveLine->toSpace->name);
         self::assertSame($sharedAgentSpaceId, (int)$this->findStoredRow(DBAIConversationModel::getTableName(), 471)['agentSpaceId']);
     }
 

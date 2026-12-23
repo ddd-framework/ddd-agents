@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Services\AgentSpaces;
 
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
+use DDD\Domain\AI\Entities\AgentSpaces\AgentSpaceMoveLine;
+use DDD\Domain\AI\Entities\AgentSpaces\AgentSpaceMoveLineSpace;
 use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceAnchor;
 use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceKey;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentApplicationWording;
@@ -64,12 +66,14 @@ use Throwable;
  *   writes that column alone, with one guarded statement (`… WHERE id = ? AND agentSpaceId = <old space>`); the entity
  *   registry forgets the row; the claim is released. Then the conversation gets a TIMELINE LINE the person reads
  *   (who reads the conversation sees that it was moved, from which space into which; {@see self::appendMovedTimelineLine()}:
- *   a row the model never reads, kept on reload) and — with `$driveTurn` — one SIGNAL and one turn: the model
+ *   a row the model never reads, kept on reload; its text carries kind, id and key of both spaces as a data block,
+ *   {@see AgentSpaceMoveLine}, so a client names them in its reader's language) and — with `$driveTurn` — one SIGNAL and one turn: the model
  *   learns which space it works in now ({@see self::buildMovedSignalText()}). A step admitted before the move and run
  *   after it is refused (its space differs from the stored one: {@see AgentSpaceAnchorsService::findReasonAgainstToolCall()}).
  *
  * Override points: {@see self::isMoveIntoSharedSpaceAllowed()}, {@see self::isMoveIntoApplicationAgentSpaceAllowed()},
- * {@see self::buildMovedSignalText()}, {@see self::buildMovedTimelineLineText()}, {@see self::findReasonAgainstMove()},
+ * {@see self::buildMovedSignalText()}, {@see self::buildMovedTimelineLineText()}, {@see self::buildMovedTimelineLine()},
+ * {@see self::findReasonAgainstMove()},
  * {@see self::findReasonAgainstMoveToApplicationAgentSpace()}.
  */
 class AgentSpaceMovesService extends Service
@@ -403,8 +407,9 @@ class AgentSpaceMovesService extends Service
     /**
      * The timeline line of a move ({@see self::buildMovedTimelineLineText()}), before the move's signal: a TOOL_MESSAGE
      * row labelled `platform:AGENT_SPACE_MOVED` ({@see AIConversationMessagesService::appendPlatformTimelineLineAsInboundWriter()})
-     * — the person reads it in the chat and after a reload, the model never reads it (its signal tells it). A failure
-     * is logged and never undoes or stops the move.
+     * — the person reads it in the chat and after a reload, the model never reads it (its signal tells it). The text
+     * carries the spaces as a data block after the readable line ({@see self::buildMovedTimelineLineTextWithSpaces()}).
+     * A failure is logged and never undoes or stops the move.
      */
     protected function appendMovedTimelineLine(AIConversation $aIConversation, int $fromAgentSpaceId): void
     {
@@ -413,7 +418,7 @@ class AgentSpaceMovesService extends Service
             $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
             $aIConversationMessagesService->appendPlatformTimelineLineAsInboundWriter(
                 $aIConversation,
-                $this->buildMovedTimelineLineText($fromAgentSpaceId, (int)$aIConversation->agentSpaceId),
+                $this->buildMovedTimelineLineTextWithSpaces($fromAgentSpaceId, (int)$aIConversation->agentSpaceId),
                 static::MOVED_TIMELINE_LINE_REASON
             );
         } catch (Throwable $throwable) {
@@ -581,6 +586,75 @@ class AgentSpaceMovesService extends Service
             json_encode($this->findNameOfAgentSpaceForMove($fromAgentSpaceId, 'previous space'), $jsonFlags),
             json_encode($this->findNameOfAgentSpaceForMove($toAgentSpaceId, 'new space'), $jsonFlags)
         );
+    }
+
+    /**
+     * The stored text of a move's timeline line: the readable line ({@see self::buildMovedTimelineLineText()}), then on
+     * a line of its own the data block of both spaces ({@see self::buildMovedTimelineLine()},
+     * {@see AgentSpaceMoveLine::buildDataBlock()}), from which a client names the spaces in its reader's language. A
+     * failure to build the block leaves the readable line alone.
+     *
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    protected function buildMovedTimelineLineTextWithSpaces(int $fromAgentSpaceId, int $toAgentSpaceId): string
+    {
+        $timelineLineText = $this->buildMovedTimelineLineText($fromAgentSpaceId, $toAgentSpaceId);
+        try {
+            return $this->buildMovedTimelineLine($fromAgentSpaceId, $toAgentSpaceId)->appendDataBlockToTimelineLineText($timelineLineText);
+        } catch (Throwable $throwable) {
+            try {
+                /** @var IssuesLogService $issuesLogService */
+                $issuesLogService = DDDService::instance()->getService(IssuesLogService::class);
+                $issuesLogService->logThrowable($throwable, LogLevel::WARNING, ['fromAgentSpaceId' => $fromAgentSpaceId, 'toAgentSpaceId' => $toAgentSpaceId]);
+            } catch (Throwable) {
+                // the warning never stops the line
+            }
+            return $timelineLineText;
+        }
+    }
+
+    /**
+     * OVERRIDE POINT: the spaces a move's timeline line names in its data block — kind, id, key
+     * ({@see AgentSpace::getWidgetSelfHydrationKey()}) and the name as the readable line gives it.
+     *
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    protected function buildMovedTimelineLine(int $fromAgentSpaceId, int $toAgentSpaceId): AgentSpaceMoveLine
+    {
+        return AgentSpaceMoveLine::ofSpaces(
+            $this->buildMovedTimelineLineSpace($fromAgentSpaceId, 'previous space'),
+            $this->buildMovedTimelineLineSpace($toAgentSpaceId, 'new space')
+        );
+    }
+
+    /**
+     * One side of a move's timeline line: the anchor's kind ({@see AgentSpaceMoveLineSpace::KIND_APPLICATION} without
+     * an anchor), the id, the key and the name ({@see self::findNameOfAgentSpaceForMove()}); kind, id and key null for
+     * a conversation that had no space.
+     *
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    protected function buildMovedTimelineLineSpace(int $agentSpaceId, string $fallbackName): AgentSpaceMoveLineSpace
+    {
+        $agentSpaceMoveLineSpace = new AgentSpaceMoveLineSpace();
+        $agentSpaceMoveLineSpace->name = $this->findNameOfAgentSpaceForMove($agentSpaceId, $fallbackName);
+        if ($agentSpaceId < 1) {
+            return $agentSpaceMoveLineSpace;
+        }
+        $agentSpaceMoveLineSpace->agentSpaceId = $agentSpaceId;
+        $agentSpaceMoveLineSpace->kind = $this->getAgentSpaceAnchorsService()->findAnchorOfAgentSpaceId($agentSpaceId)?->kind
+            ?? AgentSpaceMoveLineSpace::KIND_APPLICATION;
+        $agentSpaceMoveLineSpace->agentSpaceKey = $this->findAgentSpacePastRights($agentSpaceId)?->getWidgetSelfHydrationKey();
+        return $agentSpaceMoveLineSpace;
     }
 
     /**
