@@ -814,8 +814,10 @@ class DBAIConversations extends DBEntitySet
         /** @var AgentAccountRightsService $agentAccountRightsService */
         $agentAccountRightsService = DDDService::instance()->getService(AgentAccountRightsService::class);
         $agentAccountRightsService->applyConversationReadRightsOfReader($readableQueryBuilder, $readerRuleAlias, $readerAccount);
-        // after a host's override of the reader's rule too: never a conversation of another account's personal space
+        // after a host's override of the reader's rule too: never a conversation of another account's personal space, nor
+        // one of a shared space the reader is no member of (unless its own)
         $agentAccountRightsService->applyPersonalAgentSpacesOfOtherAccountsExclusion($readableQueryBuilder, $readerRuleAlias, $readerAccount);
+        $agentAccountRightsService->applySharedAgentSpacesOfNonMembersExclusion($readableQueryBuilder, $readerRuleAlias, $readerAccount);
         if ($readableQueryBuilder->getDQLPart('where') === null) {
             return null;
         }
@@ -957,6 +959,7 @@ class DBAIConversations extends DBEntitySet
         $agentAccountRightsService = DDDService::instance()->getService(AgentAccountRightsService::class);
         $agentAccountRightsService->applyConversationReadRightsOfReader($queryBuilder, $alias, $readerAccount);
         $agentAccountRightsService->applyPersonalAgentSpacesOfOtherAccountsExclusion($queryBuilder, $alias, $readerAccount);
+        $agentAccountRightsService->applySharedAgentSpacesOfNonMembersExclusion($queryBuilder, $alias, $readerAccount);
         return static::normalizePositiveIds($queryBuilder->getQuery()->getSingleColumnResult());
     }
 

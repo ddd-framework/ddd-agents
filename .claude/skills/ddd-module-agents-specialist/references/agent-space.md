@@ -142,7 +142,10 @@ the rights on the host's entity changed later.
 owner rule (`applyAccountReadRights()`), OR — with the package's anchored spaces on — the conversation works in a
 shared space whose audience the account belongs to. Update and delete of a conversation, its messages and a space keep
 the owner rule (`applyUpdateRightsQuery()` of `DBAIConversation`, `DBAIConversationMessage`, `DBAgentSpace`). With
-the shared kind off the read rule is exactly the owner rule. A host whose `applyNonAdminAccountCondition()` joins
+the shared kind off the read rule is exactly the owner rule. Whatever a host's rule adds, a conversation of a shared
+space is read only by the members of its audience, its own account and a reader of every row
+(`AgentAccountRightsService::applySharedAgentSpacesOfNonMembersExclusion()`), one of another account's personal space
+only by its owner and a reader of every row. A host whose `applyNonAdminAccountCondition()` joins
 tables gets the owner rule alone (fail closed) and adds the shared spaces in its override of
 `AgentAccountRightsService::applyConversationReadRightsOfReader()` ([agent-space-anchors.md](agent-space-anchors.md),
 "Rights"; an override of `applyConversationReadRights()` holds for the authenticated paths only). Both methods

@@ -71,7 +71,9 @@ The table: `app:entity:show-sql AgentSpaceAnchor` or the schema diff; the packag
   as searchable only for its members — `AgentSpaceAnchorsService::findAgentSpaceIdsNotSearchableByAccountIdAmong()`
   (the personal spaces of others plus the shared spaces whose audience key is not among the reader's keys, asked
   fresh; with the shared kind off every shared space) is what `DBAIConversations::withoutPersonalAgentSpacesOfOtherAccounts()`
-  and the reader's filter of the search leave out.
+  and the reader's filter of the search leave out. On the read path
+  `AgentAccountRightsService::applySharedAgentSpacesOfNonMembersExclusion()` keeps a non-member out whatever the host's
+  owner rule adds (the own account and a reader of every row keep reading; section "Team spaces").
 - **Write routes and drives**: every path that writes into a conversation on a caller's behalf resolves it under the
   write rights — `AIConversationsService::findWritableByCustomer()` (404 like a missing conversation),
   `AIConversationsService::findUnderUpdateRights()` / `DBAIConversation::findUnderUpdateRights()` (null) — before any
@@ -298,12 +300,17 @@ the space (the customer's name, an icon, a group heading). Every key is one shar
 - **The list** (`GET …/agentSpaces`) offers one choice per key in the hook's order, labelled by the description; the
   first key is the default of a start without a key (unless a kind runs beside the host's spaces).
 - **Read rights:** the members of an audience read its conversations (`applyConversationReadRights()`), never those of
-  another customer's team space; search and recall: section "Rights". The owner rule still holds beside it: the
-  owner of a conversation reads it by id after losing the membership (no work, search or recall there), and a host
-  whose `applyNonAdminAccountCondition()` widens the owner rule (an account hierarchy) widens the read by id into team
-  spaces too — unlike the personal spaces of other accounts, no package exclusion of non-members applies on the read
-  path (the search and the recall leave those spaces out). Such a host adds the member condition in its override of
-  `applyConversationReadRightsOfReader()`.
+  another customer's team space; search and recall: section "Rights". A conversation of a team space is read only by
+  the members of its audience, its own account and a reader of every row (`isAccountReaderOfAllAgentRows()`):
+  `AgentAccountRightsService::applySharedAgentSpacesOfNonMembersExclusion()` — the counterpart of the personal
+  exclusion, applied in the same places (part of `applyConversationReadRightsOfReader()`, again after it in
+  `applyConversationReadRights()` and on the reader paths of `DBAIConversations`), so a host whose
+  `applyNonAdminAccountCondition()` widens the owner rule (an account hierarchy) never reads a team conversation of a
+  space it is no member of, by id or as a message. The reader's audience keys are asked fresh through
+  `findSharedAudienceKeysOfMember()` (the shared kind off or a throwing hook: a member of none, fail closed); the
+  own-account exception compares the row's account with the reader's id itself, never through the host's condition.
+  The owner of a conversation still reads it by id after losing the membership (no work, search or recall there).
+  Nothing changes for a host with one shared space: its members read as before.
 
 ## Shared spaces beside the host's own spaces
 

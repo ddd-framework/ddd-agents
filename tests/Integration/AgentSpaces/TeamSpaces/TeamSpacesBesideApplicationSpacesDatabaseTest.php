@@ -10,6 +10,7 @@ use DDD\Domain\AI\Entities\AgentSpaces\Anchors\AgentSpaceKey;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversation;
+use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessage;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
@@ -31,7 +32,7 @@ use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Tests\Agents\Domain\AI\Services\AgentSpaces\TeamSpaces\ConfiguredAudienceMemberAgentSpaceAnchorsService;
-use DDD\Tests\Agents\Domain\AI\Services\Rights\AgentAccountRightsServiceWithChosenReadersOfAllRowsDouble;
+use DDD\Tests\Agents\Integration\AgentSpaces\WorkingContexts\AccountHierarchyAgentAccountRightsService;
 use DDD\Tests\Agents\Integration\AgentSpaces\WorkingContexts\ApplicationSpacesAgentSpacesService;
 use DDD\Tests\Agents\Integration\AgentSpaces\WorkingContexts\HostSearchableSpacesAgentConversationRecallService;
 use DDD\Tests\Agents\Support\DatabaseTestCase;
@@ -45,6 +46,8 @@ use DDD\Tests\Agents\Support\PackageTestEnvironment;
  * - a member uses, starts in and reads only its own customer's team space; a start without a key stays in the
  *   application's space; the keyed lookup reads only the asked keys; the personal space off keeps the team space;
  * - the search, the recall and the reader's filter never open another customer's team space;
+ * - a host rule wider than the owner rule (an account hierarchy) never reads a team conversation by id for a
+ *   non-member; members, the owner and a reader of every row do;
  * - the working context of a team conversation is checked for the member who writes now;
  * - moves in every direction: only the owner, `confirmSharing` where others read the target, the target checked;
  * - the preview counts the files that stay behind and changes nothing.
@@ -57,6 +60,10 @@ class TeamSpacesBesideApplicationSpacesDatabaseTest extends DatabaseTestCase
 
     protected const int MEMBER_OF_B_ACCOUNT_ID = 33;
 
+    protected const int PARENT_ACCOUNT_ID = 34;
+
+    protected const int SUPPORT_ACCOUNT_ID = 35;
+
     protected const int PROJECT_OF_A_AGENT_SPACE_ID = 71;
 
     protected const int PROJECT_OF_B_AGENT_SPACE_ID = 72;
@@ -64,6 +71,8 @@ class TeamSpacesBesideApplicationSpacesDatabaseTest extends DatabaseTestCase
     protected ConfiguredAudienceMemberAgentSpaceAnchorsService $agentSpaceAnchorsService;
 
     protected ApplicationSpacesAgentSpacesService $agentSpacesService;
+
+    protected AccountHierarchyAgentAccountRightsService $agentAccountRightsService;
 
     protected function setUp(): void
     {
@@ -77,7 +86,9 @@ class TeamSpacesBesideApplicationSpacesDatabaseTest extends DatabaseTestCase
         Config::overrideSettingForTest('AI.agentSpaceAnchors.shared.besideApplicationSpaces', true);
         Config::overrideSettingForTest('AI.agentSpaceAnchors.personal.enabled', true);
         Config::overrideSettingForTest('AI.agentSpaceAnchors.personal.besideApplicationSpaces', true);
-        $this->replaceService(AgentAccountRightsService::class, new AgentAccountRightsServiceWithChosenReadersOfAllRowsDouble());
+        // no group by default: the owner rule; a test makes it an account hierarchy
+        $this->agentAccountRightsService = new AccountHierarchyAgentAccountRightsService();
+        $this->replaceService(AgentAccountRightsService::class, $this->agentAccountRightsService);
         $this->agentSpaceAnchorsService = new ConfiguredAudienceMemberAgentSpaceAnchorsService();
         $this->agentSpaceAnchorsService->audienceKeysByAccountId = [
             self::FIRST_MEMBER_OF_A_ACCOUNT_ID => ['customer-a'],
@@ -97,7 +108,7 @@ class TeamSpacesBesideApplicationSpacesDatabaseTest extends DatabaseTestCase
             self::PROJECT_OF_B_AGENT_SPACE_ID => [self::MEMBER_OF_B_ACCOUNT_ID],
         ];
         $this->replaceService(AgentSpacesService::class, $this->agentSpacesService);
-        foreach ([self::FIRST_MEMBER_OF_A_ACCOUNT_ID, self::SECOND_MEMBER_OF_A_ACCOUNT_ID, self::MEMBER_OF_B_ACCOUNT_ID] as $accountId) {
+        foreach ([self::FIRST_MEMBER_OF_A_ACCOUNT_ID, self::SECOND_MEMBER_OF_A_ACCOUNT_ID, self::MEMBER_OF_B_ACCOUNT_ID, self::PARENT_ACCOUNT_ID, self::SUPPORT_ACCOUNT_ID] as $accountId) {
             $this->insertRow(DBAccountModel::getTableName(), ['id' => $accountId, 'email' => "account$accountId@example.test"]);
         }
         $this->insertAgentSpaceRow(['id' => self::PROJECT_OF_A_AGENT_SPACE_ID, 'accountId' => self::FIRST_MEMBER_OF_A_ACCOUNT_ID]);
@@ -330,6 +341,69 @@ class TeamSpacesBesideApplicationSpacesDatabaseTest extends DatabaseTestCase
         self::assertSame($rowBefore, $this->findStoredRow(DBAIConversationModel::getTableName(), 841), 'the preview changes nothing');
     }
 
+    public function testAnAccountHierarchyNeverReadsATeamConversationOfASpaceTheReaderIsNoMemberOf(): void
+    {
+        // the parent account reads the rows of every account of its group, and is a member of no team space
+        $this->agentAccountRightsService->groupAccountIds = [self::PARENT_ACCOUNT_ID, self::FIRST_MEMBER_OF_A_ACCOUNT_ID, self::MEMBER_OF_B_ACCOUNT_ID];
+        $this->agentAccountRightsService->readerOfAllRowsAccountIds = [self::SUPPORT_ACCOUNT_ID];
+        [$teamOfAAgentSpaceId, $teamOfBAgentSpaceId] = $this->createTeamSpaces();
+        $this->insertConversationWithMessage(851, self::FIRST_MEMBER_OF_A_ACCOUNT_ID, $teamOfAAgentSpaceId);
+        $this->insertConversationWithMessage(852, self::MEMBER_OF_B_ACCOUNT_ID, $teamOfBAgentSpaceId);
+        $this->insertConversationWithMessage(853, self::FIRST_MEMBER_OF_A_ACCOUNT_ID, self::PROJECT_OF_A_AGENT_SPACE_ID);
+        $this->insertConversationWithMessage(854, self::FIRST_MEMBER_OF_A_ACCOUNT_ID, null);
+
+        $parentAccount = $this->authenticateAsAccount(self::PARENT_ACCOUNT_ID);
+        self::assertSame([853, 854], $this->findConversationIdsUnderRights(), 'the hierarchy reads the group\'s rows outside the team spaces only');
+        self::assertSame([8530, 8540], $this->findMessageIdsUnderRights(), 'and their transcripts');
+        self::assertNull($this->findConversationByIdUnderRights(851), 'no team conversation by id');
+        self::assertSame([853, 854], $this->getDBAIConversations()->findIdsOfConversationsReadableByAccountAmong([851, 852, 853, 854], $parentAccount), 'the reader path');
+        self::assertSame([853, 854], $this->getSemanticSearchService()->findIdsOfConversationsReadableInSearchScope([851, 852, 853, 854], $parentAccount), 'the reader\'s filter of the search');
+
+        // a member of the group that is also a member of team A reads team A, never team B
+        $this->authenticateAsAccount(self::FIRST_MEMBER_OF_A_ACCOUNT_ID);
+        self::assertSame([851, 853, 854], $this->findConversationIdsUnderRights());
+        // a member of team A outside the group reads team A's conversation
+        $this->authenticateAsAccount(self::SECOND_MEMBER_OF_A_ACCOUNT_ID);
+        self::assertSame([851], $this->findConversationIdsUnderRights());
+        self::assertSame([8510], $this->findMessageIdsUnderRights());
+        // a reader of every row reads all
+        $this->authenticateAsAccount(self::SUPPORT_ACCOUNT_ID);
+        self::assertSame([851, 852, 853, 854], $this->findConversationIdsUnderRights());
+
+        // the owner keeps its own conversation after leaving the audience; the hierarchy still reads none of team A
+        $this->agentSpaceAnchorsService->audienceKeysByAccountId[self::FIRST_MEMBER_OF_A_ACCOUNT_ID] = [];
+        $this->authenticateAsAccount(self::FIRST_MEMBER_OF_A_ACCOUNT_ID);
+        self::assertSame([851, 853, 854], $this->findConversationIdsUnderRights(), 'its own conversation by id, nothing of team B');
+        // a membership granted later opens the team space at the next read (asked fresh)
+        $this->agentSpaceAnchorsService->audienceKeysByAccountId[self::PARENT_ACCOUNT_ID] = ['customer-a'];
+        $this->authenticateAsAccount(self::PARENT_ACCOUNT_ID);
+        self::assertSame([851, 853, 854], $this->findConversationIdsUnderRights());
+        // the shared kind switched off: no member anywhere, the hierarchy reads no team conversation
+        Config::overrideSettingForTest('AI.agentSpaceAnchors.shared.enabled', false);
+        self::assertSame([853, 854], $this->findConversationIdsUnderRights());
+    }
+
+    public function testWithTheConfiguredAudienceAloneMembersReadTheSharedConversationsAsBefore(): void
+    {
+        $this->agentAccountRightsService->groupAccountIds = [self::PARENT_ACCOUNT_ID, self::FIRST_MEMBER_OF_A_ACCOUNT_ID];
+        // the package's default keys hook: the configured key for the members of the configured audience
+        $this->agentSpaceAnchorsService->audienceKeysByAccountId = null;
+        $this->agentSpaceAnchorsService->memberAccountIds = [self::FIRST_MEMBER_OF_A_ACCOUNT_ID, self::SECOND_MEMBER_OF_A_ACCOUNT_ID];
+        $firstMember = $this->authenticateAsAccount(self::FIRST_MEMBER_OF_A_ACCOUNT_ID);
+        $sharedAgentSpaceId = (int)$this->agentSpaceAnchorsService->findOrCreateAgentSpaceOfKey(
+            $firstMember,
+            AgentSpaceKey::forShared($this->agentSpaceAnchorsService->getSharedAudienceKey())
+        )->id;
+        $this->insertConversationWithMessage(861, self::FIRST_MEMBER_OF_A_ACCOUNT_ID, $sharedAgentSpaceId);
+
+        self::assertSame([861], $this->findConversationIdsUnderRights(), 'the owner');
+        $this->authenticateAsAccount(self::SECOND_MEMBER_OF_A_ACCOUNT_ID);
+        self::assertSame([861], $this->findConversationIdsUnderRights(), 'a member');
+        self::assertSame([8610], $this->findMessageIdsUnderRights());
+        $this->authenticateAsAccount(self::PARENT_ACCOUNT_ID);
+        self::assertSame([], $this->findConversationIdsUnderRights(), 'the hierarchy outside the audience');
+    }
+
     /** @return int[] the ids of the team spaces of customer A and B, created by a member of each */
     protected function createTeamSpaces(): array
     {
@@ -384,6 +458,27 @@ class TeamSpacesBesideApplicationSpacesDatabaseTest extends DatabaseTestCase
         DBAIConversation::applyReadRightsQuery($queryBuilder);
         $alias = DBAIConversation::getBaseModelAlias();
         return $this->selectIds($queryBuilder, $alias);
+    }
+
+    /** @return int[] */
+    protected function findMessageIdsUnderRights(): array
+    {
+        $queryBuilder = DBAIConversationMessage::createQueryBuilder(true);
+        DBAIConversationMessage::applyReadRightsQuery($queryBuilder);
+        return $this->selectIds($queryBuilder, DBAIConversationMessage::getBaseModelAlias());
+    }
+
+    protected function findConversationByIdUnderRights(int $conversationId): ?AIConversation
+    {
+        $aIConversation = AIConversation::getService()->find($conversationId, false);
+        return $aIConversation instanceof AIConversation ? $aIConversation : null;
+    }
+
+    protected function getDBAIConversations(): DBAIConversations
+    {
+        /** @var DBAIConversations $dBAIConversations */
+        $dBAIConversations = AIConversation::getService()->getEntitySetRepoClassInstance();
+        return $dBAIConversations;
     }
 
     /** @return int[] */

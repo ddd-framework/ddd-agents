@@ -45,7 +45,10 @@ class AgentAccountRightsService extends Service
      * The read rights of a conversation row and of its transcript (messages): {@see applyAccountReadRights()}, OR the
      * conversation works in a shared space of an audience the account belongs to
      * ({@see AgentSpaceAnchorsService::findSharedAgentSpaceIdsOfMember()}) — its members read the conversations of that
-     * space. Without such a space (the shared kind off, or no member) exactly {@see applyAccountReadRights()}. Only
+     * space. Without such a space (the shared kind off, or no member) exactly {@see applyAccountReadRights()}. A
+     * conversation of a shared space is never read by a non-member through a wider owner rule
+     * ({@see applySharedAgentSpacesOfNonMembersExclusion()}), one of another account's personal space never
+     * ({@see applyPersonalAgentSpacesOfOtherAccountsExclusion()}). Only
      * reads: update and delete keep the owner rule. An application whose {@see applyNonAdminAccountCondition()} joins
      * further tables gets the owner rule alone here (fail closed) and adds the shared spaces in an override of this
      * method. For the authenticated account: delegates to {@see applyConversationReadRightsOfReader()}.
@@ -64,6 +67,7 @@ class AgentAccountRightsService extends Service
         $isRuleApplied = $this->applyConversationReadRightsOfReader($queryBuilder, $baseModelAlias, $authAccount, $conversationRelation);
         // once more after the reader's rule: a host's override of that rule never widens past it (no-op when applied)
         $this->applyPersonalAgentSpacesOfOtherAccountsExclusion($queryBuilder, $baseModelAlias, $authAccount, $conversationRelation);
+        $this->applySharedAgentSpacesOfNonMembersExclusion($queryBuilder, $baseModelAlias, $authAccount, $conversationRelation);
         return $isRuleApplied;
     }
 
@@ -123,14 +127,96 @@ class AgentAccountRightsService extends Service
     }
 
     /**
+     * A conversation of a SHARED space (a team space) is read only by the members of its audience, by its own account
+     * (the owner keeps reading its own conversation by id after leaving the audience — no work, search or recall there)
+     * and by a reader of every row ({@see isAccountReaderOfAllAgentRows()}) — whatever the application's read rule adds
+     * (an account hierarchy whose {@see applyNonAdminAccountCondition()} reads the rows of other accounts). The
+     * counterpart of {@see applyPersonalAgentSpacesOfOtherAccountsExclusion()}, applied in the same places (part of
+     * {@see applyConversationReadRightsOfReader()}, again after it in {@see applyConversationReadRights()} and on the
+     * reader paths of {@see \DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations}), so a host's override of the rule
+     * cannot widen it; a second call on the same query and alias adds nothing.
+     *
+     * The audience keys of the reader are asked fresh through the host hook
+     * ({@see AgentSpaceAnchorsService::findSharedAudienceKeysOfMember()}): with the shared kind switched off or an
+     * exception of the hook the reader is a member of none (fail closed, like the search). Nothing while the anchor
+     * table is missing (no shared space exists then). A conversation without a space, or in a space without a SHARED
+     * anchor, keeps its rule. The owner exception compares the row's account with the reader's id itself, never through
+     * the application's account condition.
+     *
+     * @param DoctrineQueryBuilder $queryBuilder
+     * @param string $baseModelAlias
+     * @param Account $readerAccount the account whose rights apply
+     * @param string|null $conversationRelation null = the row is the conversation, else the relation to it
+     * @return bool whether the condition is on the query (added now or before)
+     */
+    public function applySharedAgentSpacesOfNonMembersExclusion(
+        DoctrineQueryBuilder &$queryBuilder,
+        string $baseModelAlias,
+        Account $readerAccount,
+        ?string $conversationRelation = null
+    ): bool {
+        if (!isset($readerAccount->id) || $this->isAccountReaderOfAllAgentRows($readerAccount)) {
+            return false;
+        }
+        $anchorAlias = "{$baseModelAlias}_shared_anchor_rights";
+        $whereCondition = $queryBuilder->getDQLPart('where');
+        if ($whereCondition !== null && str_contains((string)$whereCondition, " $anchorAlias WHERE ")) {
+            return true;
+        }
+        /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
+        $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
+        if (!$agentSpaceAnchorsService->isAnchorTableAvailable()) {
+            return false;
+        }
+        $agentSpaceIdExpression = "$baseModelAlias.agentSpaceId";
+        $accountIdExpression = "$baseModelAlias.accountId";
+        if ($conversationRelation !== null) {
+            $conversationSharedRightsAlias = "{$baseModelAlias}_{$conversationRelation}_shared_rights";
+            $queryBuilder->leftJoin("$baseModelAlias.$conversationRelation", $conversationSharedRightsAlias);
+            $agentSpaceIdExpression = "$conversationSharedRightsAlias.agentSpaceId";
+            $accountIdExpression = "$conversationSharedRightsAlias.accountId";
+        }
+        $memberAudienceKeys = $this->findSharedAudienceKeysOfReader($readerAccount);
+        $anchorModelClass = AgentSpaceAnchor::getRepoClassInstance()::BASE_ORM_MODEL;
+        $nonMemberAnchorCondition = "$anchorAlias.kind = :rights_shared_anchor_kind";
+        if ($memberAudienceKeys !== []) {
+            $nonMemberAnchorCondition .= " AND $anchorAlias.sharedAudienceKey NOT IN (:rights_shared_anchor_member_keys)";
+            $queryBuilder->setParameter('rights_shared_anchor_member_keys', $memberAudienceKeys);
+        }
+        $queryBuilder->andWhere(
+            "($agentSpaceIdExpression IS NULL OR $accountIdExpression = :rights_shared_anchor_reader_id"
+            . " OR $agentSpaceIdExpression NOT IN (SELECT $anchorAlias.agentSpaceId FROM $anchorModelClass $anchorAlias WHERE $nonMemberAnchorCondition))"
+        )
+            ->setParameter('rights_shared_anchor_kind', AgentSpaceAnchor::KIND_SHARED)
+            ->setParameter('rights_shared_anchor_reader_id', (int)$readerAccount->id);
+        return true;
+    }
+
+    /**
+     * The audience keys `$readerAccount` is a member of for {@see applySharedAgentSpacesOfNonMembersExclusion()}: asked
+     * fresh through the host hook ({@see AgentSpaceAnchorsService::findSharedAudienceKeysOfMember()}; none while the
+     * shared kind is off or the hook throws).
+     *
+     * @param Account $readerAccount
+     * @return string[]
+     */
+    protected function findSharedAudienceKeysOfReader(Account $readerAccount): array
+    {
+        /** @var AgentSpaceAnchorsService $agentSpaceAnchorsService */
+        $agentSpaceAnchorsService = DDDService::instance()->getService(AgentSpaceAnchorsService::class);
+        return $agentSpaceAnchorsService->findSharedAudienceKeysOfMember($readerAccount);
+    }
+
+    /**
      * {@see applyConversationReadRights()} for the reader `$readerAccount` instead of the authenticated account: the
      * rights of the account a turn or a tool call acts for (a worker has no request, and its authenticated account
      * need not be the reader), e.g. the search across the spaces of other accounts where the space does not authorize
      * the read ({@see \DDD\Domain\AI\Services\Conversations\SemanticSearchService::findIdsOfConversationsReadableInSearchScope()}).
      * {@see applyConversationReadRights()} delegates here with the authenticated account, so a host that customises the
      * conversation read rule overrides THIS method and its rule holds on both paths. The rule is
-     * {@see applyConversationReadRuleOfReader()} AND {@see applyPersonalAgentSpacesOfOtherAccountsExclusion()}; the
-     * module applies the exclusion again after a host's override.
+     * {@see applyConversationReadRuleOfReader()} AND {@see applyPersonalAgentSpacesOfOtherAccountsExclusion()} AND
+     * {@see applySharedAgentSpacesOfNonMembersExclusion()}; the module applies both exclusions again after a host's
+     * override.
      *
      * @param DoctrineQueryBuilder $queryBuilder
      * @param string $baseModelAlias
@@ -146,6 +232,7 @@ class AgentAccountRightsService extends Service
     ): bool {
         $isRuleApplied = $this->applyConversationReadRuleOfReader($queryBuilder, $baseModelAlias, $readerAccount, $conversationRelation);
         $this->applyPersonalAgentSpacesOfOtherAccountsExclusion($queryBuilder, $baseModelAlias, $readerAccount, $conversationRelation);
+        $this->applySharedAgentSpacesOfNonMembersExclusion($queryBuilder, $baseModelAlias, $readerAccount, $conversationRelation);
         return $isRuleApplied;
     }
 

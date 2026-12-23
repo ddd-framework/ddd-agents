@@ -33,6 +33,14 @@
   (`AgentSpaceAnchorsService::findAgentSpaceIdsNotSearchableByAccountIdAmong()`, at the choke point where other
   accounts' personal spaces are left out).
 - `AgentDriveStoresService::findDriveStoreNames()`.
+- **Read rights of team spaces close to non-members:** a conversation of a shared space (and its messages) is read only
+  by the members of its audience, its own account and a reader of every row — also when a host's
+  `applyNonAdminAccountCondition()` widens the owner rule (an account hierarchy no longer reads by id a team
+  conversation of a space it is no member of). New `AgentAccountRightsService::applySharedAgentSpacesOfNonMembersExclusion()`,
+  the counterpart of the personal-space exclusion, applied in the same places (`applyConversationReadRights()`,
+  `applyConversationReadRightsOfReader()`, the reader paths of `DBAIConversations`); membership asked fresh through
+  the audience-keys hook (shared kind off or a throwing hook: none). The owner still reads its own conversation by id
+  after leaving the audience. Unchanged for a host with one shared space and the owner rule.
 - **Web:** client methods `moveConversationToApplicationAgentSpace()` and `previewConversationAgentSpaceMove()` (HTTP
   binding with `hasAgentSpacesRoutes`, polling wrapper), types `ConversationApplicationAgentSpaceMove`,
   `AgentSpaceMoveTarget`, `ConversationAgentSpaceMovePreview`; `useAgentSpaces()` adds
