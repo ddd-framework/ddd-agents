@@ -17,7 +17,11 @@
   `AgentOversightProbeAccounts`), `buildProbeAccountWithRoles()`, `isProbeAccountRefusedByAccessHookOfController()`.
   Adoption: a host whose quality or eval hook admits its admins on purpose (admins are its operators) accepts the new
   finding as before; every host sets `oversightAgentUserProbeRoleNames` (or the override) to remove the uncovered-case
-  line.
+  line. Until then every host that mounts an oversight trait sees this new WARNING (subject `probe accounts`); a
+  host whose `AgentInstallationCheckTestCase` subclass adds WARNING to `getFailingSeverities()` fails its suite until it
+  configures the probe. The package's `installationCheck.php` is replaced whole by the host's file: the key goes into
+  the host's own file. `isProbeAccountRefusedByAccessHook()` stays but is no longer called by the check: a host that
+  overrode it moves the override to `isProbeAccountRefusedByAccessHookOfController()`.
 
 ## 3.22.0 (2026-12-23)
 
