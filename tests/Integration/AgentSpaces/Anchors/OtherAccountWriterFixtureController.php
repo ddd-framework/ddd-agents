@@ -26,8 +26,11 @@ class OtherAccountWriterFixtureController extends SharedConversationWritesFixtur
         return parent::findWritableConversation($aIConversationsService, $aiConversationId);
     }
 
-    /** The statement of a client that sends into the conversation (a message: the signed-in account starts the turn) */
-    public function callStampUIClientOfSend(AIConversation $conversation, string $clientId): void
+    /**
+     * The statement of a client that sends into the conversation (a message: the signed-in account starts the next
+     * turn); a null client id for a send without one (the API, a mobile app)
+     */
+    public function callStampUIClientOfSend(AIConversation $conversation, ?string $clientId): void
     {
         $this->stampUIClientOfConversation($conversation, $clientId, null, true);
     }

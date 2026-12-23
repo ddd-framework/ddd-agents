@@ -46,6 +46,21 @@
   realtime (no listener credential, no mailbox: no push of the conversation, no ring of that account's calls) and follows
   the conversation by polling the run state; its own client tool requests still reach it through that poll. Every
   run-state read (the 2 s poll) costs one more read of the row under the write rights (the reader check).
+  The turn's initiator is bound to the turn, not to the newest send: before, only a send WITH a client id stated it,
+  so within 15 minutes of a parent account's send an owner send without one (API, mobile app, voice) or a scheduled or
+  background turn still targeted the parent's browser (its screen landed in the owner's conversation, its UI state
+  became the owner's `[SIGNAL:ui]`). Now every send of a signed-in account states the initiator of the NEXT turn
+  (`AgentClientPresenceService::recordTurnInitiatorOfSend()`, `NEXT_TURN_INITIATOR_KEY_PREFIX`); the start of a turn of
+  a root conversation (the won run claim, the synchronous admin drive) takes it once
+  (`bindTurnInitiatorOfStartingTurn()`, protected `AIConversationAgentService::bindTurnInitiatorOfStartingTurn()`) or,
+  when no send waits, clears it: the owner's clients. A send during a running turn binds only the next turn.
+  `recordClientStatement()` no longer writes the initiator; `stampUIClientOfConversation()` takes
+  `$startsTheTurnNow` (the start of a new conversation, stated after its drive) and states the initiator also for a
+  send without a client id. A client of another account that states the owner's client id no longer replaces the
+  owner's presence (one entry per conversation, account and client id: `AgentClientPresence::buildUniqueKeyOfClient()`),
+  and the clients of one account no longer push another account's out (`MAX_CLIENTS_PER_ACCOUNT_IN_CONVERSATION` = 5;
+  `MAX_CLIENTS_PER_CONVERSATION` is now 20, all accounts). What a host sees: a turn resumed after delegated work or a
+  background job targets the owner's clients, also when a parent account's send started it.
 
 ### Changed
 

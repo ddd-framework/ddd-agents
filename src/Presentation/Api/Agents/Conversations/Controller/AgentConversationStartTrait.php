@@ -98,8 +98,9 @@ trait AgentConversationStartTrait
         } finally {
             $agentWorkingContextsService->restoreHeldWorkingContext($heldWorkingContextAgentSpaceIdBefore);
         }
-        // the turn of a new conversation usually runs on a worker: the client's run-state reads stamp it again
-        $this->stampUIClientOfConversation($responseDto->aiConversation, $requestDto->clientId ?? null, $requestDto->uiState ?? null, true);
+        // the turn of a new conversation usually runs on a worker: the client's run-state reads stamp it again; its turn
+        // may have started before this statement, so the starter also becomes the initiator of the running turn
+        $this->stampUIClientOfConversation($responseDto->aiConversation, $requestDto->clientId ?? null, $requestDto->uiState ?? null, true, true);
         $this->hideParentConversationAndLoadedCapabilitiesOnEmbeddedMessages($responseDto->aiConversation);
         return $responseDto;
     }

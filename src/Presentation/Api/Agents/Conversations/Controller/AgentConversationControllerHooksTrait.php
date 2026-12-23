@@ -581,22 +581,31 @@ trait AgentConversationControllerHooksTrait
      * The client is recorded under the SIGNED-IN account ({@see self::findSignedInAccountId()}), never under the
      * conversation's account: a parent account, a reseller or an admin who writes into another account's conversation
      * is a client of their own account there, so a client tool request of the owner's turn never reaches their browser.
-     * Nothing is recorded without a signed-in account. Never fails the request it rides on: a missing cache, a refused
-     * write or a bad value is logged and skipped.
+     * A send (`$isOwnerSend`) states the signed-in account as the initiator of the next turn, with or without a client
+     * id ({@see AgentClientPresenceService::recordTurnInitiatorOfSend()}; `$startsTheTurnNow` for the start of a new
+     * conversation, stated after its drive). Nothing is recorded without a signed-in account. Never fails the request
+     * it rides on: a missing cache, a refused write or a bad value is logged and skipped.
      */
-    protected function stampUIClientOfConversation(AIConversation $conversation, ?string $clientId, ?AgentUIState $agentUIState, bool $isOwnerSend): void
+    protected function stampUIClientOfConversation(AIConversation $conversation, ?string $clientId, ?AgentUIState $agentUIState, bool $isOwnerSend, bool $startsTheTurnNow = false): void
     {
-        if ($clientId === null || $clientId === '' || !isset($conversation->id)) {
+        if (!isset($conversation->id)) {
             return;
         }
         $signedInAccountId = $this->findSignedInAccountId();
         if ($signedInAccountId === null) {
             return;
         }
+        $rootConversationId = (int)($conversation->rootConversationId ?? $conversation->id);
         try {
             $agentClientPresenceService = $this->getAgentClientPresenceService();
+            if ($isOwnerSend) {
+                $agentClientPresenceService->recordTurnInitiatorOfSend($rootConversationId, $signedInAccountId, $startsTheTurnNow);
+            }
+            if ($clientId === null || $clientId === '') {
+                return;
+            }
             $agentClientPresenceService->recordClientStatement(
-                (int)($conversation->rootConversationId ?? $conversation->id),
+                $rootConversationId,
                 $signedInAccountId,
                 $clientId,
                 $agentUIState,
@@ -748,10 +757,13 @@ trait AgentConversationControllerHooksTrait
         return $agentRealtimeChannelService->findListenerCredential($accountId, null);
     }
 
-    /** {@see stampUIClientOfConversation()} for a send that names its conversation by id, read under the caller's write rights */
+    /**
+     * {@see stampUIClientOfConversation()} for a send that names its conversation by id, read under the caller's write
+     * rights; also for a send without a client id (it states the next turn's initiator)
+     */
     protected function stampUIClientOfConversationId(?int $conversationId, ?string $clientId, ?AgentUIState $agentUIState): void
     {
-        if ($conversationId === null || $clientId === null || $clientId === '') {
+        if ($conversationId === null || $this->findSignedInAccountId() === null) {
             return;
         }
         try {

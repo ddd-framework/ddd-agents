@@ -27,8 +27,14 @@ use Throwable;
  *
  * A statement is kept under the account of the person whose client stated it (the signed-in account), never under the
  * conversation's account: a person who may write into another account's conversation (a parent account, a reseller,
- * an admin) is a client of their own account there. A send of the user also states who started the turn
- * ({@see findTurnInitiatorAccountId()}).
+ * an admin) is a client of their own account there; a statement of one account never replaces the statement of another
+ * account's client, also under the same client id.
+ *
+ * The account that started the turn ({@see findTurnInitiatorAccountId()}) is bound to the turn, not to the newest send:
+ * every send of a signed-in account, with or without a client id, states its sender as the initiator of the NEXT turn
+ * ({@see recordTurnInitiatorOfSend()}); the start of a turn (a won run claim, a synchronous drive) takes that sender
+ * as its initiator, or clears the initiator when no send waits (a scheduled, background or system turn: the owner's
+ * clients then) ({@see bindTurnInitiatorOfStartingTurn()}). A send during a running turn never retargets that turn.
  *
  * A client tool request goes to the client {@see findTargetPresence()} picks among the clients of the account that
  * started the turn ({@see findTargetAccountId()}); no fresh statement of that account = no client. Without a shared
@@ -45,8 +51,11 @@ class AgentClientPresenceService extends Service
     /** @var string The prefix of an account's newest statement of a client that shows no conversation */
     public const string ACCOUNT_WITHOUT_CONVERSATION_KEY_PREFIX = 'agent-client-presence-without-conversation-';
 
-    /** @var string The prefix of the account that sent the newest owner input of a conversation (the turn's initiator) */
+    /** @var string The prefix of the account that started the turn of a conversation that runs now (the turn's initiator) */
     public const string TURN_INITIATOR_KEY_PREFIX = 'agent-client-turn-initiator-';
+
+    /** @var string The prefix of the account whose send waits for the next turn of a conversation to start */
+    public const string NEXT_TURN_INITIATOR_KEY_PREFIX = 'agent-client-next-turn-initiator-';
 
     /** @var int How long statements are kept after the last one */
     public const int PRESENCE_TTL_SECONDS = 900;
@@ -54,19 +63,26 @@ class AgentClientPresenceService extends Service
     /** @var int A statement is written again only after this many seconds, unless visibility, route or UI state changed */
     public const int STATEMENT_THROTTLE_SECONDS = 10;
 
-    /** @var int The most clients of one conversation that are kept (the longest unseen leave first) */
-    public const int MAX_CLIENTS_PER_CONVERSATION = 5;
+    /** @var int The most clients of one account that are kept per conversation (the longest unseen leave first) */
+    public const int MAX_CLIENTS_PER_ACCOUNT_IN_CONVERSATION = 5;
+
+    /** @var int The most clients of one conversation that are kept, of all accounts (the longest unseen leave first) */
+    public const int MAX_CLIENTS_PER_CONVERSATION = 20;
 
     /**
      * Records one statement of a client: the first one, a changed visibility, route or UI state, a send of the user,
      * or one after the throttle is written; anything else only refreshes nothing. A value that is no client id is
-     * ignored; the UI state is normalized ({@see AgentUIState::normalize()}), never refused. Never throws.
+     * ignored; the UI state is normalized ({@see AgentUIState::normalize()}), never refused. A statement is kept per
+     * account and client id: a client of another account that states the same client id gets an entry of its own and
+     * never replaces this one; each account keeps its {@see MAX_CLIENTS_PER_ACCOUNT_IN_CONVERSATION} newest clients, so
+     * the statements of one account never push another account's clients out. Never throws. Who started the turn is
+     * stated separately ({@see recordTurnInitiatorOfSend()}).
      *
      * @param int $conversationId the root conversation the client shows
      * @param int $accountId the signed-in account whose client read or sent (never the conversation's account for another person)
      * @param AgentUIState|null $agentUIState what the client reported; null keeps the stated one
-     * @param bool $isOwnerSend whether the statement comes with a send of the user: `$accountId` then also becomes the
-     *                          turn's initiator ({@see findTurnInitiatorAccountId()})
+     * @param bool $isOwnerSend whether the statement comes with a send of the user (the client the user sent from last
+     *                          is the target among the account's clients, {@see AgentClientPresences::pickTargetPresence()})
      */
     public function recordClientStatement(int $conversationId, int $accountId, ?string $clientId, ?AgentUIState $agentUIState, bool $isOwnerSend = false): void
     {
@@ -82,7 +98,7 @@ class AgentClientPresenceService extends Service
             $normalizedUIState = $agentUIState?->normalize();
             $uiStateJson = $normalizedUIState !== null ? static::encodeUIState($normalizedUIState) : null;
             $agentClientPresences = $this->findPresencesOfConversation($conversationId);
-            $agentClientPresence = $agentClientPresences->getByUniqueKey(AgentClientPresence::uniqueKeyStatic($conversationId . '|' . $clientId));
+            $agentClientPresence = $agentClientPresences->getByUniqueKey(AgentClientPresence::buildUniqueKeyOfClient($conversationId, $accountId, (string)$clientId));
             $visible = $normalizedUIState !== null ? $normalizedUIState->visible : $agentClientPresence?->visible;
             $route = $normalizedUIState !== null ? $normalizedUIState->routePath : $agentClientPresence?->route;
             $isChanged = $agentClientPresence === null || $agentClientPresence->visible !== $visible || $agentClientPresence->route !== $route
@@ -93,9 +109,9 @@ class AgentClientPresenceService extends Service
             if ($agentClientPresence === null) {
                 $agentClientPresence = new AgentClientPresence();
                 $agentClientPresence->conversationId = $conversationId;
+                $agentClientPresence->accountId = $accountId;
                 $agentClientPresence->clientId = (string)$clientId;
             }
-            $agentClientPresence->accountId = $accountId;
             $agentClientPresence->lastSeenAt = $now;
             $agentClientPresence->visible = $visible;
             $agentClientPresence->route = $route;
@@ -105,22 +121,105 @@ class AgentClientPresenceService extends Service
             if ($isOwnerSend) {
                 $agentClientPresence->lastOwnerSendAt = $now;
             }
-            $cacheEntries = [$agentClientPresence->toCacheEntry()];
-            foreach ($agentClientPresences->getElements() as $otherClientPresence) {
-                if ($otherClientPresence->clientId !== $agentClientPresence->clientId && count($cacheEntries) < static::MAX_CLIENTS_PER_CONVERSATION) {
-                    $cacheEntries[] = $otherClientPresence->toCacheEntry();
-                }
-            }
             $valuesByCacheKey = [
-                static::buildPresenceKey(static::CONVERSATION_KEY_PREFIX, $conversationId) => $cacheEntries,
+                static::buildPresenceKey(static::CONVERSATION_KEY_PREFIX, $conversationId) => $this->buildCacheEntriesOfConversation($agentClientPresence, $agentClientPresences),
                 static::buildPresenceKey(static::ACCOUNT_KEY_PREFIX, $accountId) => $agentClientPresence->toCacheEntry(),
             ];
-            if ($isOwnerSend && $accountId > 0) {
-                $valuesByCacheKey[static::buildPresenceKey(static::TURN_INITIATOR_KEY_PREFIX, $conversationId)] = $accountId;
-            }
             $sharedCache->setMultiple($valuesByCacheKey, static::PRESENCE_TTL_SECONDS);
         } catch (Throwable $presenceFailure) {
             DDDService::instance()->getLogger()->warning('[AgentUI] client statement skipped', ['conversationId' => $conversationId, 'reason' => $presenceFailure->getMessage()]);
+        }
+    }
+
+    /**
+     * The statements a conversation keeps after `$statedPresence`: it first, then the others newest first, at most
+     * {@see MAX_CLIENTS_PER_ACCOUNT_IN_CONVERSATION} per account and {@see MAX_CLIENTS_PER_CONVERSATION} in all.
+     *
+     * @return array<int, array<string, string|int|bool|null>> the cache entries (an implementation detail of the cache)
+     */
+    protected function buildCacheEntriesOfConversation(AgentClientPresence $statedPresence, AgentClientPresences $agentClientPresences): array
+    {
+        $cacheEntries = [$statedPresence->toCacheEntry()];
+        $keptClientCountsByAccountId = [$statedPresence->accountId => 1];
+        foreach ($agentClientPresences->getElements() as $otherClientPresence) {
+            if ($otherClientPresence->uniqueKey() === $statedPresence->uniqueKey() || count($cacheEntries) >= static::MAX_CLIENTS_PER_CONVERSATION) {
+                continue;
+            }
+            $keptClientCount = $keptClientCountsByAccountId[$otherClientPresence->accountId] ?? 0;
+            if ($keptClientCount >= static::MAX_CLIENTS_PER_ACCOUNT_IN_CONVERSATION) {
+                continue;
+            }
+            $keptClientCountsByAccountId[$otherClientPresence->accountId] = $keptClientCount + 1;
+            $cacheEntries[] = $otherClientPresence->toCacheEntry();
+        }
+        return $cacheEntries;
+    }
+
+    /**
+     * States the sender of a send (a message, a widget signal, the start of a conversation) as the initiator of the
+     * NEXT turn of the conversation, with or without a client id: the turn that starts next takes it
+     * ({@see bindTurnInitiatorOfStartingTurn()}); a turn that runs now keeps its initiator. `$startsTheTurnNow` is for a
+     * send whose turn may already have started (the start of a new conversation, stated after its drive): it also
+     * becomes the initiator of the turn that runs now. Never throws; without a shared cache nothing is stated.
+     *
+     * @param int $conversationId the root conversation the send goes into
+     * @param int $senderAccountId the signed-in account that sent (never the conversation's account for another person)
+     */
+    public function recordTurnInitiatorOfSend(int $conversationId, int $senderAccountId, bool $startsTheTurnNow = false): void
+    {
+        if ($conversationId <= 0 || $senderAccountId <= 0) {
+            return;
+        }
+        $sharedCache = $this->getSharedCache();
+        if ($sharedCache === null) {
+            return;
+        }
+        try {
+            $valuesByCacheKey = [static::buildPresenceKey(static::NEXT_TURN_INITIATOR_KEY_PREFIX, $conversationId) => $senderAccountId];
+            if ($startsTheTurnNow) {
+                $valuesByCacheKey[static::buildPresenceKey(static::TURN_INITIATOR_KEY_PREFIX, $conversationId)] = $senderAccountId;
+            }
+            $sharedCache->setMultiple($valuesByCacheKey, static::PRESENCE_TTL_SECONDS);
+        } catch (Throwable $presenceFailure) {
+            DDDService::instance()->getLogger()->warning('[AgentUI] turn initiator skipped', ['conversationId' => $conversationId, 'reason' => $presenceFailure->getMessage()]);
+        }
+    }
+
+    /**
+     * Binds the initiator to the turn of the root conversation that starts now (a won run claim, a synchronous drive):
+     * the sender of the send that waits ({@see recordTurnInitiatorOfSend()}), taken once; without one the turn has no
+     * signed-in sender (a scheduled, background or system turn, a resume after delegated work) and the initiator is
+     * cleared, so its client tool requests and its UI state come from the conversation's owner
+     * ({@see findTargetAccountId()}). Answers the bound account, null when cleared. Never throws.
+     */
+    public function bindTurnInitiatorOfStartingTurn(int $conversationId): ?int
+    {
+        if ($conversationId <= 0) {
+            return null;
+        }
+        $sharedCache = $this->getSharedCache();
+        if ($sharedCache === null) {
+            return null;
+        }
+        $nextTurnInitiatorKey = static::buildPresenceKey(static::NEXT_TURN_INITIATOR_KEY_PREFIX, $conversationId);
+        $turnInitiatorKey = static::buildPresenceKey(static::TURN_INITIATOR_KEY_PREFIX, $conversationId);
+        try {
+            $nextTurnInitiatorAccountId = $this->readSharedCacheValue($nextTurnInitiatorKey);
+            if (!is_int($nextTurnInitiatorAccountId) || $nextTurnInitiatorAccountId <= 0) {
+                $sharedCache->delete($turnInitiatorKey);
+                return null;
+            }
+            $sharedCache->set($turnInitiatorKey, $nextTurnInitiatorAccountId, static::PRESENCE_TTL_SECONDS);
+            $sharedCache->delete($nextTurnInitiatorKey);
+            return $nextTurnInitiatorAccountId;
+        } catch (Throwable $presenceFailure) {
+            DDDService::instance()->getLogger()->warning('[AgentUI] turn initiator not bound', ['conversationId' => $conversationId, 'reason' => $presenceFailure->getMessage()]);
+            try {
+                // the owner's clients rather than a stale initiator
+                $sharedCache->delete($turnInitiatorKey);
+            } catch (Throwable) {
+            }
+            return null;
         }
     }
 
@@ -189,9 +288,9 @@ class AgentClientPresenceService extends Service
     }
 
     /**
-     * The account that sent the newest owner input of the conversation (a message, a widget signal, the start) from a
-     * client: the account that started the turn. Null when no send was stated within {@see PRESENCE_TTL_SECONDS} or
-     * without a shared cache.
+     * The account that started the turn of the conversation that runs now ({@see bindTurnInitiatorOfStartingTurn()}):
+     * the sender of the send the turn took. Null for a turn without a signed-in sender, when nothing was bound within
+     * {@see PRESENCE_TTL_SECONDS}, or without a shared cache.
      */
     public function findTurnInitiatorAccountId(int $conversationId): ?int
     {

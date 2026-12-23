@@ -116,8 +116,15 @@ class AgentClientPresence extends ValueObject
         return $agentClientPresence;
     }
 
+    /** One entry per conversation, account and client id: a client of another account never replaces it */
     public function uniqueKey(): string
     {
-        return static::uniqueKeyStatic($this->conversationId . '|' . $this->clientId);
+        return static::buildUniqueKeyOfClient($this->conversationId, $this->accountId, $this->clientId);
+    }
+
+    /** The unique key of the statement of client `$clientId` of account `$accountId` in conversation `$conversationId` */
+    public static function buildUniqueKeyOfClient(int $conversationId, int $accountId, string $clientId): string
+    {
+        return static::uniqueKeyStatic($conversationId . '|' . $accountId . '|' . $clientId);
     }
 }

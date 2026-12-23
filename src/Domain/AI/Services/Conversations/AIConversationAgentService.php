@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations;
 
+use DDD\Domain\AI\Services\ClientTools\AgentClientPresenceService;
 use DDD\Domain\AI\Services\AgentSpaces\AgentWorkingContextsService;
 use DDD\Domain\AI\Services\Conversations\OutboundCalls\AgentProcessReadCachesService;
 use DDD\Domain\AI\Entities\Conversations\Agent\RunReportTexts\AgentRunReportTexts;
@@ -499,7 +500,28 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             return;
         }
         $this->aiTrace('turn.claim.won', ['conversationId' => $conversation->id ?? null, 'runState' => $conversation->runState]);
+        $this->bindTurnInitiatorOfStartingTurn($conversation);
         $this->driveConversationUnderClaim($conversation, $agentRun, $runToken);
+    }
+
+    /**
+     * The turn of a root conversation starts (a won run claim, a synchronous drive): the account whose send waits becomes
+     * the turn's initiator, else the initiator is cleared and the turn's client tool requests and UI state come from the
+     * owner's clients ({@see AgentClientPresenceService::bindTurnInitiatorOfStartingTurn()}). A send during the turn
+     * binds only the next turn. A delegation child runs inside its root's turn and binds nothing. Never throws.
+     */
+    protected function bindTurnInitiatorOfStartingTurn(AIConversation $conversation): void
+    {
+        if (!isset($conversation->id) || $conversation->isDelegation()) {
+            return;
+        }
+        try {
+            /** @var AgentClientPresenceService $agentClientPresenceService */
+            $agentClientPresenceService = DDDService::instance()->getService(AgentClientPresenceService::class);
+            $agentClientPresenceService->bindTurnInitiatorOfStartingTurn((int)($conversation->rootConversationId ?? $conversation->id));
+        } catch (Throwable $bindFailure) {
+            $this->aiTrace('turn.initiator.bindFailed', ['conversationId' => $conversation->id, 'error' => $bindFailure->getMessage()]);
+        }
     }
 
     /**
@@ -2005,6 +2027,7 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             // (usage aggregation); open one explicitly, attributed to the impersonated account, mirroring the CLI.
             // compactAsync: this returns the reply on the HTTP response thread, so compaction is dispatched as its own
             // ai_conversation_compaction job — it must NOT block the response. Only the CLI runs it sync inline.
+            $this->bindTurnInitiatorOfStartingTurn($conversation);
             $synchronousTurnEnvelope = $this->aIUsageEnvelopesService()->openEnvelope(
                 $conversation->accountId ?? null,
                 AgentAIUsageScope::ENVELOPE_AI_CONVERSATION_TURN,

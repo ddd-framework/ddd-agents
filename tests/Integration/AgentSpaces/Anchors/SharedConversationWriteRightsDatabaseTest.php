@@ -285,7 +285,7 @@ class SharedConversationWriteRightsDatabaseTest extends DatabaseTestCase
         self::assertNull($responseDto->realtimeMessages, 'no message of the owner\'s mailbox');
         self::assertNull($responseDto->realtimeListenerCredential, 'no realtime credential of the owner');
         $presences = $this->getAgentClientPresenceService()->findPresencesOfConversation(self::SHARED_CONVERSATION_ID);
-        self::assertSame(self::MEMBER_ACCOUNT_ID, $presences->getByUniqueKey(AgentClientPresence::uniqueKeyStatic(self::SHARED_CONVERSATION_ID . '|' . self::MEMBER_CLIENT_ID))?->accountId, 'the writer\'s client is a client of its own account');
+        self::assertSame(self::MEMBER_ACCOUNT_ID, $presences->getByUniqueKey(AgentClientPresence::buildUniqueKeyOfClient(self::SHARED_CONVERSATION_ID, self::MEMBER_ACCOUNT_ID, self::MEMBER_CLIENT_ID))?->accountId, 'the writer\'s client is a client of its own account');
         self::assertSame(
             self::OWNER_CLIENT_ID,
             $this->getAgentClientPresenceService()->findTargetPresence(self::SHARED_CONVERSATION_ID, self::OWNER_ACCOUNT_ID)?->clientId,
@@ -311,6 +311,8 @@ class SharedConversationWriteRightsDatabaseTest extends DatabaseTestCase
         $this->readSharedConversationRunState(self::OWNER_CLIENT_ID, $fixtureController);
 
         $agentClientPresenceService = $this->getAgentClientPresenceService();
+        self::assertNull($agentClientPresenceService->findTurnInitiatorAccountId(self::SHARED_CONVERSATION_ID), 'the send binds the turn that starts next');
+        $agentClientPresenceService->bindTurnInitiatorOfStartingTurn(self::SHARED_CONVERSATION_ID);
         self::assertSame(self::MEMBER_ACCOUNT_ID, $agentClientPresenceService->findTurnInitiatorAccountId(self::SHARED_CONVERSATION_ID), 'the writer started the turn');
         self::assertSame(
             self::MEMBER_CLIENT_ID,
@@ -323,6 +325,104 @@ class SharedConversationWriteRightsDatabaseTest extends DatabaseTestCase
         $writerResponseDto = $this->readSharedConversationRunState(self::MEMBER_CLIENT_ID, $fixtureController);
         self::assertSame($clientToolRequestId, $writerResponseDto->clientToolRequest?->id, 'the writer\'s client gets the request of its turn');
         self::assertNull($writerResponseDto->realtimeListenerCredential, 'still no credential of the owner\'s account');
+    }
+
+    /** The writer sends from its client and its turn starts (the run claim binds the initiator) */
+    protected function runTurnOfWriterSend(OtherAccountWriterFixtureController $fixtureController): void
+    {
+        $this->authenticateAsAccount(self::MEMBER_ACCOUNT_ID);
+        $sharedConversation = $fixtureController->callFindVisibleConversation($this->getAIConversationsService(), self::SHARED_CONVERSATION_ID);
+        $fixtureController->callStampUIClientOfSend($sharedConversation, self::MEMBER_CLIENT_ID);
+        $this->readSharedConversationRunState(self::MEMBER_CLIENT_ID, $fixtureController);
+        $this->startTurnOfSharedConversation();
+        self::assertSame(self::MEMBER_CLIENT_ID, $this->findTargetClientIdOfSharedConversation(), 'the writer\'s turn targets the writer\'s client');
+    }
+
+    /** A turn of the shared conversation starts: the run claim of {@see AIConversationAgentService} binds its initiator */
+    protected function startTurnOfSharedConversation(): void
+    {
+        DDDService::instance()->deactivateEntityRightsRestrictions();
+        try {
+            $sharedConversation = $this->getAIConversationsService()->find(self::SHARED_CONVERSATION_ID, false);
+        } finally {
+            DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+        }
+        self::assertInstanceOf(AIConversation::class, $sharedConversation);
+        (new TurnStartAgentServiceFixture())->callBindTurnInitiatorOfStartingTurn($sharedConversation);
+    }
+
+    protected function findTargetClientIdOfSharedConversation(): ?string
+    {
+        return $this->getAgentClientPresenceService()->findTargetPresence(self::SHARED_CONVERSATION_ID, self::OWNER_ACCOUNT_ID)?->clientId;
+    }
+
+    public function testASendOfTheOwnerWithoutAClientIdAfterAWriterSendTargetsTheOwnersClient(): void
+    {
+        $this->bindRealtimeChannelWithTransport();
+        $fixtureController = $this->buildOtherAccountWriterFixtureController();
+        $this->authenticateAsAccount(self::OWNER_ACCOUNT_ID);
+        $this->readSharedConversationRunState(self::OWNER_CLIENT_ID, $fixtureController);
+        $this->runTurnOfWriterSend($fixtureController);
+
+        // the owner sends through the API or a mobile app: no client id
+        $this->authenticateAsAccount(self::OWNER_ACCOUNT_ID);
+        $ownerConversation = $fixtureController->callFindVisibleConversation($this->getAIConversationsService(), self::SHARED_CONVERSATION_ID);
+        $fixtureController->callStampUIClientOfSend($ownerConversation, null);
+        $this->readSharedConversationRunState(self::OWNER_CLIENT_ID, $fixtureController);
+        $this->startTurnOfSharedConversation();
+
+        self::assertSame(self::OWNER_ACCOUNT_ID, $this->getAgentClientPresenceService()->findTurnInitiatorAccountId(self::SHARED_CONVERSATION_ID));
+        self::assertSame(self::OWNER_CLIENT_ID, $this->findTargetClientIdOfSharedConversation(), 'the owner\'s turn never targets the writer\'s browser');
+    }
+
+    public function testATurnWithoutASignedInSenderAfterAWriterSendTargetsTheOwnersClient(): void
+    {
+        $this->bindRealtimeChannelWithTransport();
+        $fixtureController = $this->buildOtherAccountWriterFixtureController();
+        $this->authenticateAsAccount(self::OWNER_ACCOUNT_ID);
+        $this->readSharedConversationRunState(self::OWNER_CLIENT_ID, $fixtureController);
+        $this->runTurnOfWriterSend($fixtureController);
+        $this->authenticateAsAccount(self::OWNER_ACCOUNT_ID);
+        $this->readSharedConversationRunState(self::OWNER_CLIENT_ID, $fixtureController);
+
+        // a scheduled or background turn starts: no send waits
+        $this->startTurnOfSharedConversation();
+
+        self::assertNull($this->getAgentClientPresenceService()->findTurnInitiatorAccountId(self::SHARED_CONVERSATION_ID));
+        self::assertSame(self::OWNER_CLIENT_ID, $this->findTargetClientIdOfSharedConversation());
+    }
+
+    public function testASendOfTheWriterDuringTheOwnersTurnDoesNotRetargetTheRunningTurn(): void
+    {
+        $this->bindRealtimeChannelWithTransport();
+        $fixtureController = $this->buildOtherAccountWriterFixtureController();
+        $this->authenticateAsAccount(self::OWNER_ACCOUNT_ID);
+        $ownerConversation = $fixtureController->callFindVisibleConversation($this->getAIConversationsService(), self::SHARED_CONVERSATION_ID);
+        $fixtureController->callStampUIClientOfSend($ownerConversation, self::OWNER_CLIENT_ID);
+        $this->startTurnOfSharedConversation();
+
+        $this->authenticateAsAccount(self::MEMBER_ACCOUNT_ID);
+        $sharedConversation = $fixtureController->callFindVisibleConversation($this->getAIConversationsService(), self::SHARED_CONVERSATION_ID);
+        $fixtureController->callStampUIClientOfSend($sharedConversation, self::MEMBER_CLIENT_ID);
+        $this->readSharedConversationRunState(self::MEMBER_CLIENT_ID, $fixtureController);
+
+        self::assertSame(self::OWNER_ACCOUNT_ID, $this->getAgentClientPresenceService()->findTurnInitiatorAccountId(self::SHARED_CONVERSATION_ID));
+        self::assertSame(self::OWNER_CLIENT_ID, $this->findTargetClientIdOfSharedConversation(), 'the running turn still targets the owner\'s client');
+    }
+
+    public function testAWriterThatStatesTheOwnersClientIdDoesNotTakeOverTheOwnersPresence(): void
+    {
+        $this->bindRealtimeChannelWithTransport();
+        $fixtureController = $this->buildOtherAccountWriterFixtureController();
+        $this->authenticateAsAccount(self::OWNER_ACCOUNT_ID);
+        $this->readSharedConversationRunState(self::OWNER_CLIENT_ID, $fixtureController);
+
+        $this->authenticateAsAccount(self::MEMBER_ACCOUNT_ID);
+        $this->readSharedConversationRunState(self::OWNER_CLIENT_ID, $fixtureController);
+
+        $presences = $this->getAgentClientPresenceService()->findPresencesOfConversation(self::SHARED_CONVERSATION_ID);
+        self::assertSame(self::OWNER_ACCOUNT_ID, $presences->getByUniqueKey(AgentClientPresence::buildUniqueKeyOfClient(self::SHARED_CONVERSATION_ID, self::OWNER_ACCOUNT_ID, self::OWNER_CLIENT_ID))?->accountId, 'the owner\'s entry stays the owner\'s');
+        self::assertSame(self::OWNER_ACCOUNT_ID, $this->getAgentClientPresenceService()->findTargetPresence(self::SHARED_CONVERSATION_ID, self::OWNER_ACCOUNT_ID)?->accountId);
     }
 
     protected function buildOtherAccountWriterFixtureController(): OtherAccountWriterFixtureController
