@@ -30,7 +30,7 @@ describe("isChatReadyToSendPendingStartRequest", () => {
     );
   });
 
-  it("waits while the widget still has a conversation open — the request is never appended to it (BUF-4009: the CTA promises a fresh chat)", () => {
+  it("waits while the widget still has a conversation open — the request is never appended to it (a call to action promises a fresh chat)", () => {
     expect(isChatReadyToSendPendingStartRequest({ ...coldChatWithPendingRequest, activeConversationId: 42 })).toBe(
       false,
     );

@@ -273,6 +273,7 @@ const selectError = (state: AgentsChatState) => state.error;
 const selectRateLimitRetryAfterSeconds = (state: AgentsChatState) => state.rateLimitRetryAfterSeconds;
 const selectConversation = (state: AgentsChatState) => state.conversation;
 const selectStartingNewConversation = (state: AgentsChatState) => state.startingNewConversation;
+const selectPendingStartToken = (state: AgentsChatState) => state.pendingStartToken;
 const selectCanvas = (state: AgentsChatState) => state.canvas;
 const selectHasMoreOlder = (state: AgentsChatState) => state.hasMoreOlder;
 const selectOpeningRequest = (state: AgentsChatState) => state.openingRequest;
@@ -368,6 +369,7 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
   const rateLimitRetryAfterSeconds = useAgentsChatSelector(chatStore, selectRateLimitRetryAfterSeconds);
   const conversation = useAgentsChatSelector(chatStore, selectConversation);
   const startingNewConversation = useAgentsChatSelector(chatStore, selectStartingNewConversation);
+  const pendingStartToken = useAgentsChatSelector(chatStore, selectPendingStartToken);
   const canvas = useAgentsChatSelector(chatStore, selectCanvas);
   const hasMoreOlder = useAgentsChatSelector(chatStore, selectHasMoreOlder);
   const openingRequest = useAgentsChatSelector(chatStore, selectOpeningRequest);
@@ -534,6 +536,9 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
     setScrollToBottomNonce((nonce) => nonce + 1);
   }, [chatStore]);
 
+  // The token of the newest start THIS chat sent: a pending start with another token was sent by a chat that is closed.
+  const ownStartTokenRef = useRef<number | null>(null);
+
   const handleSendMessage = useCallback<SendMessageHandler>(
     (message, { startSignalText, attachments, composerWidgets, entryPointKey }) => {
       // A closed conversation takes no further input — the typed input and every widget send.
@@ -576,6 +581,7 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
       // The store hands out the start's token (it outlives a remount): its answer applies only while it is pending.
       chatStore.dispatch({ type: "startRequested", message: { message: sentMessageText, role: "USER" } });
       const startToken = chatStore.getState().pendingStartToken as number;
+      ownStartTokenRef.current = startToken;
       client
         .startConversation({
           agentSpaceKey,
@@ -603,7 +609,9 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
         })
         .catch((failure: unknown) => {
           const wasPendingStart = chatStore.getState().pendingStartToken === startToken;
-          if (wasPendingStart && chatStore.getState().mountedChatCount === 0) {
+          // A start that is no longer the pending one (a later start replaced it) leaves no error card behind.
+          if (!wasPendingStart) return;
+          if (chatStore.getState().mountedChatCount === 0) {
             // A closed chat gets no error card into its next opening.
             chatStore.dispatch({ type: "startAbandoned", startToken });
           } else {
@@ -644,6 +652,14 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
       sentStartRequestRef.current = null;
       return;
     }
+    // A start sent by a chat that was closed meanwhile (kept for a remount) must not hold back a new request: it is
+    // abandoned — its late answer then opens nothing — and the request goes out as soon as the start flags are down.
+    const isStartOfClosedChatPending =
+      startingNewConversation && pendingStartToken !== null && pendingStartToken !== ownStartTokenRef.current;
+    if (isStartOfClosedChatPending && !conversationId && !loadedConversationId) {
+      chatStore.dispatch({ type: "startAbandoned", startToken: pendingStartToken });
+      return;
+    }
     const isReadyToSend = isChatReadyToSendPendingStartRequest({
       pendingStartRequest,
       activeConversationId: conversationId,
@@ -673,6 +689,7 @@ export const AgentChatController = (props: AgentChatControllerProps) => {
     conversationId,
     loadedConversationId,
     startingNewConversation,
+    pendingStartToken,
     chatStore,
   ]);
 

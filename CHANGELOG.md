@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Web: a chat closed while its start is on its way no longer swallows the next opening request.** The chat store
+  keeps a pending start across an unmount (so a remount still receives its answer). A new opening request handed to a
+  newly mounted chat on the same store was held back until that start answered; the late answer then opened the first
+  conversation and the new request was never sent. A chat now abandons a pending start that another, closed chat sent
+  when an opening request arrives: the new start goes out at once, the late answer of the abandoned start opens nothing
+  (token mismatch). A late failure of a replaced start also no longer puts an error card on the new one.
+
 ## 3.21.1 (2026-12-23)
 
 ### Fixed

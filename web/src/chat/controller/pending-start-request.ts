@@ -42,7 +42,7 @@ export interface ChatStateForPendingStartRequest {
 /**
  * Whether the chat should send `pendingStartRequest` as the start of a NEW conversation right now. Called on every
  * relevant state change — NOT once on mount: the widget is often already open (and mounted) when an entry point
- * outside it hands over a request, which is what BUF-4009 was.
+ * outside it hands over a request (a call to action that promises a fresh chat).
  *
  * "Not yet" (false) and "never" (false) deliberately look the same to the caller: the request stays in the slice, and
  * this is asked again on the next change. A conversation still being open is the "not yet" case — Agent drops to a new
