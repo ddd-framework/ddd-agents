@@ -18,6 +18,8 @@ use DDD\Domain\AI\Repo\Argus\Traits\ArgusAILanguageModelTrait;
 use DDD\Domain\Base\Repo\Argus\Attributes\ArgusLoad;
 use DDD\Domain\Base\Repo\Argus\Traits\ArgusTrait;
 use DDD\Domain\Base\Repo\Argus\Utils\ArgusCache;
+use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
+use DDD\Infrastructure\Services\DDDService;
 use DateTimeZone;
 
 /**
@@ -63,11 +65,10 @@ class ArgusAgentMemoryExtraction extends ArgusAgentMemoryCurationCall
 
     public function getAIPromptWithParametersApplied(): AIPrompt
     {
-        if ($this->billingEntity) {
-            $this->billAICostsTo(entityWithinAccount: $this->billingEntity);
-        } elseif ($this->budgetAccount) {
-            $this->billAICostsTo(account: $this->budgetAccount);
-        }
+        // the entity's account, else the budget account (an entity without an account must not leave the call unbilled)
+        /** @var AgentSpacesService $agentSpacesService */
+        $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
+        $agentSpacesService->billModelCallToBillingEntityOrAccount($this, $this->billingEntity, $this->budgetAccount);
         $prompt = $this->getAIPrompt();
         $prompt->setParameter('MEMORY_LANGUAGE', $this->memoryLanguageCode);
         $prompt->setParameter('STRUCTURED_HOMES', $this->structuredHomes);

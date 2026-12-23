@@ -821,16 +821,12 @@ class DBAIConversations extends DBEntitySet
         if ($readableQueryBuilder->getDQLPart('where') === null) {
             return null;
         }
-        $readableDql = $readableQueryBuilder->getDQL();
-        foreach ($readableQueryBuilder->getParameters() as $readableParameter) {
-            $outerParameterName = $parameterPrefix . 'ReaderRule_' . $readableParameter->getName();
-            $readableDql = (string)preg_replace(
-                '/:' . preg_quote((string)$readableParameter->getName(), '/') . '(?![A-Za-z0-9_])/',
-                ':' . $outerParameterName,
-                $readableDql
-            );
-            $queryBuilder->setParameter($outerParameterName, $readableParameter->getValue(), $readableParameter->getType());
-        }
+        // positional parameters of a host's rule included; one pass, so a renamed name is never renamed again
+        $readableDql = $agentAccountRightsService->buildSubqueryDqlWithParametersMovedToQuery(
+            $readableQueryBuilder,
+            $queryBuilder,
+            $parameterPrefix . 'ReaderRule_'
+        );
         return "$conversationAlias.id IN ($readableDql)";
     }
 

@@ -140,15 +140,7 @@ class ArgusAIConversation extends AIConversation
         }
         /** @var AgentSpacesService $agentSpacesService */
         $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
-        $billingEntity = $agentSpacesService->findBillingEntityOfConversation($this);
-        if ($billingEntity !== null) {
-            $this->billAICostsTo(entityWithinAccount: $billingEntity);
-            return;
-        }
-        $account = $this->account;
-        if ($account !== null) {
-            $this->billAICostsTo(account: $account);
-        }
+        $agentSpacesService->billModelCallToConversation($this, $this);
     }
 
 

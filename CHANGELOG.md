@@ -1,5 +1,52 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **A space read rule of the host with parameters no longer breaks the memory read.** The read rights of space memories
+  embed the space repository's read rule as a subquery and rename its alias (`AgentSpace` → the subquery alias); that
+  renaming also changed placeholders named after the alias (`:AgentSpace_ownAccountId`) while the parameter was still set
+  under its old name, so every memory read failed with "Invalid parameter: token AgentSpace_… is not defined"
+  (reported on PostgreSQL, same on MariaDB). The subquery's parameters are now moved onto the memory query under names
+  of their own (`<subquery alias>_<name>`) in the same pass that renames the alias (new
+  `AgentAccountRightsService::buildSubqueryDqlWithParametersMovedToQuery()`): a parameter named after the alias, a
+  positional parameter (`?1`) and a parameter named like one the memory rights set themselves
+  (`rights_memory_shared_anchor_kind`, before silently overwritten) all keep their values. The reader rule of
+  conversation scopes (`DBAIConversations::buildConditionOfConversationsReadableByReader()`) moves its parameters through
+  the same method: same names as before, positional parameters of a host's rule now work there too.
+- **A model call made for a conversation in a personal or team space bills the conversation's account.** Such a space
+  names no billing entity (`AgentSpacesService::findBillingEntityOfConversation()` answers null), and the summary, the
+  compaction and the advisor consultation then billed nobody: a host's budget gate refused the call ("AI Budget
+  calculations are not possible without an Account set") and the conversation got no title and no summary. Every call
+  made for a conversation now bills through one place, `AgentSpacesService::billModelCallToConversation()` (new): the
+  billing entity and the account it names, else the conversation's account — also when a billing entity names no
+  account (the entity is then kept as the entity within the conversation's account). The calls that carry a billing
+  entity and a budget account (activity lines, memory extraction, reconcile and conflict excerpt, decisions, search
+  rerank, language detection, done criteria) go through `AgentSpacesService::billModelCallToBillingEntityOrAccount()`
+  (new); `ArgusAgentActivityLines` and `ArgusAgentMemoryConflictExcerpt` get a `budgetAccount` (set to the
+  conversation's account). `ArgusAgentSentinelCanaryGuard::setBillingEntity()` takes an optional budget account (the
+  guard evaluation passes the run's owner). The main turn keeps its billing (`ArgusAIConversation`).
+- **A failed summarize job leaves the fallback title.** The handler (`AIConversationSummarizeHandler`) stored the
+  fallback title of a conversation without a summary only when the scope refused automation and the service only when
+  the model call failed; a failure before or around the model call (loading, preload) left the history card empty. Any
+  failure of the job now stores the fallback (`persistFallbackSummaryWhenNoneIsStored()`, a no-op when a summary is
+  stored).
+- **A turn released because its scope is not eligible or its space is not usable writes an info line to the
+  application log** (`AIConversationAgentService::logRunReleasedWithoutUsableScope()`, with conversation, space and
+  reason), not only a trace line that only a trace-enabled process writes.
+
+### Adoption (3.21.x, hosts)
+
+- `isAccountReaderOfAllAgentMemories()` defaults to `isAccountReaderOfAllAgentRows()`. A host where that is true for
+  every admin but whose own read rights are narrower opens USER memories and personal spaces of all accounts to those
+  admins: override `isAccountReaderOfAllAgentMemories()` to return false (the space memories then follow the space read
+  rule, the exclusions of other accounts' personal spaces and of shared spaces without membership apply again).
+- The protection of other accounts' personal spaces relies on `AgentSpaceAnchors` rows (`KIND_PERSONAL`). A host
+  without anchor rows (anchors switched off, or personal spaces kept in its own columns) has no such protection for a
+  reader of every agent row whose memory predicate is narrowed: it excludes the personal spaces itself through its own
+  columns (in its `DBAgentSpace::applyReadRightsQuery()` or an override of `applyAgentMemoryReadRights()`).
+
 ## 3.21.0 (2026-12-23)
 
 ### Changed

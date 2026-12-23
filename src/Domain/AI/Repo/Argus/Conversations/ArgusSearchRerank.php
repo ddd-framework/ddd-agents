@@ -17,6 +17,7 @@ use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Domain\Base\Entities\Entity;
 use DDD\Domain\Base\Entities\ValueObject;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 
 /**
  * The LLM precision stage of conversation/memory search: given a query + N short candidate texts
@@ -109,11 +110,10 @@ class ArgusSearchRerank extends ValueObject
 
     public function getAIPromptWithParametersApplied(): AIPrompt
     {
-        if ($this->billingEntity) {
-            $this->billAICostsTo(entityWithinAccount: $this->billingEntity);
-        } elseif ($this->budgetAccount) {
-            $this->billAICostsTo(account: $this->budgetAccount);
-        }
+        // the entity's account, else the budget account (an entity without an account must not leave the call unbilled)
+        /** @var AgentSpacesService $agentSpacesService */
+        $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
+        $agentSpacesService->billModelCallToBillingEntityOrAccount($this, $this->billingEntity, $this->budgetAccount);
         // The prompt is the instruction alone and the same for every search; the query and the candidates travel
         // once, in the user message.
         return $this->getAIPrompt();

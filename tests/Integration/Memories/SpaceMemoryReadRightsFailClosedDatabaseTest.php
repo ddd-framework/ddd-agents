@@ -29,6 +29,8 @@ use DDD\Tests\Agents\Support\PackageTestEnvironment;
  *   memories of its own spaces and of the shared spaces of its audiences;
  * - a narrowed memory predicate brings back the exclusion of other accounts' personal spaces, also for a reader of
  *   every row;
+ * - the parameters of the space rule keep their values inside the memory query: one named after the space alias
+ *   (`<alias>_ownAccountId`), a positional one and one named like a parameter of the memory rights;
  * - a reader of every row and the members of a shared space read as before.
  */
 class SpaceMemoryReadRightsFailClosedDatabaseTest extends DatabaseTestCase
@@ -98,6 +100,22 @@ class SpaceMemoryReadRightsFailClosedDatabaseTest extends DatabaseTestCase
         $this->authenticateAsAccount(self::OTHER_ACCOUNT_ID);
         self::assertFalse($this->isMemoryReadable($this->ownerSpaceMemory), 'a foreign space memory stays closed');
         self::assertTrue($this->isMemoryReadable($this->otherSpaceMemory), 'its own space by the host\'s condition');
+    }
+
+    public function testASpaceRuleWithAParameterNamedAfterTheAliasKeepsItsValue(): void
+    {
+        $this->agentAccountRightsService->agentSpaceRule = AgentAccountRightsServiceWithHostSpaceRuleDouble::SPACE_RULE_PARAMETER_NAMED_AFTER_ALIAS;
+        $this->authenticateAsAccount(self::OTHER_ACCOUNT_ID);
+        self::assertTrue($this->isMemoryReadable($this->otherSpaceMemory), 'its own space by the host\'s condition');
+        self::assertFalse($this->isMemoryReadable($this->ownerSpaceMemory), 'a foreign space memory stays closed');
+    }
+
+    public function testASpaceRuleWithPositionalAndOuterNamedParametersKeepsTheirValues(): void
+    {
+        $this->agentAccountRightsService->agentSpaceRule = AgentAccountRightsServiceWithHostSpaceRuleDouble::SPACE_RULE_POSITIONAL_AND_OUTER_NAMED_PARAMETERS;
+        $this->authenticateAsAccount(self::OTHER_ACCOUNT_ID);
+        self::assertTrue($this->isMemoryReadable($this->otherSpaceMemory), 'its own space: the memory rights\' own parameter of that name did not replace the host\'s value');
+        self::assertFalse($this->isMemoryReadable($this->ownerSpaceMemory), 'a foreign space memory stays closed');
     }
 
     public function testASpaceRuleWithoutConditionOpensOnlyTheSpacesTheReaderMayUse(): void

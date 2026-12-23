@@ -97,7 +97,9 @@ class ArgusAIConversationSummary extends AIConversationSummary
     /**
      * The summary prompt with what the conversation's space contributes: the billing entity of the call and the
      * context segment in the summary's own shape. {@see AgentSpacesService} is asked for every conversation — one
-     * without a space gets its account-level answer (by default: the account is billed, no context segment). The
+     * without a space gets its account-level answer (by default: the account is billed, no context segment); the call
+     * is billed by {@see AgentSpacesService::billModelCallToConversation()} (the conversation's account when the space
+     * names no billing entity). The
      * language of title, text and outcome is the user's interface language ({@see buildSummaryLanguageInstruction()}).
      */
     public function getAIPromptWithParametersApplied(): AIPrompt
@@ -109,10 +111,8 @@ class ArgusAIConversationSummary extends AIConversationSummary
             $prompt->setParameter('SUMMARY_LANGUAGE', $this->buildSummaryLanguageInstruction($conversation));
             /** @var AgentSpacesService $agentSpacesService */
             $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
-            $billingEntity = $agentSpacesService->findBillingEntityOfConversation($conversation);
-            if ($billingEntity !== null) {
-                $this->billAICostsTo(entityWithinAccount: $billingEntity);
-            }
+            // the billing entity of the space, else the conversation's account (a personal or team space names no entity)
+            $agentSpacesService->billModelCallToConversation($this, $conversation);
             // the context segment of the space in the summary's own shape (`{%AGENT_SPACE_CONTEXT%}` of the summary prompt)
             $agentSpaceContext = $agentSpacesService->buildConversationSummaryAgentSpaceContextPromptSegment($conversation);
             if ($agentSpaceContext !== null) {

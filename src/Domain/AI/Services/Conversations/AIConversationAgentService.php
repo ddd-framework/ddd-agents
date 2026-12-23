@@ -894,6 +894,7 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             // The space or account stopped permitting automated work while the turn ran (a space removed mid-turn,
             // an account locked): deterministic until the scope changes, so no retry and no redelivery.
             $this->aiTrace('turn.failed.scopeNotEligible', ['conversationId' => $conversation->id ?? null, 'message' => $scopeNotEligible->getMessage()]);
+            $this->logRunReleasedWithoutUsableScope($conversation, 'the scope stopped permitting automated work during the turn', $scopeNotEligible->getMessage());
             $this->releaseScopeNotEligibleOrFail($agentRun, $conversation, $runToken);
         } catch (AIModelCallFailedException $modelCallFailed) {
             // The model call returned a PROVIDER error (e.g. a Google 400 schema rejection) — NOT a stall, NOT a lost
@@ -1007,6 +1008,7 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             return false;
         }
         $this->aiTrace('turn.skipped.scopeNotEligible', ['conversationId' => $conversation->id ?? null, 'reason' => $eligibility->getAutomationStateReason()]);
+        $this->logRunReleasedWithoutUsableScope($conversation, 'the scope is not eligible for automated work', $eligibility->getAutomationStateReason());
         try {
             $this->releaseScopeNotEligible($agentRun, $conversation, $runToken, $eligibility->isScopeGoneForGood(), $eligibility->getAutomationStateReason());
         } catch (AgentRunClaimLostException $runClaimLost) {
@@ -1042,6 +1044,7 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             return false;
         }
         $this->aiTrace('turn.skipped.spaceNotUsable', ['conversationId' => $conversation->id ?? null, 'reason' => $spaceRefusal]);
+        $this->logRunReleasedWithoutUsableScope($conversation, 'the agent space is not usable', $spaceRefusal);
         try {
             $this->releaseScopeNotEligible($agentRun, $conversation, $runToken, false, null);
         } catch (AgentRunClaimLostException $runClaimLost) {
@@ -1051,6 +1054,28 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             $this->applyRunRelease($agentRun, $conversation, $runToken, AgentRunRelease::afterScopeNotEligible(false, false));
         }
         return true;
+    }
+
+    /**
+     * One info line in the application log for a run released without its turn because its scope or space may not be
+     * worked in (beside the trace line, which only a trace-enabled process writes): an operator sees why a turn did not
+     * run. Never throws.
+     *
+     * @param AIConversation $conversation the conversation whose run was released
+     * @param string $releaseCause why the run was released, in words
+     * @param string|null $reason the reason the eligibility or the space check answered
+     */
+    protected function logRunReleasedWithoutUsableScope(AIConversation $conversation, string $releaseCause, ?string $reason): void
+    {
+        try {
+            DDDService::instance()->getLogger()->info(
+                'AIConversationAgentService: the run of conversation ' . ($conversation->id ?? 'transient')
+                . " was released without its turn: $releaseCause.",
+                ['conversationId' => $conversation->id ?? null, 'agentSpaceId' => $conversation->agentSpaceId ?? null, 'reason' => $reason]
+            );
+        } catch (Throwable) {
+            // a log line never decides the release
+        }
     }
 
     /**

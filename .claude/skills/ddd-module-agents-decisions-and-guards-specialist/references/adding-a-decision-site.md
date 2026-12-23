@@ -37,7 +37,11 @@ package change (see [a site of the loop itself](#a-site-of-the-loop-itself)).
    decision log.
 6. **Book the cost on the right account.** Set both `billingEntity`
    (`AgentSpacesService::findLoadedBillingEntityOfConversation()`) and `budgetAccount` (the conversation's `account`) —
-   every package site sets both; the billing entity wins, the account is the fallback when the agent space has none.
+   every package site sets both; the billing entity wins, the account is the fallback when the agent space has none
+   or its billing entity names no account (`AgentSpacesService::billModelCallToBillingEntityOrAccount()`, from a
+   conversation `AgentSpacesService::billModelCallToConversation()`; the
+   activity lines (`ArgusAgentActivityLines::$budgetAccount`) and the conflict excerpt of a memory
+   (`ArgusAgentMemoryConflictExcerpt::$budgetAccount`) carry the same pair).
 7. **Run inside a usage envelope.** Inside a tool call of a turn the turn's envelope covers the call. A host site that
    runs elsewhere — an HTTP endpoint, a console command, a message handler — opens one (the `WithAIEnvelope`
    attribute, or `AIUsageEnvelopesService::openEnvelope()` … `closeEnvelope()`); a host gate that requires an envelope

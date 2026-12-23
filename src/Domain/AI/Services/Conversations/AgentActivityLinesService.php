@@ -26,6 +26,7 @@ use DDD\Domain\AI\Services\Conversations\TurnEvents\AIConversationTurnEventsServ
 use DDD\Infrastructure\Cache\Cache;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
+use DDD\Domain\Common\Entities\Accounts\Account;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Throwable;
 
@@ -865,6 +866,8 @@ class AgentActivityLinesService extends Service
             /** @var AgentSpacesService $agentSpacesService */
             $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
             $narrator->billingEntity = $agentSpacesService->findBillingEntityOfConversation($conversation);
+            $conversationAccount = $conversation->account ?? null;
+            $narrator->budgetAccount = $conversationAccount instanceof Account ? $conversationAccount : null;
             $narrator->aiModelNameOverride = $modelNameOverride;
             $narrator->reasoningEffortOverride = $reasoningEffortOverride;
             $this->lastPayloadSample = "=== PROMPT ===\n" . $narrator->getAIPromptWithParametersApplied()->getPromptTextWithParametersApplied()

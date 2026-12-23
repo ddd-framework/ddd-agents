@@ -19,7 +19,8 @@ use Throwable;
  * `async: false` → log. All work lives in {@see AIConversationsService::generateAndPersistSummary()}. Shares the
  * `ai_conversation_compaction` transport (no new worker). Best-effort: a failure leaves the current summary, and a
  * conversation without one gets the fallback title of {@see AIConversationsService::persistFallbackSummaryWhenNoneIsStored()}
- * (also when the scope refuses automation: no model call there).
+ * — on every failure of the job (the model call, and what runs before it) and when the scope refuses automation (no
+ * model call there).
  */
 #[AsMessageHandler(fromTransport: AgentMessengerTransports::COMPACTION)]
 class AIConversationSummarizeHandler extends AIDomainMessageHandler
@@ -35,6 +36,7 @@ class AIConversationSummarizeHandler extends AIDomainMessageHandler
 
         $this->aiTrace('summary.received', ['conversationId' => $message->aiConversationId]);
         $this->getLogger()->info("AIConversationSummarizeHandler: summarizing conversation {$message->aiConversationId}");
+        $conversation = null;
         try {
             // Fresh load (no registry cache) — summarize the authoritative current row, not a prior-turn clone.
             $conversation = AIConversation::getService()->find($message->aiConversationId, useEntityRegistrCache: false);
@@ -61,6 +63,13 @@ class AIConversationSummarizeHandler extends AIDomainMessageHandler
             $this->aiTrace('summary.error', ['conversationId' => $message->aiConversationId, 'message' => $t->getMessage()]);
             $this->logShortException($this->getLogger(), "AIConversationSummarizeHandler: summary failed for conversation {$message->aiConversationId}", $t);
             $this->logIssue($t, $message, "AIConversationSummarizeHandler: summary failed for conversation {$message->aiConversationId}");
+            // any failure, also one before or around the model call: a conversation without a summary gets the fallback
+            // title (a no-op when one is stored; never throws)
+            if ($conversation instanceof AIConversation) {
+                /** @var AIConversationsService $aIConversationsService */
+                $aIConversationsService = AIConversation::getService();
+                $aIConversationsService->persistFallbackSummaryWhenNoneIsStored($conversation, 'error');
+            }
         }
     }
 }

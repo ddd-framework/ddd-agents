@@ -87,7 +87,8 @@ class ArgusAIConversationCompaction extends AIConversationCompactionSummary
     /**
      * The compaction prompt; the call is billed to the billing entity {@see AgentSpacesService} names for the
      * conversation — asked for every conversation, one without a space gets its account-level answer (by default
-     * none: the account is billed).
+     * none: the account is billed); without a billing entity the conversation's account is billed
+     * ({@see AgentSpacesService::billModelCallToConversation()}).
      */
     public function getAIPromptWithParametersApplied(): AIPrompt
     {
@@ -95,10 +96,7 @@ class ArgusAIConversationCompaction extends AIConversationCompactionSummary
         if ($conversation instanceof AIConversation) {
             /** @var AgentSpacesService $agentSpacesService */
             $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
-            $billingEntity = $agentSpacesService->findBillingEntityOfConversation($conversation);
-            if ($billingEntity !== null) {
-                $this->billAICostsTo(entityWithinAccount: $billingEntity);
-            }
+            $agentSpacesService->billModelCallToConversation($this, $conversation);
         }
         return $this->getAIPrompt();
     }

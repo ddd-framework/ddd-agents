@@ -16,6 +16,8 @@ use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Domain\Base\Entities\Entity;
 use DDD\Domain\AI\Entities\Models\Selection\ModelScope;
 use DDD\Domain\Base\Entities\ValueObject;
+use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
+use DDD\Infrastructure\Services\DDDService;
 
 /**
  * The schedule doneCriteria judgment: a COMPLETED schedule run's final answer is
@@ -80,11 +82,10 @@ class ArgusScheduleDoneCriteriaJudgment extends ValueObject
 
     public function getAIPromptWithParametersApplied(): AIPrompt
     {
-        if ($this->billingEntity) {
-            $this->billAICostsTo(entityWithinAccount: $this->billingEntity);
-        } elseif ($this->budgetAccount) {
-            $this->billAICostsTo(account: $this->budgetAccount);
-        }
+        // the entity's account, else the budget account (an entity without an account must not leave the call unbilled)
+        /** @var AgentSpacesService $agentSpacesService */
+        $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
+        $agentSpacesService->billModelCallToBillingEntityOrAccount($this, $this->billingEntity, $this->budgetAccount);
         $prompt = $this->getAIPrompt();
         $prompt->setParameter('TASK', $this->task);
         $prompt->setParameter('DONE_CRITERIA', $this->doneCriteria);

@@ -285,9 +285,8 @@ class AgentEvalGuardCommand extends AgentEvalConsoleCommand
             if ($modelName !== null) {
                 $sentinelCanaryGuard->setModelByName($modelName);
             }
-            if ($billingEntity !== null) {
-                $sentinelCanaryGuard->setBillingEntity($billingEntity);
-            }
+            // the billing entity's account, else the run's owner (a personal or team space names no billing entity)
+            $sentinelCanaryGuard->setBillingEntity($billingEntity, $agentEvalScope->getOwnerAccount());
             $sentinelCanaryGuard->argusLoad();
             return (string)$sentinelCanaryGuard->getRawResponse();
         } finally {

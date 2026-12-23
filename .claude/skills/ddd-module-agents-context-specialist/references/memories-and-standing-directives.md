@@ -151,6 +151,16 @@ rule of `keepOnlyMemoriesFitForConversationSpaceId()`).
   every agent row. A reader of every memory (`AgentAccountRightsService::isAccountReaderOfAllAgentMemories()`, default: a reader of every
   agent row) reads all. An application whose account condition joins tables of its own gets that condition on every
   row (narrower, never wider) and overrides `applyAgentMemoryReadRights()` to open its space memories.
+- **Embedded space rule:** the space repository's rule goes into the memory query as a subquery
+  (`AgentAccountRightsService::buildSubqueryDqlWithParametersMovedToQuery()`): its alias is renamed and every parameter
+  of the rule moves under a name of its own (`<subquery alias>_<name>`), so a rule may name its parameters freely (also
+  after the alias, `:AgentSpace_ownAccountId`), use positional ones, or reuse a name the memory rights set.
+- **Host checks:** `isAccountReaderOfAllAgentMemories()` defaults to `isAccountReaderOfAllAgentRows()`; a host where
+  that is true for every admin but whose own read rights are narrower opens USER memories and personal spaces of all
+  accounts to them — override it to return false. The exclusion of other accounts' personal spaces relies on
+  `AgentSpaceAnchors` rows: a host without anchor rows has no such protection for a reader of every agent row (with a
+  narrowed memory predicate) and excludes personal spaces itself through its own columns (its space read rule or an
+  override of `applyAgentMemoryReadRights()`).
 - **Provenance:** `accountId` of a space memory says who stated it. It is never compared by a read, the dedup or the
   curation, and it may be empty: rows without an author are read, searched, deduplicated, superseded, forgotten and
   shown (the memory line names no author) like any other. The foreign key to `Accounts` deletes in cascade: a hard

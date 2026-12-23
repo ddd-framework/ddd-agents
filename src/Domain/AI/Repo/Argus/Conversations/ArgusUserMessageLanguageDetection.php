@@ -16,6 +16,8 @@ use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Domain\Base\Entities\Entity;
 use DDD\Domain\AI\Entities\Models\Selection\ModelScope;
 use DDD\Domain\Base\Entities\ValueObject;
+use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
+use DDD\Infrastructure\Services\DDDService;
 
 /**
  * Detects which LANGUAGE the customer writes their chat messages in, against the CLOSED set of active app
@@ -80,11 +82,10 @@ class ArgusUserMessageLanguageDetection extends ValueObject
 
     public function getAIPromptWithParametersApplied(): AIPrompt
     {
-        if ($this->billingEntity) {
-            $this->billAICostsTo(entityWithinAccount: $this->billingEntity);
-        } elseif ($this->budgetAccount) {
-            $this->billAICostsTo(account: $this->budgetAccount);
-        }
+        // the entity's account, else the budget account (an entity without an account must not leave the call unbilled)
+        /** @var AgentSpacesService $agentSpacesService */
+        $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
+        $agentSpacesService->billModelCallToBillingEntityOrAccount($this, $this->billingEntity, $this->budgetAccount);
         $prompt = $this->getAIPrompt();
         $prompt->setParameter('SUPPORTED_LANGUAGE_CODES', implode(', ', $this->supportedLanguageCodes));
         $prompt->setParameter('USER_MESSAGES', $this->userMessagesText);

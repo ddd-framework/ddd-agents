@@ -15,6 +15,9 @@ use DDD\Domain\Base\Repo\Argus\Traits\ArgusTrait;
 use DDD\Domain\Base\Repo\Argus\Utils\ArgusCache;
 use DDD\Domain\Base\Entities\Entity;
 use DDD\Domain\Base\Entities\ValueObject;
+use DDD\Domain\Common\Entities\Accounts\Account;
+use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
+use DDD\Infrastructure\Services\DDDService;
 
 /**
  * Argus repo class for the Sentinel-Canary guard probe (the fail-closed
@@ -98,10 +101,15 @@ class ArgusAgentSentinelCanaryGuard extends ValueObject
         $this->aiModel = $this->findAIModelByNameOrThrow($modelName);
     }
 
-    /** Must be called before argusLoad() so the usage envelope/budget resolves an account. */
-    public function setBillingEntity(Entity $billingEntity): void
+    /**
+     * Must be called before argusLoad() so the usage envelope/budget resolves an account: the billing entity and the
+     * account it names, else `$budgetAccount` ({@see AgentSpacesService::billModelCallToBillingEntityOrAccount()}).
+     */
+    public function setBillingEntity(?Entity $billingEntity, ?Account $budgetAccount = null): void
     {
-        $this->billAICostsTo(entityWithinAccount: $billingEntity);
+        /** @var AgentSpacesService $agentSpacesService */
+        $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
+        $agentSpacesService->billModelCallToBillingEntityOrAccount($this, $billingEntity, $budgetAccount);
     }
 
     /** The guard variant prompt is the system message — built in-memory, never persisted. */

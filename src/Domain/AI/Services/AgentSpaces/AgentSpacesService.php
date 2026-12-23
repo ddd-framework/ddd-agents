@@ -325,6 +325,53 @@ class AgentSpacesService extends EntitiesService
     }
 
     /**
+     * Names who is billed for a model call made for `$conversation`: the billing entity of its space
+     * ({@see findBillingEntityOfConversation()}) and the account it names, else — no billing entity (a personal or team
+     * space, a conversation without a space), or one that names no account — the conversation's account (the billing
+     * entity, if any, kept as the entity within it). Every package call made for a conversation bills through here,
+     * so the budget gate always finds an account. See {@see billModelCallToBillingEntityOrAccount()}.
+     *
+     * @param object $argusModelCall a model call (an Argus class with `ArgusAILanguageModelTrait`)
+     * @param AIConversation $conversation
+     * @return void
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function billModelCallToConversation(object $argusModelCall, AIConversation $conversation): void
+    {
+        // `??` loads the lazy account (`isset()` never loads one)
+        $conversationAccount = $conversation->account ?? null;
+        $this->billModelCallToBillingEntityOrAccount(
+            $argusModelCall,
+            $this->findBillingEntityOfConversation($conversation),
+            $conversationAccount instanceof Account ? $conversationAccount : null
+        );
+    }
+
+    /**
+     * Names who is billed for a model call: `$billingEntity` and the account it names; when that leaves the call
+     * without an account (no entity, or an entity without an account), `$budgetAccount` with `$billingEntity` as the
+     * entity within it. An account the call already names is kept when neither applies. Without both, nothing is set
+     * (the budget gate of the call then refuses it).
+     *
+     * @param object $argusModelCall a model call (an Argus class with `ArgusAILanguageModelTrait`)
+     * @param Entity|null $billingEntity the entity within the account the costs are attributed to
+     * @param Account|null $budgetAccount the account billed when the entity names none
+     * @return void
+     */
+    public function billModelCallToBillingEntityOrAccount(object $argusModelCall, ?Entity $billingEntity, ?Account $budgetAccount): void
+    {
+        if ($billingEntity !== null) {
+            $argusModelCall->billAICostsTo(entityWithinAccount: $billingEntity);
+        }
+        if ($argusModelCall->getAccountBilledForAICosts() === null && $budgetAccount !== null) {
+            $argusModelCall->billAICostsTo(account: $budgetAccount, entityWithinAccount: $billingEntity);
+        }
+    }
+
+    /**
      * The billing entity of `$conversation` ONLY when its space is already loaded and has it loaded — never a query
      * (the decision and guard builders call it on every model call).
      *

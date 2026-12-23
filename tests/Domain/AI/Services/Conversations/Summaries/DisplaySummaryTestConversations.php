@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Services\Conversations\Summaries;
 
+use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNodes;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
@@ -26,6 +27,10 @@ class DisplaySummaryTestConversations
         $conversation = AIConversation::newInstance();
         $conversation->id = 4711;
         $conversation->accountId = 5;
+        // the account loaded, as a conversation read for a job has it: the summary bills it (no read of the account)
+        $account = Account::newInstance();
+        $account->id = 5;
+        $conversation->account = $account;
         $conversationMessages = AIConversationMessages::newInstance();
         foreach ($messages as $messageIndex => $message) {
             $message->indexInConversation = $messageIndex;

@@ -20,6 +20,8 @@ use DDD\Domain\Base\Entities\Entity;
 use DDD\Domain\AI\Entities\Models\AIModel;
 use DDD\Domain\AI\Services\AIModelsService;
 use DDD\Domain\Base\Entities\ValueObject;
+use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
+use DDD\Domain\Common\Entities\Accounts\Account;
 
 /**
  * The activity-line narrator: ONE call writes the customer-facing line for up to a handful of tool calls of a running
@@ -77,6 +79,9 @@ class ArgusAgentActivityLines extends ValueObject
     /** @var Entity|null The entity within the account the AI costs of this call are billed to (the billing entity of the conversation's space). */
     public ?Entity $billingEntity = null;
 
+    /** @var Account|null The account billed when no billing entity names one (the conversation's account) */
+    public ?Account $budgetAccount = null;
+
     /** @var string|null A catalog model name for a comparison run; null = the attribute decides. */
     public ?string $aiModelNameOverride = null;
 
@@ -125,9 +130,10 @@ class ArgusAgentActivityLines extends ValueObject
 
     public function getAIPromptWithParametersApplied(): AIPrompt
     {
-        if ($this->billingEntity) {
-            $this->billAICostsTo(entityWithinAccount: $this->billingEntity);
-        }
+        // the entity's account, else the budget account (no entity in a personal or team space)
+        /** @var AgentSpacesService $agentSpacesService */
+        $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
+        $agentSpacesService->billModelCallToBillingEntityOrAccount($this, $this->billingEntity, $this->budgetAccount);
         $prompt = $this->getAIPrompt();
         $prompt->setParameter('CUSTOMER_MESSAGE', $this->customerMessage !== '' ? $this->customerMessage : '(none)');
         $prompt->setParameter('LANGUAGE', $this->language);

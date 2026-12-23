@@ -12,6 +12,8 @@ use DDD\Domain\Base\Repo\Argus\Utils\ArgusApiOperation;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Domain\Common\Entities\Money\MoneyAmount;
 use DDD\Domain\Base\Entities\Entity;
+use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
+use DDD\Infrastructure\Services\DDDService;
 
 /**
  * The System One DECISION-CALL protocol shared by every decision site of the agent loop (override, not
@@ -124,11 +126,10 @@ trait ArgusAgentDecisionTrait
      */
     protected function getLoadPayloadInternal(): ?array
     {
-        if ($this->billingEntity) {
-            $this->billAICostsTo(entityWithinAccount: $this->billingEntity);
-        } elseif ($this->budgetAccount) {
-            $this->billAICostsTo(account: $this->budgetAccount);
-        }
+        // the entity's account, else the budget account (an entity without an account must not leave the call unbilled)
+        /** @var AgentSpacesService $agentSpacesService */
+        $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
+        $agentSpacesService->billModelCallToBillingEntityOrAccount($this, $this->billingEntity, $this->budgetAccount);
         // every stage of the gates, the eligibility of the billed scope included: a locked, deleted or erased agent space's
         // decision call is refused (AgentDecisionCallsService classifies that as REFUSED; the site falls back)
         $aiModel = $this->runModelCallGates();

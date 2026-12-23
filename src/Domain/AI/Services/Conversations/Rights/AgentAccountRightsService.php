@@ -15,8 +15,6 @@ use DDD\Domain\Common\Entities\Roles\Role;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
-use Doctrine\ORM\Query\Expr\From;
-use Doctrine\ORM\Query\Expr\Join;
 
 /**
  * The read rights of the agent's tables, by account: the ONE rule every core DB repo's `applyReadRightsQuery()` calls
@@ -588,7 +586,9 @@ class AgentAccountRightsService extends Service
     /**
      * The DQL of a subquery that selects the ids of the spaces the authenticated account may read, built from the read
      * rights of the space repository (the application's repository and its override included): its conditions and
-     * joins, with the repository's alias renamed to `$subqueryAlias` and its parameters set on `$queryBuilder`. The
+     * joins, with the repository's alias renamed to `$subqueryAlias` and its parameters set on `$queryBuilder` under
+     * names prefixed with `<subqueryAlias>_` ({@see buildSubqueryDqlWithParametersMovedToQuery()}: a parameter named
+     * after the alias, a positional one and one named like a parameter of the outer query all keep their own value). The
      * conditions count whatever the rule returns: a rule that adds conditions and returns false still restricts. Null
      * when the rule adds no condition — NOT "every space": the caller decides that fail closed
      * ({@see buildAgentSpaceMemoryConditionOfAuthenticatedAccount()}).
@@ -608,27 +608,78 @@ class AgentAccountRightsService extends Service
         if ($agentSpaceWhere === null || empty($agentSpaceFromParts)) {
             return null;
         }
-        $agentSpaceAliasPattern = ExpandOptions::getRightsBaseAliasPattern($agentSpaceAlias);
-        $joinClauses = [];
-        foreach ($agentSpaceQueryBuilder->getDQLPart('join')[$agentSpaceAlias] ?? [] as $agentSpaceJoin) {
-            /** @var Join $agentSpaceJoin */
-            $joinClause = ($agentSpaceJoin->getJoinType() === Join::INNER_JOIN ? 'INNER JOIN ' : 'LEFT JOIN ')
-                . preg_replace($agentSpaceAliasPattern, $subqueryAlias, $agentSpaceJoin->getJoin()) . ' '
-                . preg_replace($agentSpaceAliasPattern, $subqueryAlias, (string)$agentSpaceJoin->getAlias());
-            if ($agentSpaceJoin->getCondition()) {
-                $joinClause .= ' ' . ($agentSpaceJoin->getConditionType() ?: Join::WITH) . ' '
-                    . preg_replace($agentSpaceAliasPattern, $subqueryAlias, (string)$agentSpaceJoin->getCondition());
+        $agentSpaceQueryBuilder->select("$agentSpaceAlias.id")->resetDQLPart('orderBy');
+        return $this->buildSubqueryDqlWithParametersMovedToQuery(
+            $agentSpaceQueryBuilder,
+            $queryBuilder,
+            "{$subqueryAlias}_",
+            $agentSpaceAlias,
+            $subqueryAlias
+        );
+    }
+
+    /**
+     * The DQL of `$subqueryBuilder` for a subquery inside `$queryBuilder`, its parameters moved onto `$queryBuilder`:
+     *
+     * - every parameter of the subquery, named or positional (`:name`, `?1`), is renamed to `<prefix><name>` in the DQL
+     *   and set on `$queryBuilder` under that name, so it never collides with a parameter of the outer query nor with
+     *   another subquery of it (give each subquery its own prefix);
+     * - with `$renamedAlias`, that alias is renamed to `$aliasReplacement` by the rule of
+     *   {@see ExpandOptions::getRightsBaseAliasPattern()} (the alias and the aliases derived from it);
+     * - one pass over the DQL: a placeholder is renamed as a whole and never read as the alias (a parameter named
+     *   `<alias>_ownAccountId` keeps matching the name it is set under), and string literals stay as they are.
+     *
+     * @param DoctrineQueryBuilder $subqueryBuilder the query embedded as a subquery (its DQL and parameters are read)
+     * @param DoctrineQueryBuilder $queryBuilder the query the subquery goes into (receives the parameters)
+     * @param string $parameterNamePrefix the prefix of the moved parameters, unique per subquery in `$queryBuilder`
+     * @param string|null $renamedAlias an alias of the subquery to rename, null = none
+     * @param string|null $aliasReplacement the new name of `$renamedAlias`
+     * @return string
+     */
+    public function buildSubqueryDqlWithParametersMovedToQuery(
+        DoctrineQueryBuilder $subqueryBuilder,
+        DoctrineQueryBuilder $queryBuilder,
+        string $parameterNamePrefix,
+        ?string $renamedAlias = null,
+        ?string $aliasReplacement = null
+    ): string {
+        $movedParameterNamesByName = [];
+        foreach ($subqueryBuilder->getParameters() as $subqueryParameter) {
+            $parameterName = (string)$subqueryParameter->getName();
+            $movedParameterName = $parameterNamePrefix . $parameterName;
+            $movedParameterNamesByName[$parameterName] = $movedParameterName;
+            $queryBuilder->setParameter($movedParameterName, $subqueryParameter->getValue(), $subqueryParameter->getType());
+        }
+        $tokenPatterns = [
+            "'(?:[^']|'')*'",
+            ':(?<named>[A-Za-z_][A-Za-z0-9_]*)',
+            '\\?(?<positional>[0-9]+)(?![0-9])',
+        ];
+        if ($renamedAlias !== null && $aliasReplacement !== null) {
+            $aliasPattern = ExpandOptions::getRightsBaseAliasPattern($renamedAlias);
+            if (!preg_match('/^\/(.*)\/$/s', $aliasPattern, $aliasPatternParts)) {
+                throw new \LogicException("Unexpected form of the rights alias pattern: $aliasPattern");
             }
-            $joinClauses[] = $joinClause;
+            $tokenPatterns[] = '(?<alias>' . $aliasPatternParts[1] . ')';
         }
-        foreach ($agentSpaceQueryBuilder->getParameters() as $agentSpaceParameter) {
-            $queryBuilder->setParameter($agentSpaceParameter->getName(), $agentSpaceParameter->getValue(), $agentSpaceParameter->getType());
+        $subqueryDql = $subqueryBuilder->getDQL();
+        preg_match_all('/' . implode('|', $tokenPatterns) . '/', $subqueryDql, $tokenMatches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL);
+        $embeddableDql = '';
+        $copiedUpToOffset = 0;
+        foreach ($tokenMatches as $tokenMatch) {
+            [$tokenText, $tokenOffset] = $tokenMatch[0];
+            $embeddableDql .= substr($subqueryDql, $copiedUpToOffset, $tokenOffset - $copiedUpToOffset);
+            $parameterName = $tokenMatch['named'][0] ?? $tokenMatch['positional'][0] ?? null;
+            if ($parameterName !== null) {
+                $embeddableDql .= isset($movedParameterNamesByName[$parameterName]) ? ':' . $movedParameterNamesByName[$parameterName] : $tokenText;
+            } elseif (($tokenMatch['alias'][0] ?? null) !== null) {
+                $embeddableDql .= (string)$aliasReplacement;
+            } else {
+                $embeddableDql .= $tokenText;
+            }
+            $copiedUpToOffset = $tokenOffset + strlen($tokenText);
         }
-        /** @var From $agentSpaceFrom */
-        $agentSpaceFrom = $agentSpaceFromParts[0];
-        return "SELECT $subqueryAlias.id FROM {$agentSpaceFrom->getFrom()} $subqueryAlias"
-            . ($joinClauses !== [] ? ' ' . implode(' ', $joinClauses) : '')
-            . ' WHERE ' . preg_replace($agentSpaceAliasPattern, $subqueryAlias, (string)$agentSpaceWhere);
+        return $embeddableDql . substr($subqueryDql, $copiedUpToOffset);
     }
 
     /**

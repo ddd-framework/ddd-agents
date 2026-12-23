@@ -542,6 +542,7 @@ class AgentMemoryCurationService extends Service
             $argusAgentMemoryConflictExcerpt->newContradictingStatement = $conflict->content;
             $argusAgentMemoryConflictExcerpt->contradictedMemoryContent = $target->content ?? null;
             $argusAgentMemoryConflictExcerpt->billingEntity = $this->findBillingEntity($conversation);
+            $argusAgentMemoryConflictExcerpt->budgetAccount = $this->findBudgetAccount($conversation);
             $argusAgentMemoryConflictExcerpt->argusLoad(useArgusEntityCache: false, useApiACallCache: false);
             $agentMemoryConflictProvenance->curatedOriginalExcerpt = $argusAgentMemoryConflictExcerpt->curatedOriginalExcerpt;
         } catch (Throwable $excerptLoadError) {

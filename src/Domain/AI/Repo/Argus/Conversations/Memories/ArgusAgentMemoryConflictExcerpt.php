@@ -16,6 +16,9 @@ use DDD\Domain\Base\Entities\ValueObject;
 use DDD\Domain\Base\Repo\Argus\Attributes\ArgusLoad;
 use DDD\Domain\Base\Repo\Argus\Traits\ArgusTrait;
 use DDD\Domain\Base\Repo\Argus\Utils\ArgusCache;
+use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
+use DDD\Domain\Common\Entities\Accounts\Account;
+use DDD\Infrastructure\Services\DDDService;
 
 /**
  * The one or two sentences of an earlier owner message that state the value a new statement contradicts: the excerpt
@@ -50,14 +53,18 @@ class ArgusAgentMemoryConflictExcerpt extends ValueObject
     /** @var Entity|null The entity within the account the AI costs are billed to */
     public ?Entity $billingEntity = null;
 
+    /** @var Account|null The account billed when no billing entity names one (the conversation's account) */
+    public ?Account $budgetAccount = null;
+
     /** @var string|null The excerpt; null when the model returned nothing */
     public ?string $curatedOriginalExcerpt = null;
 
     public function getAIPromptWithParametersApplied(): AIPrompt
     {
-        if ($this->billingEntity) {
-            $this->billAICostsTo(entityWithinAccount: $this->billingEntity);
-        }
+        // the entity's account, else the budget account (no entity in a personal or team space)
+        /** @var AgentSpacesService $agentSpacesService */
+        $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
+        $agentSpacesService->billModelCallToBillingEntityOrAccount($this, $this->billingEntity, $this->budgetAccount);
         $prompt = $this->getAIPrompt();
         $prompt->setParameter('CONTRADICTED_MEMORY', (string)($this->contradictedMemoryContent ?? ''));
         $prompt->setParameter('NEW_CONTRADICTING_STATEMENT', (string)($this->newContradictingStatement ?? ''));

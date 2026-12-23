@@ -21,6 +21,7 @@ use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Libs\Config;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
+use DDD\Domain\Common\Entities\Accounts\Account;
 use Throwable;
 
 /**
@@ -328,18 +329,24 @@ class AgentAdvisorConsultationsService extends Service
         }
     }
 
-    /** The payer of the conversation's other side calls (its space's billing entity), when it has one. */
+    /**
+     * The payer of the conversation's other side calls: its space's billing entity, else the conversation's account
+     * ({@see AgentSpacesService::billModelCallToConversation()}); a failed lookup of the billing entity bills the
+     * conversation's account.
+     */
     protected function billConsultationLikeConversation(ArgusAgentAdvisorConsultation $argusAgentAdvisorConsultation, AIConversation $conversation): void
     {
+        /** @var AgentSpacesService $agentSpacesService */
+        $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
         try {
-            /** @var AgentSpacesService $agentSpacesService */
-            $agentSpacesService = DDDService::instance()->getService(AgentSpacesService::class);
-            $billingEntity = $agentSpacesService->findBillingEntityOfConversation($conversation);
-            if ($billingEntity !== null) {
-                $argusAgentAdvisorConsultation->billAICostsTo(entityWithinAccount: $billingEntity);
-            }
+            $agentSpacesService->billModelCallToConversation($argusAgentAdvisorConsultation, $conversation);
         } catch (Throwable) {
-            // no payer found: the call books without one, like any call outside a space
+            $conversationAccount = $conversation->account ?? null;
+            $agentSpacesService->billModelCallToBillingEntityOrAccount(
+                $argusAgentAdvisorConsultation,
+                null,
+                $conversationAccount instanceof Account ? $conversationAccount : null
+            );
         }
     }
 
