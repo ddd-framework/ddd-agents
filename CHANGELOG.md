@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **A moved conversation shows the move in its history.** After a move into another space (every direction of 3.20.0)
+  the person saw nothing of it: the move's signal is model-only. Every move now writes, before that signal, a stored
+  timeline line: a `TOOL_MESSAGE` row (never on the model's wire, never owed work) labelled `platform:AGENT_SPACE_MOVED`
+  (`AgentSpaceMovesService::MOVED_TIMELINE_LINE_REASON`) with the text `Conversation moved from "<old space>" to
+  "<new space>".` (`MOVED_TIMELINE_LINE_TEXT`, each name a JSON string, the names the signal uses), also for a move
+  without a driven turn. Writer: `AIConversationMessagesService::appendPlatformTimelineLineAsInboundWriter()`; override
+  point `AgentSpaceMovesService::buildMovedTimelineLineText()` (names: `findNameOfAgentSpaceForMove()`); a failed write is
+  logged and never stops the move. The signal and its turn are unchanged. Web: `ConversationMessageList` renders the
+  line as a centered marker "Moved from %fromSpace% to %toSpace%" ("Moved to another space" without names;
+  `ConversationSpaceMoveMarker`), also after a reload. Hosts: translate the two new web texts. Moves made before this
+  version have no line.
+
 ## 3.22.2 (2026-12-23)
 
 ### Fixed

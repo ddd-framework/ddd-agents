@@ -14,6 +14,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService;
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationTurnSignalsService;
+use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationRunClaimsService;
 use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentWakingWorkService;
 use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineEntityRegistry;
@@ -24,8 +25,10 @@ use DDD\Infrastructure\Exceptions\ConflictException;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Infrastructure\Services\IssuesLogService;
 use DDD\Infrastructure\Services\Service;
 use Psr\Cache\InvalidArgumentException;
+use Psr\Log\LogLevel;
 use ReflectionException;
 use Throwable;
 
@@ -59,12 +62,14 @@ use Throwable;
  *   claim first, so no turn starts while it writes; children, jobs and steps are read again under the claim.
  * - THE WRITE: `agentSpaceId` is write-once for every entity write ({@see AIConversation::$agentSpaceId}), so the move
  *   writes that column alone, with one guarded statement (`… WHERE id = ? AND agentSpaceId = <old space>`); the entity
- *   registry forgets the row; the claim is released. Then the conversation gets one SIGNAL and one turn: the model
+ *   registry forgets the row; the claim is released. Then the conversation gets a TIMELINE LINE the person reads
+ *   (who reads the conversation sees that it was moved, from which space into which; {@see self::appendMovedTimelineLine()}:
+ *   a row the model never reads, kept on reload) and — with `$driveTurn` — one SIGNAL and one turn: the model
  *   learns which space it works in now ({@see self::buildMovedSignalText()}). A step admitted before the move and run
  *   after it is refused (its space differs from the stored one: {@see AgentSpaceAnchorsService::findReasonAgainstToolCall()}).
  *
  * Override points: {@see self::isMoveIntoSharedSpaceAllowed()}, {@see self::isMoveIntoApplicationAgentSpaceAllowed()},
- * {@see self::buildMovedSignalText()}, {@see self::findReasonAgainstMove()},
+ * {@see self::buildMovedSignalText()}, {@see self::buildMovedTimelineLineText()}, {@see self::findReasonAgainstMove()},
  * {@see self::findReasonAgainstMoveToApplicationAgentSpace()}.
  */
 class AgentSpaceMovesService extends Service
@@ -93,6 +98,16 @@ class AgentSpaceMovesService extends Service
 
     /** @var string The signal the model reads after a move (English: the model's wire); %1$s = the old space, %2$s = the new one */
     public const string MOVED_SIGNAL_TEXT = '[SIGNAL: space changed] The owner moved this conversation from the %1$s into the %2$s. From now on it works there: what the %2$s allows applies, what only the %1$s allowed no longer does. If a step was refused earlier because of the space, do that step again now with the same arguments the owner agreed to — do not repeat the refusal and do not ask again. Otherwise confirm the switch in one short sentence.';
+
+    /** @var string The platform reason of the timeline line a move writes; its row label is `platform:AGENT_SPACE_MOVED` */
+    public const string MOVED_TIMELINE_LINE_REASON = 'AGENT_SPACE_MOVED';
+
+    /**
+     * @var string The timeline line a move writes (English, for every reader of the stored row: the audit, the trace);
+     * %1$s = the old space's name, %2$s = the new one's, each a JSON string, so a client reads the two names back
+     * unambiguously and renders the line in the person's language
+     */
+    public const string MOVED_TIMELINE_LINE_TEXT = 'Conversation moved from %1$s to %2$s.';
 
     /**
      * Why `$aIConversation` may not move into `$targetAgentSpaceKey` for `$account`; null = it may (the work check is
@@ -362,6 +377,7 @@ class AgentSpaceMovesService extends Service
         if ($clearsWorkingContext) {
             $this->clearWorkingContextOfMovedConversation($aIConversation);
         }
+        $this->appendMovedTimelineLine($aIConversation, $fromAgentSpaceId);
         if ($driveTurn) {
             $this->driveTurnWithMovedSignal($aIConversation, $fromAgentSpaceId);
         }
@@ -382,6 +398,33 @@ class AgentSpaceMovesService extends Service
             $this->buildMovedSignalText($fromAgentSpaceId, (int)$aIConversation->agentSpaceId),
             AIConversationMessage::SIGNAL_SOURCE_FRONTEND_WIDGET_CLICK
         );
+    }
+
+    /**
+     * The timeline line of a move ({@see self::buildMovedTimelineLineText()}), before the move's signal: a TOOL_MESSAGE
+     * row labelled `platform:AGENT_SPACE_MOVED` ({@see AIConversationMessagesService::appendPlatformTimelineLineAsInboundWriter()})
+     * — the person reads it in the chat and after a reload, the model never reads it (its signal tells it). A failure
+     * is logged and never undoes or stops the move.
+     */
+    protected function appendMovedTimelineLine(AIConversation $aIConversation, int $fromAgentSpaceId): void
+    {
+        try {
+            /** @var AIConversationMessagesService $aIConversationMessagesService */
+            $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+            $aIConversationMessagesService->appendPlatformTimelineLineAsInboundWriter(
+                $aIConversation,
+                $this->buildMovedTimelineLineText($fromAgentSpaceId, (int)$aIConversation->agentSpaceId),
+                static::MOVED_TIMELINE_LINE_REASON
+            );
+        } catch (Throwable $throwable) {
+            try {
+                /** @var IssuesLogService $issuesLogService */
+                $issuesLogService = DDDService::instance()->getService(IssuesLogService::class);
+                $issuesLogService->logThrowable($throwable, LogLevel::WARNING, ['conversationId' => $aIConversation->id ?? null]);
+            } catch (Throwable) {
+                // the warning never stops the move
+            }
+        }
     }
 
     /**
@@ -514,14 +557,46 @@ class AgentSpaceMovesService extends Service
      */
     protected function buildMovedSignalText(int $fromAgentSpaceId, int $toAgentSpaceId): string
     {
-        $agentSpaceAnchorsService = $this->getAgentSpaceAnchorsService();
         return sprintf(
             static::MOVED_SIGNAL_TEXT,
-            $agentSpaceAnchorsService->findAnchoredAgentSpaceName($fromAgentSpaceId)
-                ?? ($agentSpaceAnchorsService->findAnchorOfAgentSpaceId($fromAgentSpaceId) === null ? AgentApplicationWording::current()->agentSpaceName : 'previous space'),
-            $agentSpaceAnchorsService->findAnchoredAgentSpaceName($toAgentSpaceId)
-                ?? ($agentSpaceAnchorsService->findAnchorOfAgentSpaceId($toAgentSpaceId) === null ? AgentApplicationWording::current()->agentSpaceName : 'new space')
+            $this->findNameOfAgentSpaceForMove($fromAgentSpaceId, 'previous space'),
+            $this->findNameOfAgentSpaceForMove($toAgentSpaceId, 'new space')
         );
+    }
+
+    /**
+     * OVERRIDE POINT: the timeline line a move writes ({@see self::MOVED_TIMELINE_LINE_TEXT}) with the names of the two
+     * spaces as the signal names them, each as a JSON string.
+     *
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    protected function buildMovedTimelineLineText(int $fromAgentSpaceId, int $toAgentSpaceId): string
+    {
+        $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR;
+        return sprintf(
+            static::MOVED_TIMELINE_LINE_TEXT,
+            json_encode($this->findNameOfAgentSpaceForMove($fromAgentSpaceId, 'previous space'), $jsonFlags),
+            json_encode($this->findNameOfAgentSpaceForMove($toAgentSpaceId, 'new space'), $jsonFlags)
+        );
+    }
+
+    /**
+     * The name of `$agentSpaceId` in a move's signal and timeline line: the configured name of an anchored space, the
+     * application's word for a space without an anchor, else `$fallbackName`.
+     *
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    protected function findNameOfAgentSpaceForMove(int $agentSpaceId, string $fallbackName): string
+    {
+        $agentSpaceAnchorsService = $this->getAgentSpaceAnchorsService();
+        return $agentSpaceAnchorsService->findAnchoredAgentSpaceName($agentSpaceId)
+            ?? ($agentSpaceAnchorsService->findAnchorOfAgentSpaceId($agentSpaceId) === null ? AgentApplicationWording::current()->agentSpaceName : $fallbackName);
     }
 
     /**

@@ -501,6 +501,44 @@ class AgentSpaceAnchorsDatabaseTest extends DatabaseTestCase
         }
     }
 
+    public function testAMoveLeavesATimelineLineThePersonReadsAndTheModelNever(): void
+    {
+        [$sharedAgentSpaceId, $firstPersonalAgentSpaceId] = $this->createAnchoredSpaces();
+        $this->insertConversationWithMessage(471, self::FIRST_ADMIN_ACCOUNT_ID, $firstPersonalAgentSpaceId);
+        $firstAdmin = $this->authenticateAsAccount(self::FIRST_ADMIN_ACCOUNT_ID);
+        $agentSpaceAnchorsService = $this->agentSpaceAnchorsService;
+        $personalSpaceName = (string)$agentSpaceAnchorsService->findAnchoredAgentSpaceName($firstPersonalAgentSpaceId);
+        $sharedSpaceName = (string)$agentSpaceAnchorsService->findAnchoredAgentSpaceName($sharedAgentSpaceId);
+
+        $this->getAgentSpaceMovesService()->moveConversationToAgentSpace(
+            $this->buildConversation(471),
+            $firstAdmin,
+            AgentSpaceKey::forShared($agentSpaceAnchorsService->getSharedAudienceKey()),
+            true,
+            false
+        );
+
+        $storedRows = $this->getDatabaseConnection()->fetchAllAssociative(
+            'SELECT * FROM ' . $this->getSqlDialect()->quote(DBAIConversationMessageModel::getTableName())
+            . ' WHERE ' . $this->getSqlDialect()->quote('aiConversationId') . ' = ? ORDER BY ' . $this->getSqlDialect()->quote('indexInConversation'),
+            [471]
+        );
+        self::assertCount(2, $storedRows, 'the question and the move\'s line; no signal without a driven turn');
+        $timelineLineRow = $storedRows[1];
+        self::assertSame(1, (int)$timelineLineRow['indexInConversation'], 'after the conversation\'s last row');
+        self::assertSame(AIConversationMessage::MESSAGE_TOOL_MESSAGE, $timelineLineRow['messageType'], 'a row the model never reads');
+        self::assertSame(AIConversationMessage::ROLE_ASSISTANT, $timelineLineRow['role']);
+        self::assertSame(AIConversationMessage::AUTHOR_TOOL, $timelineLineRow['authorType']);
+        self::assertSame('platform:' . AgentSpaceMovesService::MOVED_TIMELINE_LINE_REASON, $timelineLineRow['signalSource']);
+        self::assertNotSame('', $personalSpaceName);
+        self::assertSame(
+            sprintf(AgentSpaceMovesService::MOVED_TIMELINE_LINE_TEXT, json_encode($personalSpaceName, JSON_UNESCAPED_UNICODE), json_encode($sharedSpaceName, JSON_UNESCAPED_UNICODE)),
+            $timelineLineRow['message'],
+            'names both spaces'
+        );
+        self::assertSame($sharedAgentSpaceId, (int)$this->findStoredRow(DBAIConversationModel::getTableName(), 471)['agentSpaceId']);
+    }
+
     public function testAMoveIsRefusedWhileWorkOfTheConversationStillRuns(): void
     {
         [, $firstPersonalAgentSpaceId] = $this->createAnchoredSpaces();

@@ -1225,6 +1225,12 @@ show it in the confirmation. `useAgentSpaces()` hands both out as `moveConversat
 The HTTP binding offers them with `hasAgentSpacesRoutes: true` (wire `WireConversationApplicationAgentSpaceMoveResponse`,
 `WireConversationAgentSpaceMovePreviewResponse`); the in-memory client does not.
 
+After a move the conversation carries a stored line of the move (backend: a `TOOL_MESSAGE` row labelled
+`platform:AGENT_SPACE_MOVED`, `AGENT_SPACE_MOVED_ROW_LABEL`; the model never reads it): `ConversationMessageList`
+renders it as a centered marker "Moved from %fromSpace% to %toSpace%" (`ConversationSpaceMoveMarker`, names read by
+`parseSpaceMoveLine()`, `isSpaceMoveLine()`; "Moved to another space" when the text gives no names), also after a
+reload, in the look of the call marker (its design roles `--agents-call-marker…`). Hosts: translate the two texts.
+
 With the personal space beside the application's own spaces (backend setting `personal.besideApplicationSpaces`) a
 personal conversation may carry a working context, one of the application's spaces the owner is looking at
 (`AgentsConversation.workingContextAgentSpaceId`): send it with a personal start

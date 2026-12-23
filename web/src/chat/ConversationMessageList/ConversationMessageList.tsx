@@ -13,6 +13,8 @@ import { assistantMessageHasRenderableMarkdown } from "../assistant-message-has-
 import { lastWireMessageIsUnansweredUserMessage } from "../last-wire-message-is-unanswered-user-message";
 import { ConversationMessageSystem } from "../ConversationMessage/ConversationMessageSystem/ConversationMessageSystem";
 import { ConversationCallMarkerChip } from "../ConversationMessage/ConversationCallMarkerChip/ConversationCallMarkerChip";
+import { ConversationSpaceMoveMarker } from "../ConversationMessage/ConversationSpaceMoveMarker/ConversationSpaceMoveMarker";
+import { isSpaceMoveLine } from "../ConversationMessage/ConversationSpaceMoveMarker/space-move-line";
 import { ConversationTaskInstructionDisclosure } from "../ConversationMessage/ConversationTaskInstructionDisclosure/ConversationTaskInstructionDisclosure";
 import { ConversationMessageThinking } from "../ConversationMessage/ConversationMessageWidgets/ConversationMessageThinking/ConversationMessageThinking";
 import { ConversationErrorWidget } from "../ConversationErrorWidget/ConversationErrorWidget";
@@ -98,9 +100,11 @@ const INTERACTIVE_SELECTOR = "a, button, input, textarea, select, summary, label
 
 /**
  * Whether the list renders a row for the message (the rules of `renderMessageRow`): the call markers, the owner's
- * messages (not the tool reports), the assistant's messages with text, system rows in the debug mode.
+ * messages (not the tool reports), the line of a move into another space, the assistant's messages with text, system
+ * rows in the debug mode.
  */
 const isMessageShownAsRow = (message: ChatMessage, isDebugMode: boolean): boolean => {
+  if (isSpaceMoveLine(message)) return true;
   if (message.messageType === "SIGNAL") return PHONE_CALL_LIFECYCLE_SIGNAL_SOURCES.includes(message.signalSource ?? "");
   if (message.messageType === "ERROR") return false;
   if (message.role === "USER") return !(message.message ?? "").startsWith("/toolresult ");
@@ -225,6 +229,10 @@ export const ConversationMessageList = ({
           moment={timeMarks?.[index]?.moment ?? null}
         />
       );
+    }
+    // The line a move into another space wrote (a stored row the model never reads): a centered marker naming both spaces.
+    if (isSpaceMoveLine(message)) {
+      return <ConversationSpaceMoveMarker key={message.id ?? index} lineText={message.message ?? ""} moment={timeMarks?.[index]?.moment ?? null} />;
     }
     // Every OTHER out-of-band SIGNAL message (nudge, memory-conflict, widget events) is model-only —
     // never shown to the customer. Stored role=SYSTEM, so this guard precedes the role branches.

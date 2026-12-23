@@ -3135,6 +3135,25 @@ class AIConversationMessagesService extends EntitiesService
     }
 
     /**
+     * Write a line of the PLATFORM's own into the chat's timeline (no widget, no tool call: e.g. "moved from one space
+     * to another") as an INBOUND writer — a TOOL_MESSAGE row (role ASSISTANT, author TOOL: person-visible, never on the
+     * model's wire, never owed work) labelled `platform:<reason>` ({@see ConversationWidgetOrigin::platform()}), written
+     * under the conversation's index lock without comparing a run claim ({@see persistInboundRowIndexSafe()}), the
+     * realtime tick after the commit. A client renders the row by its label. Null for a blank text or a conversation
+     * that is not stored.
+     *
+     * @throws MessageIndexLockUnavailableException
+     */
+    public function appendPlatformTimelineLineAsInboundWriter(AIConversation $conversation, string $timelineLineText, string $platformReason): ?AIConversationMessage
+    {
+        $trimmedTimelineLineText = trim($timelineLineText);
+        if ($trimmedTimelineLineText === '' || !isset($conversation->id)) {
+            return null;
+        }
+        return $this->writeWidgetRow($conversation, (string)ConversationWidgetOrigin::platform($platformReason)->toRowLabel(), $trimmedTimelineLineText, true);
+    }
+
+    /**
      * Rewrites the text of a widget row already in the chat (a gallery that grows as late pictures arrive): the row keeps
      * its index and its id, the chat is told by the realtime tick after the commit. The row is written by the caller's
      * process without comparing a run claim, as an inbound writer does.

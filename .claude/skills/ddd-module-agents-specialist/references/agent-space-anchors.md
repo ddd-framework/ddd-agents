@@ -359,6 +359,17 @@ Host space → host space is no move of the package (`NOT_IN_OWN_ANCHORED_SPACE_
 host hooks `isMoveIntoSharedSpaceAllowed()` and `isMoveIntoApplicationAgentSpaceAllowed()`. A moved conversation gets
 one turn with the move's signal; a tool call admitted before the move is refused after it (`SPACE_CHANGED_MESSAGE`).
 
+**The timeline line of a move.** Every move (also one without a driven turn) writes, before the signal, a line the
+person reads in the chat and after a reload: a `TOOL_MESSAGE` row (role ASSISTANT, author TOOL — never on the model's
+wire, never owed work) labelled `platform:AGENT_SPACE_MOVED` (`AgentSpaceMovesService::MOVED_TIMELINE_LINE_REASON`),
+text `AgentSpaceMovesService::MOVED_TIMELINE_LINE_TEXT`: `Conversation moved from "<old space>" to "<new space>".`, each name a JSON string, the
+names as the signal names them (`findNameOfAgentSpaceForMove()`). Written by
+`AIConversationMessagesService::appendPlatformTimelineLineAsInboundWriter()` (index lock, no run claim, realtime tick);
+a failure is logged and never stops the move. The web chat renders it as a centered marker "Moved from %fromSpace% to
+%toSpace%" (`ConversationSpaceMoveMarker`, `AGENT_SPACE_MOVED_ROW_LABEL`, `parseSpaceMoveLine()`); the move's signal
+stays model-only. Override point: `buildMovedTimelineLineText()` (keep the shape, or the marker shows "Moved to another
+space").
+
 **Memories never move.** The memories of a space (BUSINESS scope) stay with the source space; the owner's own memories
 (USER scope) hold everywhere they held. The preview says so (`sourceSpaceMemoriesStayBehind`).
 

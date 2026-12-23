@@ -1,0 +1,51 @@
+@import "../../../styles/spacings";
+@import "../../../styles/surfaces";
+
+.markerRow {
+  display: flex;
+  justify-content: center;
+  margin: $x2 0;
+}
+
+/* The look of the call marker (same design roles, README › Design roles): a pill on the chat background. */
+.markerChip {
+  display: inline-flex;
+  align-items: center;
+  gap: $x1;
+  max-width: 100%;
+  min-height: var(--agents-call-marker-height, 0);
+  padding: var(--agents-call-marker-padding, #{$x0_5 $x2 $x0_5 $x0_5});
+  border-radius: $x3;
+  background: var(--agents-call-marker, var(--agents-bg-surface));
+  box-shadow: var(--agents-call-marker-shadow, #{$chat-surface-shadow});
+  color: var(--agents-call-marker-fg, var(--agents-fg));
+  font-weight: var(--agents-call-marker-weight, inherit);
+}
+
+.markerIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: $x3;
+  height: $x3;
+  border-radius: 50%;
+  background: var(--agents-call-marker-icon-bg, var(--agents-bg-var));
+  color: var(--agents-call-marker-icon-fg, var(--agents-fg-light));
+
+  svg {
+    width: $x1_75;
+    height: $x1_75;
+    fill: currentColor;
+  }
+}
+
+.markerTime {
+  flex: none;
+  color: var(--agents-call-marker-meta, var(--agents-fg-light));
+  font-weight: var(--agents-call-marker-meta-weight, inherit);
+  font-variant-numeric: tabular-nums;
+
+  span {
+    color: inherit;
+  }
+}

@@ -16624,6 +16624,29 @@
       ]
     },
     {
+      "key": "Moved from %fromSpace% to %toSpace%",
+      "defaultText": "Moved from %fromSpace% to %toSpace%",
+      "placeholders": [
+        "fromSpace",
+        "toSpace"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/ConversationMessage/ConversationSpaceMoveMarker/ConversationSpaceMoveMarker.tsx"
+      ],
+      "hint": "In the assistant chat window of the admin (an AI assistant that answers admin users and shows its results as widgets): small marker in the conversation where its owner moved it into another space (a personal or shared area of conversations). %fromSpace% and %toSpace% are the names of the two spaces as the application names them. Informal admin voice, short."
+    },
+    {
+      "key": "Moved to another space",
+      "defaultText": "Moved to another space",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/ConversationMessage/ConversationSpaceMoveMarker/ConversationSpaceMoveMarker.tsx"
+      ],
+      "hint": "In the assistant chat window of the admin (an AI assistant that answers admin users and shows its results as widgets): small marker in the conversation where its owner moved it into another space (a personal or shared area of conversations). Shown when the names of the spaces are not known. Informal admin voice, short."
+    },
+    {
       "key": "Mute",
       "defaultText": "Mute",
       "placeholders": [],
