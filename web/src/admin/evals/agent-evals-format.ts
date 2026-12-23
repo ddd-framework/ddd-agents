@@ -108,6 +108,16 @@ export const AGENT_EVAL_RUN_OUTCOME = defineStatusMap<AgentEvalRunOutcome>(
   { context: "agent-eval-run-state" },
 );
 
+/** What a run of an evaluation command covers, by the command that recorded it (the command itself is never shown). */
+export const AGENT_EVAL_RUN_KIND_LABELS: Readonly<Record<string, string>> = {
+  "app:agent:eval-suite": m("Evaluation suites", { context: "agent-eval-run-kind" }),
+  "app:agent:eval-tools": m("Tool cases", { context: "agent-eval-run-kind" }),
+  "app:agent:eval-selection": m("Tool selection cases", { context: "agent-eval-run-kind" }),
+};
+
+/** The label of what a run covers, untranslated (pass it to `t()` with the context `agent-eval-run-kind`); null for a command the package does not name. */
+export const evalRunKindLabelOf = (command: string | null | undefined): string | null => (typeof command === "string" ? (AGENT_EVAL_RUN_KIND_LABELS[command.trim()] ?? null) : null);
+
 /** How a part of the cost is named: its label (the agent's with `%agentName%` and `%modelName%`) and what it does. */
 export interface AgentEvalEstimatePartDefinition {
   label: string;
@@ -216,53 +226,80 @@ export const evalEstimateUnitCountsOf = (estimate: Pick<AgentEvalRunEstimate, "l
 /** Where a run stands: case runs planned, finished, running, waiting and not run, and the finished share. */
 export interface EvalRunProgressFigures {
   planned: number;
+  /** Case runs that ended with a verdict (passed, failed, error, not applicable, failing by design, without a verdict); not run and skipped are not finished. */
   finished: number;
   running: number;
   queued: number;
+  /** Case runs that did not run (the cap, a stop, an abort). */
   notRun: number;
+  /** Case runs skipped on this stage (not allowed here). */
+  skipped: number;
   passed: number;
   failed: number;
   errored: number;
   withoutVerdict: number;
   /** finished / planned, 0 to 1. */
   finishedShare: number;
-  /** Measured so far. */
+  /** Measured so far (the total without the charged amount). */
   costSoFarInUSD: number;
-  /** Measured plus charged at the default unit: what counts against the cap. */
+  /** Charged for case runs that ended without a measured cost. */
+  chargedCostInUSD: number;
+  /** Measured plus charged: the run's total, what counts against the cap (the server's total already holds the charged amount). */
   costAgainstCapInUSD: number;
   projectedCostInUSD: number | null;
 }
 
-/** The figures of a run from its progress (while it runs), else from its stored counts. */
+/**
+ * The figures of a run from its progress (while it runs), else from its stored counts. Finished counts the case runs
+ * with a verdict only; not run and skipped stand apart. The server's cost so far and the stored total already hold the
+ * charged amount: the total is what counts against the cap, the measured part is the total without the charged one.
+ */
 export const evalRunProgressFiguresOf = (run: AgentEvalRun | null | undefined): EvalRunProgressFigures => {
   const progress = run?.progress ?? null;
   const numberOf = (value: unknown): number => Math.max(0, wireNumberOf(value) ?? 0);
   const planned = numberOf(progress?.casesPlanned) || numberOf(run?.casesPlanned) || numberOf(run?.casesTotal);
-  const finished = progress !== null ? numberOf(progress.casesFinished) : numberOf(run?.casesPassed) + numberOf(run?.casesFailed) + numberOf(run?.casesErrored) + numberOf(run?.casesNotApplicable) + numberOf(run?.casesFailedAsExpected) + numberOf(run?.casesWithoutVerdict);
-  const costSoFarInUSD = progress !== null ? numberOf(progress.costSoFarInUSD) : numberOf(run?.totalCostInUSD);
-  const charged = progress !== null ? numberOf(progress.chargedCostInUSD) : numberOf(run?.runCosts?.chargedCostUsd);
+  const source = progress !== null ? progress : run;
+  const passed = numberOf(source?.casesPassed);
+  const failed = numberOf(source?.casesFailed);
+  const errored = numberOf(source?.casesErrored);
+  const withoutVerdict = numberOf(source?.casesWithoutVerdict);
+  const notApplicable = numberOf(source?.casesNotApplicable);
+  const failedAsExpected = progress !== null ? 0 : numberOf(run?.casesFailedAsExpected);
+  const notRun = numberOf(progress?.casesNotRun) || numberOf(run?.casesNotRun);
+  const skipped = numberOf(progress?.casesSkipped) || numberOf(run?.casesSkipped);
+  const finished = passed + failed + errored + withoutVerdict + notApplicable + failedAsExpected;
+  const totalInUSD = progress !== null ? numberOf(progress.costSoFarInUSD) : numberOf(run?.totalCostInUSD);
+  const charged = Math.min(totalInUSD, progress !== null ? numberOf(progress.chargedCostInUSD) : numberOf(run?.runCosts?.chargedCostUsd));
   const projected = wireNumberOf(progress?.projectedCostInUSD);
   return {
     planned,
     finished,
     running: numberOf(progress?.casesRunning) || wireElementsOf(progress?.runningCaseRuns).length,
     queued: numberOf(progress?.casesQueued),
-    notRun: numberOf(progress?.casesNotRun) || numberOf(run?.casesNotRun),
-    passed: progress !== null ? numberOf(progress.casesPassed) : numberOf(run?.casesPassed),
-    failed: progress !== null ? numberOf(progress.casesFailed) : numberOf(run?.casesFailed),
-    errored: progress !== null ? numberOf(progress.casesErrored) : numberOf(run?.casesErrored),
-    withoutVerdict: progress !== null ? numberOf(progress.casesWithoutVerdict) : numberOf(run?.casesWithoutVerdict),
+    notRun,
+    skipped,
+    passed,
+    failed,
+    errored,
+    withoutVerdict,
     finishedShare: planned > 0 ? Math.min(1, finished / planned) : 0,
-    costSoFarInUSD,
-    costAgainstCapInUSD: costSoFarInUSD + charged,
+    costSoFarInUSD: totalInUSD - charged,
+    chargedCostInUSD: charged,
+    costAgainstCapInUSD: totalInUSD,
     projectedCostInUSD: projected !== null && projected >= 0 ? projected : null,
   };
 };
 
-/** A moment of the wire (`2026-12-21 09:12:04`, ISO) in ms; null when it does not parse. */
+/**
+ * A moment of the wire in ms; null when it does not parse. The server writes UTC without a zone
+ * (`2026-12-21 09:12:04`), which `Date.parse` would read as the viewer's local time: a value without a zone is read as
+ * UTC, a value that names its zone (`Z`, `+01:00`) as it is.
+ */
 export const wireMomentOf = (value: string | null | undefined): number | null => {
   if (typeof value !== "string" || value.trim() === "") return null;
-  const parsed = Date.parse(value.includes("T") ? value : value.replace(" ", "T"));
+  const trimmed = value.trim().replace(" ", "T");
+  const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed);
+  const parsed = Date.parse(hasZone ? trimmed : /T/.test(trimmed) ? `${trimmed}Z` : `${trimmed}T00:00:00Z`);
   return Number.isFinite(parsed) ? parsed : null;
 };
 
@@ -280,7 +317,7 @@ export const evalRunRemainingSecondsOf = (run: AgentEvalRun | null | undefined, 
   const figures = evalRunProgressFiguresOf(run);
   const elapsed = evalRunElapsedSecondsOf(run, nowMs);
   if (elapsed === null) return null;
-  const left = Math.max(0, figures.planned - figures.finished - figures.notRun);
+  const left = Math.max(0, figures.planned - figures.finished - figures.notRun - figures.skipped);
   if (figures.finished > 0) return Math.round((elapsed / figures.finished) * left);
   const estimated = wireNumberOf(run?.costEstimate?.estimatedSeconds);
   return estimated !== null && estimated > 0 ? Math.max(0, estimated - elapsed) : null;

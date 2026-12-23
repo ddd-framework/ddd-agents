@@ -1081,10 +1081,14 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
                 $timedOut = true;
             }
             $childLeftResult = $this->hasChildLeftResult($agentEvalSuiteRunningCase);
-            $agentEvalCaseRow = $this->collectRow($agentEvalSuiteRunningCase, $timedOut, $agentEvalSuiteRunningCase->getRunSeconds(microtime(true)), $agentEvalSuiteRunState->suiteDirectory);
+            // a child the stop ended before it left a result did not run its case: NOT_RUN, never an error
+            $endedByStop = !$timedOut && !$childLeftResult && $this->isStopRequested();
+            $agentEvalCaseRow = $endedByStop
+                ? $this->collectRowOfCaseEndedByStop($agentEvalSuiteRunState, $agentEvalSuiteRunningCase, $agentEvalSuiteRunningCase->getRunSeconds(microtime(true)))
+                : $this->collectRow($agentEvalSuiteRunningCase, $timedOut, $agentEvalSuiteRunningCase->getRunSeconds(microtime(true)), $agentEvalSuiteRunState->suiteDirectory);
             $finishedTask = $agentEvalSuiteRunningCase->task;
             $agentEvalSuiteRunState->runningCases->remove($agentEvalSuiteRunningCase);
-            if (!$childLeftResult && !is_array($agentEvalCaseRow->getValue(AgentEvalRunCosts::ROW_KEY))) {
+            if (!$endedByStop && !$childLeftResult && !is_array($agentEvalCaseRow->getValue(AgentEvalRunCosts::ROW_KEY))) {
                 $this->chargeRowWithoutResult($agentEvalSuiteRunState, $finishedTask, $agentEvalCaseRow);
             }
             if ($this->queueRetryOfCase($input, $output, $agentEvalSuiteRunState, $finishedTask, $agentEvalCaseRow)) {
@@ -1103,12 +1107,7 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
     {
         $agentEvalResultFilesService = $this->getResultFilesService();
         $agentEvalSuiteTask = $agentEvalSuiteRunningCase->task;
-        // a child that did not end on its own (killed at its ceiling, stopped, crashed) skipped its case's clean-up
-        if ($agentEvalSuiteRunningCase->workspaceKey !== null && ($timedOut || $agentEvalSuiteRunningCase->process->getExitCode() !== 0)) {
-            /** @var AgentEvalRunnerService $agentEvalRunnerService */
-            $agentEvalRunnerService = DDDService::instance()->getService(AgentEvalRunnerService::class);
-            $agentEvalRunnerService->cleanUpWorkspaceOfEndedChild($agentEvalSuiteRunningCase->workspaceKey, $this->getProgressReporter());
-        }
+        $this->cleanUpWorkspaceOfChildThatDidNotEndOnItsOwn($agentEvalSuiteRunningCase, $timedOut);
         $agentEvalCaseRow = $agentEvalResultFilesService->findCaseRowOfChildResultFile($agentEvalSuiteRunningCase->resultFile)
             ?? AgentEvalCaseRow::buildFailedWithError([], $this->describeMissingResult($agentEvalSuiteRunningCase, $timedOut));
         $agentEvalCaseRow->removeEmptyError();
@@ -1117,6 +1116,38 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
         $agentEvalCaseRow->recordHarnessLogOfErrorOutput($this->readErrorOutputOf($agentEvalSuiteRunningCase->process));
         $agentEvalCaseRow->stampTask($agentEvalSuiteTask, $processSeconds);
         $agentEvalResultFilesService->writeCaseFileOfSuiteTask($suiteDirectory, $agentEvalSuiteTask, $agentEvalCaseRow);
+        $agentEvalCaseRow->removeKey('messages');
+        return $agentEvalCaseRow;
+    }
+
+    /** A child that did not end on its own (killed at its ceiling, stopped, crashed) skipped its case's clean-up: it runs here. */
+    protected function cleanUpWorkspaceOfChildThatDidNotEndOnItsOwn(AgentEvalSuiteRunningCase $agentEvalSuiteRunningCase, bool $timedOut): void
+    {
+        if ($agentEvalSuiteRunningCase->workspaceKey === null || (!$timedOut && $agentEvalSuiteRunningCase->process->getExitCode() === 0)) {
+            return;
+        }
+        /** @var AgentEvalRunnerService $agentEvalRunnerService */
+        $agentEvalRunnerService = DDDService::instance()->getService(AgentEvalRunnerService::class);
+        $agentEvalRunnerService->cleanUpWorkspaceOfEndedChild($agentEvalSuiteRunningCase->workspaceKey, $this->getProgressReporter());
+    }
+
+    /**
+     * The row of a case whose child the stop ended before it left a result: NOT_RUN with the reason "run stopped"
+     * (neither a pass nor a fail, and a rest run of the run runs it again), the harness lines of its error output, the
+     * task's own facts; written as the case file. It carries no cost: the child's cost was never measured, and the
+     * default unit is charged only to a case that ended without a result on its own (ceiling, crash).
+     */
+    protected function collectRowOfCaseEndedByStop(AgentEvalSuiteRunState $agentEvalSuiteRunState, AgentEvalSuiteRunningCase $agentEvalSuiteRunningCase, float $processSeconds): AgentEvalCaseRow
+    {
+        $agentEvalSuiteTask = $agentEvalSuiteRunningCase->task;
+        $this->cleanUpWorkspaceOfChildThatDidNotEndOnItsOwn($agentEvalSuiteRunningCase, false);
+        $agentEvalCaseRow = AgentEvalCaseRow::buildNotApplicable(
+            [],
+            AgentEvalNotApplicableReason::buildRunStoppedReason($this->describeStopReason($agentEvalSuiteRunState) . ', ended while it ran')
+        );
+        $agentEvalCaseRow->recordHarnessLogOfErrorOutput($this->readErrorOutputOf($agentEvalSuiteRunningCase->process));
+        $agentEvalCaseRow->stampTask($agentEvalSuiteTask, $processSeconds);
+        $this->getResultFilesService()->writeCaseFileOfSuiteTask($agentEvalSuiteRunState->suiteDirectory, $agentEvalSuiteTask, $agentEvalCaseRow);
         $agentEvalCaseRow->removeKey('messages');
         return $agentEvalCaseRow;
     }
@@ -1345,7 +1376,8 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
     }
 
     /**
-     * The progress of the live row: the counts per verdict of the rows so far, what runs and waits, the cost so far
+     * The progress of the live row: the counts per verdict of the rows so far (finished = the rows with a verdict, not
+     * the ones not run or skipped), what runs and waits, the cost so far
      * (measured plus charged, as the cap is checked) by part, and the projection: the cost so far plus the estimate's
      * mean unit for every case run not finished.
      */
@@ -1357,8 +1389,12 @@ class AgentEvalSuiteCommand extends AgentEvalConsoleCommand
         $agentEvalSuiteRunProgress->phase = $phase;
         $agentEvalSuiteRunProgress->casesPlanned = $agentEvalSuiteRunState->totalTasks;
         foreach ($agentEvalSuiteRunState->rowsByRun->buildAllRows()->getElements() as $agentEvalCaseRow) {
-            $agentEvalSuiteRunProgress->casesFinished++;
-            match (AgentEvalSuiteCase::fromEvalCaseRow($agentEvalCaseRow)->verdict) {
+            $verdict = AgentEvalSuiteCase::fromEvalCaseRow($agentEvalCaseRow)->verdict;
+            // finished = ended with a verdict; a case run not run or skipped is counted apart, never as finished
+            if ($verdict !== AgentEvalSuiteCase::VERDICT_NOT_RUN && $verdict !== AgentEvalSuiteCase::VERDICT_SKIPPED) {
+                $agentEvalSuiteRunProgress->casesFinished++;
+            }
+            match ($verdict) {
                 AgentEvalSuiteCase::VERDICT_PASS => $agentEvalSuiteRunProgress->casesPassed++,
                 AgentEvalSuiteCase::VERDICT_ERROR => $agentEvalSuiteRunProgress->casesErrored++,
                 AgentEvalSuiteCase::VERDICT_NOT_APPLICABLE => $agentEvalSuiteRunProgress->casesNotApplicable++,

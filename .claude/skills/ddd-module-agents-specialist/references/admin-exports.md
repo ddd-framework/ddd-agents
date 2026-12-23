@@ -485,9 +485,11 @@ Start, watch and stop eval runs (`AdminAgentEvalsTrait`); the routes and the hos
 | `evalCostLinesOfRunCosts` | function | A run's measured cost by part (`AgentEvalRunCosts`) as lines. |
 | `EvalEstimateUnitCounts` | type | The measured, assumed and default case runs of an estimate. |
 | `evalEstimateUnitCountsOf` | function | The units of the agent lines of an estimate. |
-| `EvalRunProgressFigures` | type | Where a run stands: planned, finished, running, queued, not run, the verdict counts, the finished share, the cost so far and against the cap, the projection. |
+| `EvalRunProgressFigures` | type | Where a run stands: planned, finished (case runs with a verdict), running, queued, not run, skipped, the verdict counts, the finished share, the measured cost, the charged cost, the cost against the cap (the total, charged amount counted once), the projection. |
 | `evalRunProgressFiguresOf` | function | The figures of a run from its progress while it runs, else from its stored counts. |
-| `wireMomentOf` | function | A moment of the wire (`2026-12-21 09:12:04` or ISO) in ms; null when it does not parse. |
+| `wireMomentOf` | function | A moment of the wire (`2026-12-21 09:12:04` or ISO) in ms; a value without a zone is UTC (the server's), never the viewer's local time; null when it does not parse. |
+| `AGENT_EVAL_RUN_KIND_LABELS` | constant | What a run of an evaluation command covers, by its command (`app:agent:eval-suite` → "Evaluation suites"); the screens show it instead of the command. |
+| `evalRunKindLabelOf` | function | The untranslated label of a run's command from `AGENT_EVAL_RUN_KIND_LABELS`; null for a command the package does not name. |
 | `evalRunElapsedSecondsOf` | function | Seconds since a run started. |
 | `evalRunRemainingSecondsOf` | function | About how long a run still needs: from its pace once a case run finished, else the estimate's wall time minus the elapsed time. |
 | `AGENT_EVAL_RUN_START_URL_KEYS` | constant | The URL keys of the start screen: `followUpKind`, `followUpOf`. |

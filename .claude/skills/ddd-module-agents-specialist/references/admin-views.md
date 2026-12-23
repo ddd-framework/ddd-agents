@@ -260,7 +260,10 @@ public property of the named class.
 `takenAt`, `phase`, `casesPlanned`, `casesFinished`, `casesPassed`, `casesFailed`, `casesErrored`,
 `casesNotApplicable`, `casesNotRun`, `casesSkipped`, `casesWithoutVerdict`, `casesQueued`, `casesRunning`,
 `runningCaseRuns`, `queuedCaseRuns`, `costSoFarInUSD`, `chargedCostInUSD`, `runCosts`, `projectedCostInUSD`,
-`maxCostInUSD`), `stage`, `followUpOfAgentEvalSuiteRunId`, `changeHistory`. Poll `/progress` while `status` is
+`maxCostInUSD`; `casesFinished` counts the case runs with a verdict, not the ones not run or skipped; `costSoFarInUSD`
+is measured plus charged, `chargedCostInUSD` the charged part of it), `stage`, `followUpOfAgentEvalSuiteRunId`,
+`changeHistory`. Date-times (`startedAt`, `heartbeatAt`, `takenAt`, …) are UTC without a zone; the web reads them with
+`wireMomentOf()`. Poll `/progress` while `status` is
 PREPARING, RUNNING or STOPPING; the progress is written every 5 s.
 
 ### The web side of the eval runs (`./admin`)

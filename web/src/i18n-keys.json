@@ -7434,10 +7434,12 @@
       "defaultText": "Cases",
       "placeholders": [],
       "contexts": [
-        "agent-eval"
+        "agent-eval",
+        "agent-evaluation-column"
       ],
       "usedIn": [
-        "src/admin/evals/AgentEvalRunScreen.tsx"
+        "src/admin/evals/AgentEvalRunScreen.tsx",
+        "src/admin/evals/AgentEvaluationScreen.tsx"
       ]
     },
     {
@@ -9792,6 +9794,7 @@
         "agent-connection-chat",
         "agent-conversation-column",
         "agent-delegation",
+        "agent-evaluation-column",
         "agent-inspect-turn-facts",
         "agent-request-column",
         "agent-statistics",
@@ -9806,6 +9809,7 @@
         "src/admin/conversations/RequestsPanel.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
         "src/admin/evals/AgentEvalRunScreen.tsx",
+        "src/admin/evals/AgentEvaluationScreen.tsx",
         "src/chat/parts/AgentAdminSettingsPane.tsx"
       ],
       "hint": "A column or fact of the admin area: what something cost (a model call, a turn, an evaluation run), in USD."
@@ -11737,6 +11741,18 @@
         "src/admin/quality/AgentQualityScreen.tsx"
       ],
       "hint": "On the quality screen of the admin's AI agent (figures of failures in a period, failures grouped by kind, and the recorded evaluation runs): heading of the list of recorded test runs of the agent. Informal admin voice, short."
+    },
+    {
+      "key": "Evaluation suites",
+      "defaultText": "Evaluation suites",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-run-kind"
+      ],
+      "usedIn": [
+        "src/admin/evals/agent-evals-format.ts"
+      ],
+      "hint": "On the screen of one evaluation run and on the quality screen (test runs of the agent through fixed cases): what the run covers, here the configured collections of test cases run together. Short label."
     },
     {
       "key": "Events %range%",
@@ -16459,11 +16475,13 @@
       "placeholders": [],
       "contexts": [
         "agent-connection-chat",
-        "agent-conversation-export"
+        "agent-conversation-export",
+        "agent-evaluation-column"
       ],
       "usedIn": [
         "src/admin/connections/AgentConnectionChatConversationView.tsx",
-        "src/admin/conversations/AgentConversationsScreen.tsx"
+        "src/admin/conversations/AgentConversationsScreen.tsx",
+        "src/admin/evals/AgentEvaluationScreen.tsx"
       ]
     },
     {
@@ -17177,14 +17195,27 @@
       "hint": "In the dialog “Save as eval case” of the admin's AI agent (drafts a test case from one stored turn of a conversation and shows it as JSON): error message in the dialog. Informal admin voice, short."
     },
     {
+      "key": "No case run judged yet.",
+      "defaultText": "No case run judged yet.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx",
+        "src/admin/quality/AgentQualityScreen.tsx"
+      ],
+      "hint": "In the list of evaluation runs and on the quality screen (test runs of the agent through fixed cases): a run that is still running and has no judged case run so far. Full sentence, plain and short."
+    },
+    {
       "key": "No case run was judged.",
       "defaultText": "No case run was judged.",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/admin/evals/AgentEvalRunScreen.tsx"
+        "src/admin/evals/AgentEvalRunScreen.tsx",
+        "src/admin/evals/AgentEvaluationScreen.tsx",
+        "src/admin/quality/AgentQualityScreen.tsx"
       ],
-      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): notice title of an ended run without any judged case run. Plain and short."
+      "hint": "On the screen of one evaluation run, in the list of evaluation runs and on the quality screen (test runs of the agent through fixed cases): a run that has ended without any judged case run, so it has no pass rate. Full sentence, plain and short."
     },
     {
       "key": "No case run writes.",
@@ -23701,6 +23732,18 @@
       "hint": "Column header in the eligibility rule table on the admin activity detail page; each row is one analyzer rule code."
     },
     {
+      "key": "Run",
+      "defaultText": "Run",
+      "placeholders": [],
+      "contexts": [
+        "agent-evaluation-column"
+      ],
+      "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx"
+      ],
+      "hint": "In the list of evaluation runs (test runs of the agent through fixed cases): column head above the name, number, start and starter of each run. One word."
+    },
+    {
       "key": "Run #%id%",
       "defaultText": "Run #%id%",
       "placeholders": [
@@ -27093,6 +27136,7 @@
       "contexts": [
         "agent-connection-account",
         "agent-conversation-column",
+        "agent-evaluation-column",
         "agent-run-filter",
         "agent-schedule",
         "agent-voice-call"
@@ -27101,6 +27145,7 @@
         "src/admin/connections/account/AgentConnectionFoldersTab.tsx",
         "src/admin/conversations/AgentConversationsScreen.tsx",
         "src/admin/conversations/BackgroundJobsPanel.tsx",
+        "src/admin/evals/AgentEvaluationScreen.tsx",
         "src/admin/schedules/AgentSchedulesPanel.tsx",
         "src/voice/admin/AgentVoiceCallDetailScreen/AgentVoiceCallDetailScreen.tsx",
         "src/voice/admin/AgentVoiceCallsScreen/AgentVoiceCallsScreen.tsx"
@@ -32763,6 +32808,18 @@
       "hint": "Note under the list of changed records in the side pane of the assistant chat; explains that each tool call is listed with every changed field before → after."
     },
     {
+      "key": "Tool cases",
+      "defaultText": "Tool cases",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-run-kind"
+      ],
+      "usedIn": [
+        "src/admin/evals/agent-evals-format.ts"
+      ],
+      "hint": "On the screen of one evaluation run and on the quality screen (test runs of the agent through fixed cases): what the run covers, here test cases that check single tool calls of the agent. Short label."
+    },
+    {
       "key": "Tool definitions",
       "defaultText": "Tool definitions",
       "placeholders": [],
@@ -32860,6 +32917,18 @@
       "usedIn": [
         "src/context-composition/context-composition-grouping.ts"
       ]
+    },
+    {
+      "key": "Tool selection cases",
+      "defaultText": "Tool selection cases",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-run-kind"
+      ],
+      "usedIn": [
+        "src/admin/evals/agent-evals-format.ts"
+      ],
+      "hint": "On the screen of one evaluation run and on the quality screen (test runs of the agent through fixed cases): what the run covers, here test cases that check which tools the agent chooses. Short label."
     },
     {
       "key": "Tool timeout",
@@ -38855,17 +38924,6 @@
       "usedIn": [
         "src/admin/conversations/BackgroundJobsPanel.tsx"
       ]
-    },
-    {
-      "key": "no judged case",
-      "defaultText": "no judged case",
-      "placeholders": [],
-      "contexts": [],
-      "usedIn": [
-        "src/admin/evals/AgentEvaluationScreen.tsx",
-        "src/admin/quality/AgentQualityScreen.tsx"
-      ],
-      "hint": "On the quality screen of the admin's AI agent (figures of failures in a period, failures grouped by kind, and the recorded evaluation runs): badge on an evaluation run in which no test case could pass or fail. Informal admin voice, short."
     },
     {
       "key": "no longer at the provider",

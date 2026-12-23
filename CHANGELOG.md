@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Eval runs: a case ended by a stop is NOT_RUN, not an error.** A running case whose child the stop ended before
+  it left a result (stop on the run, signal, time limit) is stored NOT_RUN with the reason "run stopped"
+  (`AgentEvalSuiteCommand::collectRowOfCaseEndedByStop()`), is not charged the default unit for unmeasured cases (its
+  cost was never measured) and no longer lowers the pass rate; the REST follow-up runs it again. A child that ends
+  without a result on its own (ceiling, crash) stays an error and is charged as before.
+- **Eval run progress: finished counts only case runs with a verdict.** `AgentEvalSuiteRunProgress::$casesFinished`
+  leaves out the case runs not run and skipped (they keep their own counts), so a stopped run reads "stopped after 13
+  of 263" instead of "263 of 263". The web computes finished from the verdict counts, also for an older server's
+  progress.
+- **Eval screens: the charged amount is counted once.** The stored `totalCostInUSD` and the progress's
+  `costSoFarInUSD` already hold the charged amount; `evalRunProgressFiguresOf()` no longer adds it again
+  (`costAgainstCapInUSD` = the total, `costSoFarInUSD` = the measured part, new `chargedCostInUSD`, `skipped`). The
+  backend's projection was right and is unchanged.
+- **Eval screens: server date-times are UTC.** `wireMomentOf()` reads a value without a zone as UTC: the elapsed and
+  remaining time of a running run are no longer off by the viewer's zone offset.
+- **Eval screens: run list, kind and wording.** The run list has one column head and the same columns on every row; a
+  run without a label names its id once (list and active run card). The "Cases" tile names what the run covers
+  (`AGENT_EVAL_RUN_KIND_LABELS`, `evalRunKindLabelOf()`, e.g. "Evaluation suites") instead of the console command, also
+  in the quality screen's newest-run tile. A run without a judged case reads "No case run judged yet." while it runs and
+  "No case run was judged." after it ended, in place of the lower-case fragment "no judged case".
+
 ## 3.20.0 (2026-12-23)
 
 ### Added (team spaces beside the application's spaces)

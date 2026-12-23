@@ -14,10 +14,13 @@ import { AdminHrefLink } from "../shared/AdminHrefLink";
 import { ScreenHead } from "../shared/ScreenHead";
 import { wireElementsOf } from "../wire/admin-wire";
 import type { AgentEvalsApi } from "./agent-evals-api";
-import { AGENT_EVAL_RUN_OUTCOME, evalRunOutcomeOf, evalRunProgressFiguresOf, evalRunRemainingSecondsOf } from "./agent-evals-format";
+import { AGENT_EVAL_RUN_OUTCOME, effectiveEvalRunStatusOf, evalRunOutcomeOf, evalRunProgressFiguresOf, evalRunRemainingSecondsOf, isActiveEvalRunStatus } from "./agent-evals-format";
 import { EvalCapMeter } from "./EvalCapMeter";
 
 /** The URL key of the screen: how many of the newest runs are skipped. */
+/** The columns of the run list, the same on every row and on the head (from `sm` up; below it a row stacks). */
+const RUN_LIST_COLUMNS = "sm:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_9rem_minmax(0,1.4fr)_7rem]";
+
 export const AGENT_EVALUATION_URL_KEYS = ["runsOffset"] as const;
 
 export interface AgentEvaluationScreenProps {
@@ -115,6 +118,7 @@ export const AgentEvaluationScreen = ({
     );
 
   const activeFigures = evalRunProgressFiguresOf(activeRun);
+  const activeRunHasLabel = typeof activeRun?.suiteLabel === "string" && activeRun.suiteLabel.trim() !== "";
   const activeRemaining = activeRun !== null ? evalRunRemainingSecondsOf(activeRun, Date.now()) : null;
   const isEmpty = runs !== null && shownRuns.length === 0 && runsOffset === 0;
 
@@ -142,11 +146,12 @@ export const AgentEvaluationScreen = ({
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge value={evalRunOutcomeOf(activeRun)} map={AGENT_EVAL_RUN_OUTCOME} />
-                <span className="text-sm font-semibold break-all">{typeof activeRun.suiteLabel === "string" && activeRun.suiteLabel !== "" ? activeRun.suiteLabel : t("Run #%id%", { replacements: { id: String(activeRun.id ?? "") } })}</span>
+                <span className="text-sm font-semibold break-all">{activeRunHasLabel ? activeRun.suiteLabel : t("Run #%id%", { replacements: { id: String(activeRun.id ?? "") } })}</span>
               </div>
               <p className="text-sm text-muted-foreground">
                 {[
-                  t("Run #%id%", { replacements: { id: String(activeRun.id ?? "") } }),
+                  // the id shows once: in the title when the run has no label of its own, else here
+                  activeRunHasLabel ? t("Run #%id%", { replacements: { id: String(activeRun.id ?? "") } }) : "",
                   (activeRun.selection?.suites ?? []).join(", "),
                   accountName(activeRun.origin, activeRun.startedByAccountId) !== null ? t("by %who%", { replacements: { who: accountName(activeRun.origin, activeRun.startedByAccountId) ?? "" } }) : "",
                 ]
@@ -211,6 +216,13 @@ export const AgentEvaluationScreen = ({
               <p className="py-8 text-center text-sm text-muted-foreground">{t("No older evaluation run.")}</p>
             ) : (
               <ul className={cn("divide-y divide-border transition-opacity motion-reduce:transition-none", runsQuery.isFetching && "opacity-60")}>
+                <li aria-hidden data-slot="agent-evaluation-runs-head" className={cn("hidden py-2 text-xs text-muted-foreground sm:grid", RUN_LIST_COLUMNS)}>
+                  <span>{t("Run", { context: "agent-evaluation-column" })}</span>
+                  <span>{t("Models", { context: "agent-evaluation-column" })}</span>
+                  <span>{t("State", { context: "agent-evaluation-column" })}</span>
+                  <span>{t("Cases", { context: "agent-evaluation-column" })}</span>
+                  <span className="text-right">{t("Cost", { context: "agent-evaluation-column" })}</span>
+                </li>
                 {shownRuns.map((run, index) => {
                   const evalRunId = run.evalRunId ?? null;
                   const outcome = evalRunOutcomeOf(run);
@@ -218,24 +230,25 @@ export const AgentEvaluationScreen = ({
                   const models = evalRunModelNamesOf(run).map((modelName) => describeModelName?.(modelName) ?? modelName);
                   const judged = run.casesJudged ?? 0;
                   const cost = run.totalCostInUSD ?? run.costInUSD ?? null;
-                  const label = typeof run.suiteLabel === "string" && run.suiteLabel.trim() !== "" ? run.suiteLabel : evalRunId !== null ? t("Run #%id%", { replacements: { id: String(evalRunId) } }) : t("Evaluation run");
+                  const hasOwnLabel = typeof run.suiteLabel === "string" && run.suiteLabel.trim() !== "";
+                  const label = hasOwnLabel ? run.suiteLabel : evalRunId !== null ? t("Run #%id%", { replacements: { id: String(evalRunId) } }) : t("Evaluation run");
                   return (
-                    <li key={evalRunId ?? index} data-slot="agent-evaluation-run" data-eval-run={evalRunId ?? ""} data-outcome={outcome} className="grid gap-x-4 gap-y-1 py-3 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_auto_minmax(0,1.2fr)_auto] sm:items-center">
+                    <li key={evalRunId ?? index} data-slot="agent-evaluation-run" data-eval-run={evalRunId ?? ""} data-outcome={outcome} className={cn("grid gap-x-4 gap-y-1 py-3 sm:items-center", RUN_LIST_COLUMNS)}>
                       <div className="min-w-0">
                         <AdminHrefLink href={evalRunId === null ? null : (buildEvalRunHref?.(evalRunId) ?? null)} linkComponent={linkComponent} className="text-sm font-semibold break-all">
                           {label}
                         </AdminHrefLink>
                         <span className="block text-xs text-muted-foreground">
-                          {[evalRunId !== null ? `#${evalRunId}` : "", formatDateTime(run.startedAt ?? null, ""), starter ?? ""].filter((part) => part !== "").join(" · ")}
+                          {[hasOwnLabel && evalRunId !== null ? `#${evalRunId}` : "", formatDateTime(run.startedAt ?? null, ""), starter ?? ""].filter((part) => part !== "").join(" · ")}
                         </span>
                       </div>
                       <span className={cn("min-w-0 text-xs break-all text-muted-foreground", describeModelName === undefined && "font-mono")}>{models.join(", ")}</span>
-                      <span>
+                      <span className="min-w-0">
                         <StatusBadge value={outcome} map={AGENT_EVAL_RUN_OUTCOME} />
                       </span>
-                      <span className="text-xs text-muted-foreground tabular-nums">
+                      <span className="min-w-0 text-xs text-muted-foreground tabular-nums">
                         {[
-                          judged > 0 ? t("%passed% of %judged% passed", { replacements: { passed: formatUiNumber(run.casesPassed ?? 0), judged: formatUiNumber(judged) } }) : t("no judged case"),
+                          judged > 0 ? t("%passed% of %judged% passed", { replacements: { passed: formatUiNumber(run.casesPassed ?? 0), judged: formatUiNumber(judged) } }) : isActiveEvalRunStatus(effectiveEvalRunStatusOf(run)) ? t("No case run judged yet.") : t("No case run was judged."),
                           (run.casesWithoutVerdict ?? 0) > 0 ? t("%count% without a verdict", { replacements: { count: formatUiNumber(run.casesWithoutVerdict ?? 0) } }) : "",
                           (run.casesNotRun ?? 0) > 0 ? t("%count% not run", { replacements: { count: formatUiNumber(run.casesNotRun ?? 0) } }) : "",
                           (run.casesSkipped ?? 0) > 0 ? t("%count% skipped", { replacements: { count: formatUiNumber(run.casesSkipped ?? 0) } }) : "",

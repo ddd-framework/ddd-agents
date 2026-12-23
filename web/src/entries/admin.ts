@@ -495,6 +495,7 @@ export {
 } from "../admin/evals/agent-evals-api";
 export {
   AGENT_EVAL_ESTIMATE_PART_DEFINITIONS,
+  AGENT_EVAL_RUN_KIND_LABELS,
   AGENT_EVAL_RUN_OUTCOME,
   AGENT_EVAL_RUN_START_URL_KEYS,
   type AgentEvalEstimatePartDefinition,
@@ -513,6 +514,7 @@ export {
   evalEstimateUnitCountsOf,
   evalFlavorsOfSuites,
   evalRunElapsedSecondsOf,
+  evalRunKindLabelOf,
   evalRunOutcomeOf,
   evalRunPollingIntervalOf,
   type EvalRunProgressFigures,

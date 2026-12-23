@@ -95,20 +95,24 @@ The decision and other parts need the AI usage log on (`AI.usageLog.enabled`): w
 figures (`costUsd`, `judgeCostUsd`, `driverCostUsd`), is counted in `casesWithoutUsageLog`, and the line says `at
 least`. Rows written before 2.4.0 and a selection or recall case carry no block and are counted the same way.
 
-A case whose child left no result — killed at its ceiling, stopped, crashed, no parseable document — has an unknown
+A case whose child left no result — killed at its ceiling, crashed, no parseable document — has an unknown
 cost, never $0: the command charges it (`AgentEvalRunCostsService::chargeCaseWithoutMeasuredCost()`) the higher of
 `AI.evalSuite.unmeasuredCaseCostInUSD` (default 1.0, `DEFAULT_UNMEASURED_CASE_COST_IN_USD`) and the mean cost of the
 run's measured cases (`AgentEvalRunCosts::findMeanCostPerMeasuredCaseUsd()`), as the row's `runCosts` with
 `chargedCostUsd` and `chargedCases` = 1. The charge counts toward the cost limit, so runaway cases trip it; the line
 reads `+ charged $X (estimated: N case(s) ended without a result …)` and `AgentEvalRunCosts::isComplete()` is false —
 also for a retried case whose charged first attempt counts no case (`AgentEvalRunCosts::hasChargedCost()`; the
-measured part alone: `AgentEvalRunCosts::getMeasuredCostUsd()`). A child that crashed at boot or was stopped before
-any model call is charged the same; the budget line names the charge apart (`measured $X + charged $Y`).
+measured part alone: `AgentEvalRunCosts::getMeasuredCostUsd()`). A child that crashed at boot is charged the same; the budget line names the charge apart (`measured $X + charged $Y`).
+A case whose child the stop ended before it left a result (a stop on the run, a signal, the time limit; not its own
+ceiling) did not run: its row is NOT_RUN with the reason "run stopped" (`AgentEvalCaseRow::isNotRunForStop()`, built by
+`AgentEvalSuiteCommand::collectRowOfCaseEndedByStop()`), it is not charged (its cost was never measured), it is no
+error and a rest run of the run (`REST`) runs it again.
 While a retried case's second attempt is queued or running, its paid first attempt counts toward the limit too. The cost limit and the estimate read these figures ([console-commands](console-commands.md#the-cost-limit-of-an-evaluation-run)).
 
 **While the run goes on** (the live record, 3.19.0): every 5 s the suite command writes the cost so far on the run's
 row (`AgentEvalSuiteRun::$progress`, `AgentEvalSuiteRunProgress`): `costSoFarInUSD` (measured plus charged — the
-amount the cap is checked against), `chargedCostInUSD`, `runCosts` (by part) and `projectedCostInUSD` (the cost so far
+amount the cap is checked against; it already holds the charged amount, as the stored `totalCostInUSD` does: a reader
+never adds `chargedCostInUSD` to either), `chargedCostInUSD` (of it, the charged part), `runCosts` (by part) and `projectedCostInUSD` (the cost so far
 plus the mean unit of the estimate the run started with for every case run not finished). A run the reaper ends after
 its process was lost charges each case that was running the default unit (`AI.evalSuite.unmeasuredCaseCostInUSD`) on
 top of the last cost so far.

@@ -11,6 +11,7 @@ use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteRecord;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteRecordRuns;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteRecordSettings;
 use DDD\Domain\AI\Entities\Evals\AgentEvalSuiteTask;
+use DDD\Domain\AI\Entities\Evals\Runs\AgentEvalSuiteRunProgress;
 use DDD\Symfony\Commands\Agents\AgentEvalSuiteCommand;
 use DDD\Symfony\Commands\Agents\Eval\AgentEvalSuiteRunState;
 use Symfony\Component\Console\Input\InputInterface;
@@ -102,6 +103,16 @@ class AgentEvalSuiteProbeCommand extends AgentEvalSuiteCommand
     public function exposeBuildRecordRuns(InputInterface $input, AgentEvalSuiteRunState $agentEvalSuiteRunState): AgentEvalSuiteRecordRuns
     {
         return $this->buildRecordRuns($input, $agentEvalSuiteRunState, null);
+    }
+
+    public function exposeCollectFinishedCases(InputInterface $input, OutputInterface $output, AgentEvalSuiteRunState $agentEvalSuiteRunState): void
+    {
+        $this->collectFinishedCases($input, $output, $agentEvalSuiteRunState);
+    }
+
+    public function exposeBuildLiveRunProgress(AgentEvalSuiteRunState $agentEvalSuiteRunState): AgentEvalSuiteRunProgress
+    {
+        return $this->buildLiveRunProgress($agentEvalSuiteRunState, 'RUNNING');
     }
 
     public function exposeDescribeStopRequest(int $droppedCaseCount): string

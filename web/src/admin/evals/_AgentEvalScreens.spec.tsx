@@ -199,6 +199,43 @@ describe("AgentEvalRunScreen", () => {
     expect(screen.queryByRole("button", { name: "Stop run" })).toBeNull();
   });
 
+  it("shows a stopped run's cost once, counts only judged case runs as finished and names the run kind, not the command", () => {
+    const stopped = runningRun({
+      id: 3538,
+      suiteLabel: null,
+      command: "app:agent:eval-suite",
+      status: "STOPPED",
+      endReason: "STOPPED_BY_USER",
+      progress: null,
+      casesPlanned: 263,
+      casesPassed: 12,
+      casesFailed: 1,
+      casesNotRun: 250,
+      maxCostInUSD: 6.35,
+      totalCostInUSD: 4.053246,
+      runCosts: { agentCostUsd: 0.04, otherCostUsd: 0.013246, chargedCostUsd: 4 },
+    });
+    const { container } = render(
+      withProviders(
+        <AgentEvalRunScreen
+          qualityApi={qualityApi(summaryOf({ evalRunId: 3538, suiteLabel: null, command: "app:agent:eval-suite", status: "STOPPED", endReason: "STOPPED_BY_USER", casesTotal: 263, casesJudged: 13, casesPassed: 12, casesFailed: 1, casesErrored: 0, casesNotRun: 250, totalCostInUSD: 4.053246 }))}
+          evalsApi={evalsApi({ runProgress: () => ({ evalRun: stopped }) })}
+          evalRunId={3538}
+          buildEvalRunStartHref={(followUp) => `/evals/start?followUpKind=${followUp.kind}`}
+        />,
+      ),
+    );
+    expect(container.textContent).toContain("Stopped after 13 of 263 case runs.");
+    expect(container.textContent).toContain("250 case runs did not run");
+    const meter = container.querySelector("[data-slot='agent-eval-run-cost'] [data-slot='eval-cap-meter']") as HTMLElement;
+    expect(meter.textContent).toContain("US$4.05");
+    expect(meter.textContent).not.toContain("US$8.05");
+    expect(container.textContent).not.toContain("over the cap");
+    expect(container.textContent).toContain("Evaluation suites");
+    expect(container.textContent).not.toContain("app:agent:eval-suite");
+    expect(screen.getByRole("link", { name: "Prepare rest run · 250 case runs" })).toBeTruthy();
+  });
+
   it("keeps AgentQualityEvalRunScreen working on the quality api alone", () => {
     const { container } = render(withProviders(<AgentQualityEvalRunScreen api={qualityApi(summaryOf({ status: "FINISHED", casesFailed: 0, casesErrored: 0, casesPassed: 51 }))} evalRunId={3421} />));
     expect(screen.getByRole("heading", { name: "first-run" })).toBeTruthy();
@@ -285,6 +322,38 @@ describe("AgentEvaluationScreen", () => {
     expect((container.querySelector("[data-slot='agent-evaluation-start']") as HTMLButtonElement).disabled).toBe(true);
     expect(container.textContent).toContain("Locked while run #3421 is running.");
     expect(container.querySelector("[data-slot='agent-evaluation-active-run']")).toBeTruthy();
+  });
+
+  it("lines the run columns up under one head and names a run without a label once", () => {
+    const quality = createStaticAgentQualityApi({
+      evalRuns: () => ({
+        evalRuns: [
+          summaryOf({ evalRunId: 3537, suiteLabel: null, status: "RUNNING", casesJudged: 0, casesPassed: 0, casesFailed: 0, casesErrored: 0, totalCostInUSD: 0.01 }),
+          summaryOf({ evalRunId: 3536, suiteLabel: null, status: "FINISHED", casesJudged: 0, casesPassed: 0, casesFailed: 0, casesErrored: 0, totalCostInUSD: 0.03 }),
+          summaryOf({ evalRunId: 3418, suiteLabel: "standard", status: "FINISHED", totalCostInUSD: 56.9 }),
+        ],
+      }),
+    });
+    const { container } = render(withProviders(<AgentEvaluationScreen qualityApi={quality} evalsApi={evalsApi()} />));
+    const head = container.querySelectorAll("[data-slot='agent-evaluation-runs-head']");
+    expect(head).toHaveLength(1);
+    const rows = [...container.querySelectorAll("[data-slot='agent-evaluation-run']")];
+    const columnsOf = (element: Element) => [...element.classList].find((name) => name.startsWith("sm:grid-cols-"));
+    expect(rows.every((row) => columnsOf(row) === columnsOf(head[0] as Element))).toBe(true);
+    expect(columnsOf(head[0] as Element)).not.toContain("auto");
+    const withoutLabel = rows[1] as HTMLElement;
+    expect(withoutLabel.textContent?.match(/3536/g)).toHaveLength(1);
+    expect(withoutLabel.textContent).toContain("Run #3536");
+    expect(rows[2]?.textContent).toContain("#3418");
+    expect(rows[0]?.textContent).toContain("No case run judged yet.");
+    expect(withoutLabel.textContent).toContain("No case run was judged.");
+    expect(container.textContent).not.toContain("no judged case");
+  });
+
+  it("names the active run without a label once", () => {
+    const { container } = render(withProviders(<AgentEvaluationScreen qualityApi={createStaticAgentQualityApi({ evalRuns: () => ({ evalRuns: [] }) })} evalsApi={evalsApi({ activeRun: () => ({ evalRun: runningRun({ suiteLabel: null }) }) })} />));
+    const card = container.querySelector("[data-slot='agent-evaluation-active-run']") as HTMLElement;
+    expect(card.textContent?.match(/Run #3421/g)).toHaveLength(1);
   });
 
   it("explains a run and the first estimate when there is none yet", () => {

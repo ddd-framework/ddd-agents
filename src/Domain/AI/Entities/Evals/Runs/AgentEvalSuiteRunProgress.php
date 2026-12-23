@@ -27,7 +27,7 @@ class AgentEvalSuiteRunProgress extends ValueObject
     /** @var int The case runs the run planned */
     public int $casesPlanned = 0;
 
-    /** @var int Case runs that ended (every outcome) */
+    /** @var int Case runs that ended with a verdict (passed, failed, error, not applicable, without a verdict); not run and skipped are counted apart */
     public int $casesFinished = 0;
 
     /** @var int Case runs that passed */

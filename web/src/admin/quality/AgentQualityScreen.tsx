@@ -12,6 +12,7 @@ import { formatShare } from "../control-panel/control-panel-statistics";
 import { resolveAdminPeriod } from "../period/admin-period";
 import { AdminPeriodControl } from "../period/AdminPeriodControl";
 import { AdminHrefLink } from "../shared/AdminHrefLink";
+import { effectiveEvalRunStatusOf, evalRunKindLabelOf, isActiveEvalRunStatus } from "../evals/agent-evals-format";
 import { wireElementsOf } from "../wire/admin-wire";
 import type { AgentQualityApi } from "./agent-quality-api";
 import {
@@ -77,6 +78,10 @@ const QualityTiles = ({ summary, isLoading }: QualityTilesProps) => {
   const comparedText = t("against the period before");
   const abortedAndExpired = abortedAndExpiredTurnCountOf(figures);
   const latestRun = summary?.latestEvalRun ?? null;
+  // what the newest run covers: its own label, else the kind of its command (the command itself is never shown)
+  const latestRunKindLabel = evalRunKindLabelOf(latestRun?.command);
+  const latestRunLabel =
+    typeof latestRun?.suiteLabel === "string" && latestRun.suiteLabel.trim() !== "" ? latestRun.suiteLabel : latestRunKindLabel !== null ? t(latestRunKindLabel, { context: "agent-eval-run-kind" }) : "";
   const deltaOf = (current: number | null | undefined, before: number | null | undefined) => {
     const change = qualityFigureChangeOf(current, before);
     return change === null ? undefined : <DeltaText value={change} preference="lower" title={comparedText} />;
@@ -112,7 +117,7 @@ const QualityTiles = ({ summary, isLoading }: QualityTilesProps) => {
       <MetricTile
         label={t("Eval cases green")}
         value={latestRun !== null ? `${countText(latestRun.casesPassed ?? 0)} / ${countText(latestRun.casesJudged ?? 0)}` : "–"}
-        hint={latestRun !== null ? [latestRun.suiteLabel, formatDateTime(latestRun.startedAt ?? null, "")].filter((part) => typeof part === "string" && part !== "").join(" · ") : t("No evaluation run recorded")}
+        hint={latestRun !== null ? [latestRunLabel, formatDateTime(latestRun.startedAt ?? null, "")].filter((part) => typeof part === "string" && part !== "").join(" · ") : t("No evaluation run recorded")}
       />
       <MetricTile
         label={t("Negative ratings")}
@@ -282,7 +287,9 @@ const EvalRunLine = ({ run, linkComponent, buildEvalRunHref, describeModelName }
         <Badge variant={run.isGreen === true ? "success" : (run.casesJudged ?? 0) > 0 ? "destructive" : "secondary"} className="shrink-0 text-[11px]">
           {(run.casesJudged ?? 0) > 0
             ? t("%passed% of %judged% passed", { replacements: { passed: formatUiNumber(run.casesPassed ?? 0), judged: formatUiNumber(run.casesJudged ?? 0) } })
-            : t("no judged case")}
+            : isActiveEvalRunStatus(effectiveEvalRunStatusOf(run))
+              ? t("No case run judged yet.")
+              : t("No case run was judged.")}
         </Badge>
       </div>
       <div className="flex items-start justify-between gap-x-3 text-xs text-muted-foreground">

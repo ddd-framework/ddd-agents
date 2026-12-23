@@ -69,6 +69,24 @@ const qualityApi = (further: StaticAgentQualityData = {}) =>
   });
 
 describe("AgentQualityScreen", () => {
+  it("names the kind of the newest run instead of its command, and a run without a judged case in a full sentence", () => {
+    const { container } = render(
+      withProviders(
+        <AgentQualityScreen
+          api={qualityApi({
+            summary: () => ({ summary: { figures: {}, latestEvalRun: run(3537, { suiteLabel: null, command: "app:agent:eval-suite", casesJudged: 0, casesPassed: 0 }), unavailableParts: [] } }),
+            evalRuns: () => ({ evalRuns: [run(3537, { status: "RUNNING", casesJudged: 0, casesPassed: 0, casesFailed: 0 }), run(3536, { status: "FINISHED", casesJudged: 0, casesPassed: 0, casesFailed: 0 })] }),
+          })}
+        />,
+      ),
+    );
+    expect(container.textContent).toContain("Evaluation suites");
+    expect(container.textContent).not.toContain("app:agent:eval-suite");
+    expect(container.textContent).toContain("No case run judged yet.");
+    expect(container.textContent).toContain("No case run was judged.");
+    expect(container.textContent).not.toContain("no judged case");
+  });
+
   it("draws the host's block under the page head, before its own figures", () => {
     const { container } = render(withProviders(<AgentQualityScreen api={qualityApi()} belowHeader={<nav data-testid="host-tabs">Tabs</nav>} />));
     const slot = container.querySelector("[data-slot='screen-below-header']");

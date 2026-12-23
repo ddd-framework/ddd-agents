@@ -23,6 +23,7 @@ import {
   effectiveEvalRunStatusOf,
   evalCostLinesOfRunCosts,
   evalRunElapsedSecondsOf,
+  evalRunKindLabelOf,
   evalRunOutcomeOf,
   evalRunPollingIntervalOf,
   evalRunProgressFiguresOf,
@@ -202,6 +203,7 @@ export const AgentEvalRunScreen = ({
   const pageCount = Math.max(1, Math.ceil(caseCount / top));
   const outcome: AgentEvalRunOutcome | null = run !== null ? evalRunOutcomeOf({ ...run, isGreen: summary?.isGreen }) : null;
   const figures = evalRunProgressFiguresOf(run);
+  const runKindLabel = evalRunKindLabelOf(summary?.command ?? run?.command);
   const modelNames = evalRunModelNamesOf(summary).map((modelName) => describeModelName?.(modelName) ?? modelName);
   const suiteNames = run?.selection?.suites ?? [];
   const title = typeof run?.suiteLabel === "string" && run.suiteLabel.trim() !== "" ? run.suiteLabel : t("Run #%id%", { replacements: { id: String(evalRunId) } });
@@ -401,7 +403,7 @@ export const AgentEvalRunScreen = ({
           value={formatUiNumber((summary?.casesNotApplicable ?? 0) + (summary?.casesFailedAsExpected ?? 0) + (summary?.casesNotRun ?? 0) + (summary?.casesSkipped ?? 0))}
           hint={(summary?.casesNotRun ?? 0) + (summary?.casesSkipped ?? 0) > 0 ? t("%notRun% not run · %skipped% skipped", { replacements: { notRun: formatUiNumber(summary?.casesNotRun ?? 0), skipped: formatUiNumber(summary?.casesSkipped ?? 0) } }) : t("Not applicable, or failing by design")}
         />
-        <MetricTile label={t("Cases", { context: "agent-eval" })} value={formatUiNumber(summary?.casesTotal ?? figures.planned)} hint={typeof summary?.command === "string" ? <span className="font-mono break-all">{summary.command}</span> : undefined} />
+        <MetricTile label={t("Cases", { context: "agent-eval" })} value={formatUiNumber(summary?.casesTotal ?? figures.planned)} hint={runKindLabel !== null ? t(runKindLabel, { context: "agent-eval-run-kind" }) : undefined} />
       </MetricGrid>
 
       {!isActive && run !== null && (capInUSD !== null || costLines.length > 0) && (

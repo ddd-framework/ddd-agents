@@ -177,6 +177,7 @@ export interface AgentEvalRunProgress {
   takenAt?: string | null;
   phase?: string | null;
   casesPlanned?: number;
+  /** Case runs that ended with a verdict (not run and skipped not included; an older server counted them too; the screens add the verdict counts instead). */
   casesFinished?: number;
   casesPassed?: number;
   casesFailed?: number;
@@ -189,9 +190,9 @@ export interface AgentEvalRunProgress {
   casesRunning?: number;
   runningCaseRuns?: AdminWireSet<AgentEvalSelectedCaseRun> | null;
   queuedCaseRuns?: AdminWireSet<AgentEvalSelectedCaseRun> | null;
-  /** Measured so far. */
+  /** The cost so far, measured plus charged: what counts against the cap. */
   costSoFarInUSD?: number;
-  /** Charged at the default unit for case runs without a measurement (counted against the cap). */
+  /** Of it, charged at the default unit for case runs without a measurement. */
   chargedCostInUSD?: number;
   runCosts?: AgentEvalRunCosts | null;
   projectedCostInUSD?: number | null;

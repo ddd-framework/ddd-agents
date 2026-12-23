@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { buildAgentEvalsRequests } from "./agent-evals-api";
 import {
   agentEvalFollowUpUrlValuesOf,
@@ -10,6 +10,8 @@ import {
   evalCostLinesOfRunCosts,
   evalEstimateUnitCountsOf,
   evalFlavorsOfSuites,
+  evalRunElapsedSecondsOf,
+  evalRunKindLabelOf,
   evalRunOutcomeOf,
   evalRunPollingIntervalOf,
   evalRunProgressFiguresOf,
@@ -18,6 +20,7 @@ import {
   evalSelectionSuiteCountsOf,
   hasAgentEvalRunSelectionContent,
   parseAgentEvalFollowUpReference,
+  wireMomentOf,
 } from "./agent-evals-format";
 import type { AgentEvalSuiteCatalogEntry } from "./agent-evals-types";
 
@@ -51,19 +54,35 @@ describe("eval run states", () => {
   });
 
   it("reads the figures of a running run from its progress and of an ended run from its counts", () => {
-    const running = evalRunProgressFiguresOf({ status: "RUNNING", casesPlanned: 84, progress: { casesPlanned: 84, casesFinished: 51, casesRunning: 6, casesQueued: 27, costSoFarInUSD: 14.33, chargedCostInUSD: 0.5, projectedCostInUSD: 26.9 } });
-    expect(running).toMatchObject({ planned: 84, finished: 51, running: 6, queued: 27, costSoFarInUSD: 14.33, costAgainstCapInUSD: 14.83, projectedCostInUSD: 26.9 });
+    const running = evalRunProgressFiguresOf({ status: "RUNNING", casesPlanned: 84, progress: { casesPlanned: 84, casesFinished: 51, casesPassed: 47, casesFailed: 3, casesErrored: 1, casesRunning: 6, casesQueued: 27, costSoFarInUSD: 14.33, chargedCostInUSD: 0.5, projectedCostInUSD: 26.9 } });
+    // the server's cost so far already holds the charged amount: measured = total - charged
+    expect(running).toMatchObject({ planned: 84, running: 6, queued: 27, costSoFarInUSD: 13.83, chargedCostInUSD: 0.5, costAgainstCapInUSD: 14.33, projectedCostInUSD: 26.9 });
+    expect(running.finished).toBe(51);
     expect(running.finishedShare).toBeCloseTo(51 / 84);
     const ended = evalRunProgressFiguresOf({ status: "FINISHED", casesPlanned: 906, casesPassed: 89, casesFailed: 3, casesErrored: 1, casesNotRun: 813, totalCostInUSD: 20.06 });
     expect(ended).toMatchObject({ planned: 906, finished: 93, notRun: 813, costSoFarInUSD: 20.06 });
   });
 
+  it("counts the charged amount once: a stopped run's stored total already holds it", () => {
+    const stopped = evalRunProgressFiguresOf({ status: "STOPPED", endReason: "STOPPED_BY_USER", casesPlanned: 263, casesPassed: 12, casesFailed: 1, casesNotRun: 250, totalCostInUSD: 4.053246, runCosts: { agentCostUsd: 0.04, otherCostUsd: 0.013246, chargedCostUsd: 4 } });
+    expect(stopped.costAgainstCapInUSD).toBeCloseTo(4.053246);
+    expect(stopped.costSoFarInUSD).toBeCloseTo(0.053246);
+    expect(stopped.chargedCostInUSD).toBe(4);
+  });
+
+  it("does not count case runs that did not run or were skipped as finished, also when an older server's progress does", () => {
+    const stopping = evalRunProgressFiguresOf({ status: "STOPPING", progress: { casesPlanned: 263, casesFinished: 263, casesPassed: 6, casesFailed: 1, casesErrored: 0, casesNotRun: 250, casesSkipped: 6 } });
+    expect(stopping).toMatchObject({ planned: 263, finished: 7, notRun: 250, skipped: 6 });
+    const ended = evalRunProgressFiguresOf({ status: "STOPPED", casesPlanned: 263, casesPassed: 6, casesFailed: 1, casesNotApplicable: 2, casesFailedAsExpected: 1, casesNotRun: 250, casesSkipped: 3 });
+    expect(ended).toMatchObject({ finished: 10, notRun: 250, skipped: 3 });
+  });
+
   it("estimates the time left from the pace, else from the estimate", () => {
     const startedAt = "2026-12-21T09:00:00Z";
     const now = Date.parse("2026-12-21T09:11:00Z");
-    expect(evalRunRemainingSecondsOf({ startedAt, progress: { casesPlanned: 84, casesFinished: 51 } }, now)).toBe(Math.round((660 / 51) * 33));
+    expect(evalRunRemainingSecondsOf({ startedAt, progress: { casesPlanned: 84, casesFinished: 51, casesPassed: 51 } }, now)).toBe(Math.round((660 / 51) * 33));
     expect(evalRunRemainingSecondsOf({ startedAt, costEstimate: { estimatedSeconds: 1080 }, progress: { casesPlanned: 84, casesFinished: 0 } }, now)).toBe(420);
-    expect(evalRunRemainingSecondsOf({ progress: { casesPlanned: 84, casesFinished: 3 } }, now)).toBeNull();
+    expect(evalRunRemainingSecondsOf({ progress: { casesPlanned: 84, casesFinished: 3, casesPassed: 3 } }, now)).toBeNull();
   });
 });
 
@@ -168,5 +187,41 @@ describe("follow-up reference and refusals", () => {
       method: "POST",
       body: { selection: { suites: ["alpha"] }, maxCostInUSD: 35, confirmedEstimatedCostInUSD: 27.67 },
     });
+  });
+});
+
+describe("server date-times in a zone other than UTC", () => {
+  const zoneBefore = process.env.TZ;
+  afterEach(() => {
+    if (zoneBefore === undefined) delete process.env.TZ;
+    else process.env.TZ = zoneBefore;
+  });
+
+  it("reads a date-time without a zone as UTC, not as the viewer's local time", () => {
+    process.env.TZ = "Europe/Berlin";
+    // the zone really is in effect: a local reading would be an hour off in December
+    expect(new Date(2026, 11, 23, 4, 0, 0).getTimezoneOffset()).toBe(-60);
+    expect(wireMomentOf("2026-12-23 03:24:41")).toBe(Date.UTC(2026, 11, 23, 3, 24, 41));
+    expect(wireMomentOf("2026-12-23T03:24:41")).toBe(Date.UTC(2026, 11, 23, 3, 24, 41));
+    expect(wireMomentOf("2026-12-23T04:24:41+01:00")).toBe(Date.UTC(2026, 11, 23, 3, 24, 41));
+    expect(wireMomentOf("2026-12-23T03:24:41Z")).toBe(Date.UTC(2026, 11, 23, 3, 24, 41));
+    expect(wireMomentOf("not a date")).toBeNull();
+  });
+
+  it("gives the elapsed and the remaining time of a run that just started in seconds, not shifted by the offset", () => {
+    process.env.TZ = "Europe/Berlin";
+    const now = Date.UTC(2026, 11, 23, 3, 24, 49);
+    const run = { status: "RUNNING", startedAt: "2026-12-23 03:24:41", costEstimate: { estimatedSeconds: 600 }, progress: { casesPlanned: 6, casesFinished: 0 } };
+    expect(evalRunElapsedSecondsOf(run, now)).toBe(8);
+    expect(evalRunRemainingSecondsOf(run, now)).toBe(592);
+  });
+});
+
+describe("run kind labels", () => {
+  it("names the commands of the package and never returns a command itself", () => {
+    expect(evalRunKindLabelOf("app:agent:eval-suite")).toBe("Evaluation suites");
+    expect(evalRunKindLabelOf("app:agent:eval-tools")).toBe("Tool cases");
+    expect(evalRunKindLabelOf("app:other:command")).toBeNull();
+    expect(evalRunKindLabelOf(null)).toBeNull();
   });
 });
