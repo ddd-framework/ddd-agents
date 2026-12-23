@@ -9,6 +9,7 @@ import {
   WidgetRenderReportContext,
   type WidgetRenderReportEntry,
 } from "../../renderer/render-report/widget-render-report";
+import { getAgentsEnvironment, setAgentsEnvironment } from "../../provider/environment";
 import { WritingDraftConversationWidget } from "./WritingDraftConversationWidget";
 import { MAX_DRAFT_BODY_LENGTH, parseWritingDraftPayload } from "./shared/writing-draft-widget-payload";
 import { convertDraftMarkdownToPlainText } from "./shared/draft-plain-text";
@@ -159,6 +160,21 @@ describe("WritingDraftConversationWidget", () => {
 
   afterEach(() => {
     Object.defineProperty(window, "location", { value: originalLocation, configurable: true });
+  });
+
+  it("asks the recipient and subject labels in the context mail-header (a host keeps the recipient's To apart from a date range's)", () => {
+    const environmentBefore = getAgentsEnvironment();
+    setAgentsEnvironment({
+      ...environmentBefore,
+      texts: { translate: (key: string, _replacements?: Record<string, string | number>, context?: string) => (context ? `${key}@${context}` : key) },
+    });
+    try {
+      renderDraft(EMAIL_PAYLOAD);
+      expect(screen.getByTestId("writing-draft-recipient").textContent).toContain("To@mail-header");
+      expect(screen.getByTestId("writing-draft-subject").textContent).toContain("Subject@mail-header");
+    } finally {
+      setAgentsEnvironment(environmentBefore);
+    }
   });
 
   it("renders the e-mail draft: kind label, headline, recipient and subject rows, the formatted text", () => {

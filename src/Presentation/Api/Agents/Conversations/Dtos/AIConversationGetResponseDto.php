@@ -26,4 +26,13 @@ class AIConversationGetResponseDto extends RestResponseDto
      */
     #[Parameter(in: Parameter::RESPONSE, required: false)]
     public ?AgentTraceViewPolicy $traceViewPolicy = null;
+
+    /**
+     * @var bool|null Whether the signed-in reader may write into this conversation, set by the conversation read
+     *     (`GET /{aiConversationId}`) with the rule of the write routes (the owner rule): false for a member of a shared
+     *     space who reads a colleague's conversation, whose writes answer 404. The client then shows the conversation
+     *     read-only. Null on the answers of the write routes.
+     */
+    #[Parameter(in: Parameter::RESPONSE, required: false)]
+    public ?bool $isWritableByReader = null;
 }

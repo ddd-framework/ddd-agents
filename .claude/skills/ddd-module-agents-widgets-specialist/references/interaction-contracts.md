@@ -184,8 +184,11 @@ its own that renders step cards provides the context.
 ## Widgets in a read-only transcript
 
 An admin who only looks at a conversation (the inspection, the transcript of a Slack conversation) sees the
-messages through the chat's renderer inside `ConversationTranscriptScope` (`./chat`). Every widget renders there too,
-so a widget author keeps this contract:
+messages through the chat's renderer inside `ConversationTranscriptScope` (`./chat`). The live chat renders the same
+way for a reader who may only read the conversation (`AgentChatController`'s `isReadOnlyForReader`, default the
+conversation read's `isWritableByReader === false`: a colleague's conversation in a space both can see): the
+context is true there, every message has `interactive` and `inOpenChat` false, and the chat sends nothing. Every
+widget renders there too, so a widget author keeps this contract:
 
 | Rule | How |
 |---|---|
@@ -194,6 +197,7 @@ so a widget author keeps this contract:
 | Read through the given client | the scope's `AgentsConversationClient` is a read-only client (`createReadOnlyConversationClient()`, `ReadOnlyConversationReads`): only the reads the view hands it (a stored step, the activity, the change signal) answer, through the reader's own routes; every write and every read it was not given rejects with `forbidden`, code `READ_ONLY_TRANSCRIPT`. A widget that reads catches that and says it cannot be read here |
 | Every widget shows | no `WindowedWidget` window in the scope: an older widget is mounted as the newest |
 | Foreign text | a name or label from the server goes through `escapePlainTextForText` before it becomes a replacement |
+| Ambiguous labels | a one-word label that means something else elsewhere is asked with a context: the header rows of a mail (`From`, `To`, `Cc`, `Bcc`, `Subject`: `mail-header`), the answers to a calendar invitation (`Accept`, `Maybe`, `Decline`: `calendar-invitation`), the answers to a ring (`Accept`, `Decline`: `incoming-call`) — `translateText(key, undefined, context)` with `translate={false}` on the component |
 | No one-shot effects | nothing on mount that creates, opens a canvas or reports to the server |
 
 `OwnerStepConfirmation` is the reference: in the scope it reads its stored step through `getStepConfirmation` of the

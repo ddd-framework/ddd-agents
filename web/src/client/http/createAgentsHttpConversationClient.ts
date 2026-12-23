@@ -278,6 +278,8 @@ class AgentsHttpConversationClient implements AgentsConversationClient {
     // the decision layer: only an operating admin's read carries it
     const decisionLayer = mapWireDecisionLayerStatus(response.decisionLayer);
     if (decisionLayer !== null) conversation.decisionLayer = decisionLayer;
+    // whether the reader may write into it: only the open read carries it
+    if (typeof response.isWritableByReader === "boolean") conversation.isWritableByReader = response.isWritableByReader;
     return conversation;
   };
 

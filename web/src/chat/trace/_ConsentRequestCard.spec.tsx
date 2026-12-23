@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StandaloneConversationWidgetProvider } from "../../renderer/ConversationWidgetCallbacksContext";
+import { ConversationTranscriptReadOnlyContext } from "../../renderer/ConversationTranscriptReadOnlyContext";
 import { ConsentRequestCard } from "./ConsentRequestCard";
 
 afterEach(cleanup);
@@ -37,6 +38,17 @@ describe("ConsentRequestCard", () => {
       <StandaloneConversationWidgetProvider callbacks={{ conversationId: 7, messages: [{ id: 10, role: "USER" }, { id: 11, role: "ASSISTANT" }, { id: 12, role: "USER" }] }}>
         <ConsentRequestCard conversationId={7} turnMessageId={10} calls={calls} />
       </StandaloneConversationWidgetProvider>,
+    );
+    expect(screen.queryByTestId("trace-consent-request")).toBeNull();
+  });
+
+  it("is not shown in a chat the reader may only read", () => {
+    render(
+      <ConversationTranscriptReadOnlyContext.Provider value>
+        <StandaloneConversationWidgetProvider callbacks={{ conversationId: 7, messages: [{ id: 10, role: "USER" }] }}>
+          <ConsentRequestCard conversationId={7} turnMessageId={10} calls={calls} />
+        </StandaloneConversationWidgetProvider>
+      </ConversationTranscriptReadOnlyContext.Provider>,
     );
     expect(screen.queryByTestId("trace-consent-request")).toBeNull();
   });

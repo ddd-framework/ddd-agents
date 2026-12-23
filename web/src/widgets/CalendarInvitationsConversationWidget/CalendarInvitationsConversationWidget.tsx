@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useAgentsOwnerSettings } from "../../provider/AgentsProvider";
 import { Button, Icon, Text } from "../../provider/components";
-import { escapePlainTextForText } from "../../provider/environment";
+import { escapePlainTextForText, translateText } from "../../provider/environment";
 import { AgentsLink } from "../../provider/link-navigation";
 import { textKey } from "../../provider/text-key";
 import { useConversationWidgetContext } from "../../renderer/ConversationWidgetCallbacksContext";
@@ -30,9 +30,9 @@ const TEST_ID = "calendar-invitations-widget";
 
 /** The button of each answer: its label, icon and variant. */
 const ANSWER_BUTTONS: Readonly<Record<CalendarInvitationAnswer, { label: string; icon: "check" | "help" | "close"; variant: "primary" | "default" }>> = {
-  accepted: { label: textKey("Accept"), icon: "check", variant: "primary" },
-  tentative: { label: textKey("Maybe"), icon: "help", variant: "default" },
-  declined: { label: textKey("Decline"), icon: "close", variant: "default" },
+  accepted: { label: textKey("Accept", "calendar-invitation"), icon: "check", variant: "primary" },
+  tentative: { label: textKey("Maybe", "calendar-invitation"), icon: "help", variant: "default" },
+  declined: { label: textKey("Decline", "calendar-invitation"), icon: "close", variant: "default" },
 };
 
 /** The line once an answer was sent. */
@@ -251,8 +251,10 @@ const CalendarInvitationRow = (props: CalendarInvitationRowProps) => {
               isLoading={isPending}
               onClick={() => onAnswer(responseStatus)}
               testId={`${testId}-${responseStatus}`}
+              translate={false}
             >
-              {ANSWER_BUTTONS[responseStatus].label}
+              {/* the answer to the invitation (attend or not), never the answer to a call */}
+              {translateText(ANSWER_BUTTONS[responseStatus].label, undefined, "calendar-invitation")}
             </Button>
           ))}
         </div>

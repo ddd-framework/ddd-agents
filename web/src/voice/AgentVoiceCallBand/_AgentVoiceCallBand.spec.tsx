@@ -1,5 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { getAgentsEnvironment, setAgentsEnvironment } from "../../provider/environment";
 import { type AgentVoiceCallSnapshot, IDLE_AGENT_VOICE_CALL } from "../call/agent-voice-call-store";
 import { RecordingAgentVoiceApi } from "../call/agent-voice-call-store.spec-helper";
 import type { AgentVoiceRing } from "../ring/agent-voice-ring";
@@ -121,6 +122,19 @@ describe("AgentVoiceCallBandView actions", () => {
     expect(screen.queryByTestId("agent-voice-call-band-actions")).toBeNull();
     expect(document.body.innerHTML).toBe(withoutActions);
   });
+
+  test("asks Accept and Decline of a ring in the context incoming-call (answer or reject the call)", () => {
+    const environmentBefore = getAgentsEnvironment();
+    setAgentsEnvironment({ ...environmentBefore, texts: { translate: (key: string, replacements?: Record<string, string | number>, context?: string) => (context ? `${key}@${context}` : key) } });
+    try {
+      render(<AgentVoiceCallBandView call={IDLE_AGENT_VOICE_CALL} elapsedSeconds={0} onStartVoiceChat={() => undefined} incoming={ringing()} />);
+      expect(screen.getByTestId("agent-voice-call-band").textContent).toContain("Accept@incoming-call");
+      expect(screen.getByTestId("agent-voice-call-band").textContent).toContain("Decline@incoming-call");
+    } finally {
+      setAgentsEnvironment(environmentBefore);
+    }
+  });
+
 });
 
 describe("AgentVoiceCallBandView test ids", () => {

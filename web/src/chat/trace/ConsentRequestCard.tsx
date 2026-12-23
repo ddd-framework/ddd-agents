@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useConversationWidgetContext } from "../../renderer/ConversationWidgetCallbacksContext";
+import { useIsReadOnlyTranscript } from "../../renderer/ConversationTranscriptReadOnlyContext";
 import { classNames } from "../../provider/class-names";
 import { Icon } from "../../provider/components";
 import { translateText } from "../../provider/environment";
@@ -26,14 +27,17 @@ export interface ConsentRequestCardProps {
  * The card of a turn that ended on a tool call held for the owner's approval: what would run, and two buttons that
  * answer the agent's question in the owner's words, as an explicit yes to exactly the described step (the server's
  * consent check accepts nothing less) or a clear no. The agent reads the answer
- * like any reply; the call runs only after a yes. Outside the live chat (the analysis view) and once the owner wrote
- * after the turn, the card is not shown: the step's "waits for approval" badge tells the story there.
+ * like any reply; the call runs only after a yes. Outside the live chat (the analysis view), in a chat the reader may
+ * only read and once the owner wrote after the turn, the card is not shown: the step's "waits for approval" badge
+ * tells the story there.
  */
 export const ConsentRequestCard = (props: ConsentRequestCardProps) => {
   const { conversationId, turnMessageId, calls, isCompact = false } = props;
   const widgetContext = useConversationWidgetContext();
   const [sentAnswer, setSentAnswer] = useState<"yes" | "no" | null>(null);
-  if (calls.length === 0 || widgetContext.conversationId !== conversationId) return null;
+  // a reader who may only read answers nothing: the step's "waits for approval" badge tells the story
+  const isReadOnlyTranscript = useIsReadOnlyTranscript();
+  if (calls.length === 0 || widgetContext.conversationId !== conversationId || isReadOnlyTranscript) return null;
   const messages = widgetContext.messages ?? [];
   const turnPosition = messages.findIndex((message) => message.id === turnMessageId);
   const isAnswered = turnPosition >= 0 && messages.slice(turnPosition + 1).some((message) => message.role === "USER" && message.messageType !== "SIGNAL");

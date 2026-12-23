@@ -8,6 +8,7 @@ import type { WritingDraftKind } from "../shared/writing-draft-widget-payload";
 import { WritingDraftBody } from "./WritingDraftBody";
 import styles from "./WritingDraftWidget.module.scss";
 import { textKey } from "../../../provider/text-key";
+import { translateText } from "../../../provider/environment";
 
 /** The draft as the widget shows it — the model's draft, or the owner's edit of it. */
 export interface WritingDraftValues {
@@ -89,10 +90,11 @@ export const WritingDraftWidget = (props: WritingDraftWidgetProps) => {
   const showsSubjectRow = showsAddressFields || values.subject !== "";
   const showsNotes = isEditing || isEdited || mailLinkOmitsBody;
 
+  // the label is a key of the context `mail-header`: "To" of a recipient, never "To" of a date range
   const renderHeaderLine = (label: string, value: string, emptyLabel: string, testId: string) => (
     <div className={styles.headerLine} data-testid={testId}>
-      <Text role="help" color="var(--agents-fg-light)">
-        {label}
+      <Text role="help" color="var(--agents-fg-light)" translate={false}>
+        {translateText(label, undefined, "mail-header")}
       </Text>
       {value !== "" ? (
         <ModelText role="help" weight="medium" className={styles.wrappingText}>
@@ -171,10 +173,10 @@ export const WritingDraftWidget = (props: WritingDraftWidgetProps) => {
             {showsRecipientRow || showsSubjectRow ? (
               <div className={styles.header}>
                 {showsRecipientRow
-                  ? renderHeaderLine(textKey("To"), values.recipient, textKey("No recipient yet"), "writing-draft-recipient")
+                  ? renderHeaderLine(textKey("To", "mail-header"), values.recipient, textKey("No recipient yet"), "writing-draft-recipient")
                   : null}
                 {showsSubjectRow
-                  ? renderHeaderLine(textKey("Subject"), values.subject, textKey("No subject yet"), "writing-draft-subject")
+                  ? renderHeaderLine(textKey("Subject", "mail-header"), values.subject, textKey("No subject yet"), "writing-draft-subject")
                   : null}
               </div>
             ) : null}

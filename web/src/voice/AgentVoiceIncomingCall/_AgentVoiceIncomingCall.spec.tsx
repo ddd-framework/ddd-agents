@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test } from "vitest";
+import { getAgentsEnvironment, setAgentsEnvironment } from "../../provider/environment";
 import { RecordingAgentVoiceApi } from "../call/agent-voice-call-store.spec-helper";
 import type { AgentVoiceRing } from "../ring/agent-voice-ring";
 import type { AgentVoiceRingSource } from "../ring/agent-voice-ring-source";
@@ -99,4 +100,17 @@ describe("AgentVoiceIncomingCall", () => {
     expect(refusalCard.style.zIndex).toBe("1300");
     expect(screen.queryByTestId("agent-voice-incoming-call-refusal")).toBeNull();
   });
+
+  test("asks Accept and Decline in the context incoming-call (answer or reject the call)", () => {
+    const environmentBefore = getAgentsEnvironment();
+    setAgentsEnvironment({ ...environmentBefore, texts: { translate: (key: string, replacements?: Record<string, string | number>, context?: string) => (context ? `${key}@${context}` : key) } });
+    try {
+      renderIncomingCall(131);
+      expect(document.body.textContent).toContain("Accept@incoming-call");
+      expect(document.body.textContent).toContain("Decline@incoming-call");
+    } finally {
+      setAgentsEnvironment(environmentBefore);
+    }
+  });
+
 });

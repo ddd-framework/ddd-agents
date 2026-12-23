@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **A conversation the reader may only read renders read-only.** A member of a shared space who opens a colleague's
+  conversation reads it, but every write route answers 404; the chat still showed the newest widgets, Retry and
+  Stop, and a click failed. Backend: the conversation read (`GET /{aiConversationId}`, `AIConversationGetResponseDto`)
+  carries `isWritableByReader` (null on the answers of the write routes), decided by the rule of the write routes
+  (`findWritableConversation()`) in the new override point `AgentConversationControllerHooksTrait::isConversationWritableByReader()`;
+  one more read of the row under the write rights per conversation read. Web: `AgentChatController` / `AgentChat` take
+  `isReadOnlyForReader?: boolean` (default: the read's `isWritableByReader === false`, so nothing changes against a
+  server that does not send it). Read-only: every widget renders as in a closed conversation (not interactive,
+  `inOpenChat` false) inside `ConversationTranscriptReadOnlyContext` (the stored answer instead of the controls), no
+  Retry on the error card, no Stop of a turn or a background job, no consent card, no send and no signal; in place of
+  the composer the host's `inputReplacementSlot`, else the new `ConversationReadOnlyBar`. `AgentsConversation.isWritableByReader`
+  (contract), `ConversationReadOnlyBar` / `ConversationReadOnlyBarProps` and `ConversationTranscriptReadOnlyContext`
+  are exported from `./chat`. New text key: "You can read this conversation, but not write in it.". Known limit: a
+  stored step card (`OwnerStepConfirmation`) reads its step through `GET …/stepConfirmations/{id}`, which resolves the
+  conversation under the write rights, so a reader sees "The step could not be loaded" there.
+
+### Changed
+
+- **Web: one-word labels that mean something else elsewhere are asked with a context.** Default texts are unchanged;
+  hosts translate the new contexted keys (until then a host's translation of the plain key no longer applies to
+  them): `From`, `To`, `Cc`, `Bcc`, `Subject` in the context `mail-header` (the header rows of `MailDraftPreview` and
+  `WritingDraft`; "To" is the recipient, never the end of a date range); `Accept`, `Maybe`, `Decline` in the context
+  `calendar-invitation` (the answers of `CalendarInvitations`: attend or not); `Accept`, `Decline` in the context
+  `incoming-call` (`AgentVoiceCallBand`, `AgentVoiceIncomingCall`: answer or reject the call). `AgentVoiceTranslateText`
+  takes an optional third argument `context`. `i18n-keys.json` lists the contexts and the translator hints.
+
 ## 3.23.0 (2026-12-23)
 
 ### Added

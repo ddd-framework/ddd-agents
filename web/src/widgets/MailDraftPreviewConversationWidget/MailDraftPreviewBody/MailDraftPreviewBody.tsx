@@ -81,12 +81,12 @@ export const MailDraftPreviewBody = (props: MailDraftPreviewBodyProps) => {
       {showsHead ? <MailDraftPreviewHead preview={preview} testId={testId} /> : null}
       <div className={styles.header}>
         <dl className={styles.fields}>
-          {connectionName === null && from !== "" ? <MailDraftPreviewField label={textKey("From")} value={from} testId={`${testId}-from`} /> : null}
+          {connectionName === null && from !== "" ? <MailDraftPreviewField label={textKey("From", "mail-header")} value={from} testId={`${testId}-from`} /> : null}
           {preview.fromAddress !== null ? <MailDraftPreviewField label={textKey("Send as")} value={preview.fromAddress} testId={`${testId}-send-as`} /> : null}
-          <MailDraftPreviewField label={textKey("To")} value={to.join(", ")} testId={`${testId}-to`} />
-          {cc.length > 0 ? <MailDraftPreviewField label={textKey("Cc")} value={cc.join(", ")} testId={`${testId}-cc`} /> : null}
-          {bcc.length > 0 ? <MailDraftPreviewField label={textKey("Bcc")} value={bcc.join(", ")} testId={`${testId}-bcc`} /> : null}
-          {subject !== "" ? <MailDraftPreviewField label={textKey("Subject")} value={subject} testId={`${testId}-subject`} /> : null}
+          <MailDraftPreviewField label={textKey("To", "mail-header")} value={to.join(", ")} testId={`${testId}-to`} />
+          {cc.length > 0 ? <MailDraftPreviewField label={textKey("Cc", "mail-header")} value={cc.join(", ")} testId={`${testId}-cc`} /> : null}
+          {bcc.length > 0 ? <MailDraftPreviewField label={textKey("Bcc", "mail-header")} value={bcc.join(", ")} testId={`${testId}-bcc`} /> : null}
+          {subject !== "" ? <MailDraftPreviewField label={textKey("Subject", "mail-header")} value={subject} testId={`${testId}-subject`} /> : null}
         </dl>
         {isSent ? (
           <span className={styles.sentState}>

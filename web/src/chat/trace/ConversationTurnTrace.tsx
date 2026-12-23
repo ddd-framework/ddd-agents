@@ -5,6 +5,7 @@ import { classNames } from "../../provider/class-names";
 import { Icon } from "../../provider/components";
 import { translateText } from "../../provider/environment";
 import { ConsentRequestCard } from "./ConsentRequestCard";
+import { useIsReadOnlyTranscript } from "../../renderer/ConversationTranscriptReadOnlyContext";
 import { ConversationChildTrace } from "./ConversationChildTrace";
 import { FileChangesSummary } from "./FileChangesSummary";
 import { QueuedMessageChip } from "./QueuedMessageChip";
@@ -199,6 +200,8 @@ const ConversationTurnTraceBody = (props: ConversationTurnTraceProps) => {
   } = props;
   const format = useTraceFormat();
   const adminSettings = useAgentAdminSettings();
+  // a reader who may only read the conversation (or a read-only transcript) gets no Stop
+  const isReadOnlyTranscript = useIsReadOnlyTranscript();
   const onOpenContext = adminSettings.showRequestSnapshot ? props.onOpenContext : undefined;
   const isLive = phase === "live";
   const shownViewMode: TraceViewMode = viewMode === "verbose" && !isDebugAllowed ? "normal" : viewMode;
@@ -260,7 +263,7 @@ const ConversationTurnTraceBody = (props: ConversationTurnTraceProps) => {
   const steps = selectTraceStepsOfAdminSettings(turn?.steps ?? [], adminSettings);
   const totals = turn === null ? null : hideTotalsOfAdminSettings(turn.totals, adminSettings);
   const readerSteps = selectVisibleTraceSteps(steps, "normal");
-  const handleStop = stopTurn
+  const handleStop = stopTurn && !isReadOnlyTranscript
     ? async () => {
         try {
           const turnStop = await stopTurn(conversationId);

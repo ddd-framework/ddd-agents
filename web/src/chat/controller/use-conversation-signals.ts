@@ -35,6 +35,8 @@ export interface ConversationSignalsInputs {
   startingNewConversation: boolean;
   /** The run is over; the backend refuses further input. */
   isConversationRunEnded: boolean;
+  /** The reader may only read the conversation: no signal is sent (the server would answer 404), no refusal shown. */
+  isReadOnlyForReader?: boolean;
   /** The chat's send — a signal without a conversation starts one through it. */
   handleSendMessage: SendMessageHandler;
   /** Shows the closed-conversation refusal on the error card. */
@@ -66,6 +68,7 @@ export const useConversationSignals = (inputs: ConversationSignalsInputs): Conve
     runStatus,
     startingNewConversation,
     isConversationRunEnded,
+    isReadOnlyForReader = false,
     handleSendMessage,
     rejectAsConversationClosed,
     refetchConversationSummary,
@@ -99,6 +102,8 @@ export const useConversationSignals = (inputs: ConversationSignalsInputs): Conve
   const handleInjectSignal = useCallback(
     async (signalText: string, options?: InjectSignalOptions): Promise<boolean> => {
       if (!signalText.trim()) return false;
+      // A reader who may only read writes nothing: no click, no corrective signal, no render report.
+      if (isReadOnlyForReader) return false;
       // CUSTOMER_CLICK (the default when options is omitted, e.g. the briefing widgets' plain signal text) is the
       // customer pressing a widget button; PROGRAMMATIC (park-then-flush ride-alongs, the widget-invalid corrective)
       // never came from a click — it must never surface a refusal or move the scroll position.
@@ -170,6 +175,7 @@ export const useConversationSignals = (inputs: ConversationSignalsInputs): Conve
       handleSendMessage,
       runStatus,
       isConversationRunEnded,
+      isReadOnlyForReader,
       rejectAsConversationClosed,
       refetchConversationSummary,
       setScrollToBottomNonce,

@@ -193,7 +193,7 @@ export const AgentVoiceCallBandView = (props: AgentVoiceCallBandViewProps) => {
           <div className={styles.actions}>
             {applicationActions}
             <AgentVoiceBandAction
-              label={translateText("Decline")}
+              label={translateText("Decline", undefined, "incoming-call")}
               icon={<AgentVoiceCloseIcon />}
               onClick={incoming.onDecline}
               variant="end"
@@ -201,7 +201,7 @@ export const AgentVoiceCallBandView = (props: AgentVoiceCallBandViewProps) => {
               testId={agentVoicePartTestId(testId, "incoming-decline", "agent-voice-call-incoming-decline")}
             />
             <AgentVoiceBandAction
-              label={translateText("Accept")}
+              label={translateText("Accept", undefined, "incoming-call")}
               icon={<VoiceBarsIcon size={16} />}
               onClick={incoming.onAccept}
               variant="accept"

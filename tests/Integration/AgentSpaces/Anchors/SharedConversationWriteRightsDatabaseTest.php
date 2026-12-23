@@ -17,6 +17,7 @@ use DDD\Domain\AI\Services\Conversations\AIConversationAgentService;
 use DDD\Domain\AI\Services\Conversations\AIConversationRunClaimsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobsService;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentReasoningEffortDecisionsService;
 use DDD\Domain\AI\Services\Conversations\Rights\AgentAccountRightsService;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Domain\Common\Entities\Roles\Role;
@@ -30,6 +31,7 @@ use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationAgentSpaceMoveP
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationBackgroundJobStopPostRequestDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationClientToolRequestAnswerPostRequestDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationGetRequestDto;
+use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationGetResponseDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationInjectSignalPostRequestDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationModelChangePostRequestDto;
 use DDD\Presentation\Api\Agents\Conversations\Dtos\AIConversationPostMessagePostRequestDto;
@@ -146,6 +148,32 @@ class SharedConversationWriteRightsDatabaseTest extends DatabaseTestCase
         $deleteRequest->aiConversationId = self::SHARED_CONVERSATION_ID;
         $fixtureController->delete($deleteRequest, $this->getAIConversationsService());
         self::assertNotNull($this->findStoredRow(DBAIConversationModel::getTableName(), self::SHARED_CONVERSATION_ID)['deletedAt'], 'the owner deletes it');
+    }
+
+    public function testTheConversationReadTellsTheMemberThatTheConversationIsReadOnly(): void
+    {
+        $this->authenticateAsAccount(self::MEMBER_ACCOUNT_ID);
+        $responseDto = $this->readSharedConversation();
+        self::assertSame(self::SHARED_CONVERSATION_ID, (int)$responseDto->aiConversation->id, 'the member reads the colleague\'s conversation');
+        self::assertFalse($responseDto->isWritableByReader, 'the member may not write into it');
+    }
+
+    public function testTheConversationReadTellsTheOwnerThatTheConversationIsWritable(): void
+    {
+        $this->authenticateAsAccount(self::OWNER_ACCOUNT_ID);
+        self::assertTrue($this->readSharedConversation()->isWritableByReader, 'the owner writes into it');
+    }
+
+    /** The conversation read (`GET /{aiConversationId}`) of the shared conversation, as the authenticated account. */
+    protected function readSharedConversation(): AIConversationGetResponseDto
+    {
+        $requestDto = new AIConversationGetRequestDto();
+        $requestDto->aiConversationId = self::SHARED_CONVERSATION_ID;
+        return (new SharedConversationWritesFixtureController())->getAIConversation(
+            $requestDto,
+            $this->getAIConversationsService(),
+            $this->getService(AgentReasoningEffortDecisionsService::class)
+        );
     }
 
     /**

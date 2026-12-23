@@ -227,6 +227,8 @@ export interface WireConversationResponse {
   traceViewPolicy?: unknown;
   /** `AgentDecisionLayerStatus`: only while a validated admin operates the session (`AIConversationGetResponseDto`). */
   decisionLayer?: unknown;
+  /** Whether the reader may write into the conversation (the conversation read only; `AIConversationGetResponseDto`). */
+  isWritableByReader?: boolean | null;
 }
 
 /** `AIConversationStartWithMessagePostResponseDto`. */

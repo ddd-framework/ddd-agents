@@ -34,6 +34,7 @@ export {
 } from "../chat/AgentChatActivityDots/AgentChatActivityDots";
 export { AgentChatActivityHistory } from "../chat/AgentChatActivityHistory/AgentChatActivityHistory";
 export { ConversationClosedBar, type ConversationClosedBarProps } from "../chat/ConversationClosedBar/ConversationClosedBar";
+export { ConversationReadOnlyBar, type ConversationReadOnlyBarProps } from "../chat/ConversationReadOnlyBar/ConversationReadOnlyBar";
 // The agent's input always open at the bottom of every page (mascot, scroll shrink, phone band), the bottom-bar contract
 // it shares with a host shell's phone bottom bar, and the hook of a page that pins a bottom bar of its own.
 export {
@@ -358,4 +359,4 @@ export {
   type ConnectionEnvelopeMessage,
   type ConnectionEnvelopePlace,
 } from "../chat/transcript/connection-envelope";
-export { useIsReadOnlyTranscript } from "../renderer/ConversationTranscriptReadOnlyContext";
+export { ConversationTranscriptReadOnlyContext, useIsReadOnlyTranscript } from "../renderer/ConversationTranscriptReadOnlyContext";

@@ -140,7 +140,7 @@ export const AgentVoiceIncomingCall = (props: AgentVoiceIncomingCallProps) => {
           data-testid={agentVoicePartTestId(testId, "decline", "agent-voice-incoming-call-decline")}
         >
           <AgentVoiceCloseIcon />
-          <span>{translateText("Decline")}</span>
+          <span>{translateText("Decline", undefined, "incoming-call")}</span>
         </button>
         <button
           type="button"
@@ -151,7 +151,7 @@ export const AgentVoiceIncomingCall = (props: AgentVoiceIncomingCallProps) => {
           data-testid={agentVoicePartTestId(testId, "accept", "agent-voice-incoming-call-accept")}
         >
           <AgentVoiceMicrophoneIcon />
-          <span>{translateText("Accept")}</span>
+          <span>{translateText("Accept", undefined, "incoming-call")}</span>
         </button>
       </div>
     </div>

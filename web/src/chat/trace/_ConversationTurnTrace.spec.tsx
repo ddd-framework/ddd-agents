@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConversationTurnTracesOptions } from "../../contract/conversation-trace";
 import { buildSpecStep, buildSpecTurn, createSpecTraceServer, type SpecTraceServer } from "./_conversation-trace.spec-helper";
 import { releaseConversationTraceLoaders } from "./conversation-trace-loader";
+import { ConversationTranscriptReadOnlyContext } from "../../renderer/ConversationTranscriptReadOnlyContext";
 import { ConversationTurnTrace, type ConversationTurnTraceClient, type ConversationTurnTraceProps } from "./ConversationTurnTrace";
 import { collectTraceBackgroundTasks, collectTraceFileChangesByTurn } from "./trace-collect";
 
@@ -195,6 +196,22 @@ describe("ConversationTurnTrace", () => {
     // the turn took 16.8 s: under 30 s the head names no length
     expect(screen.getByTestId("trace-step-group-head").textContent).not.toContain("16.8 s");
     expect(screen.queryAllByTestId("trace-step")).toHaveLength(0);
+  });
+
+  it("live in a chat the reader may only read: the status line without Stop", async () => {
+    const server = createSpecTraceServer(1);
+    server.addTurn(200, { isRunning: true, steps: [buildSpecStep(201)] });
+    const stopTurn = vi.fn(async () => ({ isStopped: true, runState: "IDLE" }));
+    const client = { ...server.client, stopTurn };
+    clients.push(client);
+    render(
+      <ConversationTranscriptReadOnlyContext.Provider value>
+        <ConversationTurnTrace conversationId={7} turnMessageId={200} phase="live" isCompact={false} viewMode="normal" client={client} pollIntervalMs={250} />
+      </ConversationTranscriptReadOnlyContext.Provider>,
+    );
+    const statusLine = await screen.findByTestId("trace-run-status");
+    expect(within(statusLine).queryByRole("button", { name: "Stop" })).toBeNull();
+    expect(stopTurn).not.toHaveBeenCalled();
   });
 
   it("live before the trace is read, and with a failing read: the status line alone; done with a failing read: nothing", async () => {

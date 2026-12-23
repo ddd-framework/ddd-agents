@@ -14,8 +14,11 @@ export const AgentVoiceCallContext = createContext<AgentVoiceCallContextValue>({
 /** The ring source of the provider above (undefined: the application has no ring transport). */
 export const useAgentVoiceRingSource = (): AgentVoiceRingSource | undefined => useContext(AgentVoiceCallContext).ringSource;
 
-/** The text function of the voice components: a text key and what its `%placeholders%` are filled with. */
-export type AgentVoiceTranslateText = (key: string, replacements?: Record<string, string | number>) => string;
+/**
+ * The text function of the voice components: a text key, what its `%placeholders%` are filled with and, for a key that
+ * means something else elsewhere, its context ("Accept" of a call: `incoming-call`).
+ */
+export type AgentVoiceTranslateText = (key: string, replacements?: Record<string, string | number>, context?: string) => string;
 
 /**
  * The text function of the voice components: the texts of the environment around (`AgentsEnvironment.texts`, a
@@ -25,7 +28,7 @@ export type AgentVoiceTranslateText = (key: string, replacements?: Record<string
 export const useAgentVoiceTranslateText = (): AgentVoiceTranslateText => {
   const texts: AgentsTexts = useAgentsTexts();
   return useCallback<AgentVoiceTranslateText>(
-    (key, replacements) => texts.translate(key, { agentName: getAgentDisplayName(), ...replacements }),
+    (key, replacements, context) => texts.translate(key, { agentName: getAgentDisplayName(), ...replacements }, context),
     [texts],
   );
 };

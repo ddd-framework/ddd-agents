@@ -136,6 +136,13 @@ export interface AgentsConversation {
    * carries it only while a validated admin operates the session. Absent for everybody else and from an older server.
    */
   decisionLayer?: ConversationDecisionLayerStatus | null;
+  /**
+   * generic — whether the signed-in reader may write into the conversation (the rule of the server's write routes):
+   * false for a reader who only reads it (a colleague's conversation in a space both can see), whose writes the server
+   * answers with 404 — the chat then shows it read-only (`AgentChatController`'s `isReadOnlyForReader`). Absent when the
+   * read does not carry it (a binding or an older server): the chat stays writable.
+   */
+  isWritableByReader?: boolean | null;
   /** app extension — the prompt extension of the host application's older AI-Extensions chat */
   promptExtensionId?: number | null;
   /** app extension — the category of that prompt extension (its colour and product name in the conversation list) */

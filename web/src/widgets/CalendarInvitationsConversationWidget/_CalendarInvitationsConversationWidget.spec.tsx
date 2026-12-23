@@ -94,4 +94,13 @@ describe("CalendarInvitations widget", () => {
     expect(screen.getByTestId("calendar-invitations-widget-empty")).toBeTruthy();
     expect(screen.getByTestId("calendar-invitations-widget-title").textContent).toBe("Open invitations");
   });
+
+  it("asks the answer buttons in the context calendar-invitation (attend or not, never a call)", () => {
+    setAgentsEnvironment({ ...getAgentsEnvironment(), texts: { translate: (key: string, replacements?: Record<string, string | number>, context?: string) => (context ? `${key}@${context}` : key) } });
+    renderInvitations(fixtures.fixtures[0]!.payload);
+    expect(screen.getByTestId("calendar-invitations-widget-invitation-0-accepted").textContent).toContain("Accept@calendar-invitation");
+    expect(screen.getByTestId("calendar-invitations-widget-invitation-0-tentative").textContent).toContain("Maybe@calendar-invitation");
+    expect(screen.getByTestId("calendar-invitations-widget-invitation-0-declined").textContent).toContain("Decline@calendar-invitation");
+  });
+
 });

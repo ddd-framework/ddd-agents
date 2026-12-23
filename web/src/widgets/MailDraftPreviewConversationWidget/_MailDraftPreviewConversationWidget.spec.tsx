@@ -368,4 +368,14 @@ describe("MailDraftPreview widget", () => {
     renderWidget(JSON.stringify({ ...fields, status: "SENT" }), [hostRow]);
     expect(screen.getAllByTestId("mail-draft-preview-widget-as-of")).toHaveLength(1);
   });
+
+  it("asks the header labels in the context mail-header (a host keeps the recipient's To apart from a date range's)", () => {
+    setAgentsEnvironment({ texts: { translate: (key: string, replacements?: Record<string, string | number>, context?: string) => (context ? `${key}@${context}` : key) } });
+    renderWidget(JSON.stringify({ ...fields, connectionId: null, cc: ["third@example.org"], bcc: ["fourth@example.org"] }), [hostRow]);
+    expect(screen.getByTestId("mail-draft-preview-widget-to")).toHaveTextContent("To@mail-header");
+    expect(screen.getByTestId("mail-draft-preview-widget-subject")).toHaveTextContent("Subject@mail-header");
+    expect(screen.getByTestId("mail-draft-preview-widget-cc")).toHaveTextContent("Cc@mail-header");
+    expect(screen.getByTestId("mail-draft-preview-widget-bcc")).toHaveTextContent("Bcc@mail-header");
+  });
+
 });

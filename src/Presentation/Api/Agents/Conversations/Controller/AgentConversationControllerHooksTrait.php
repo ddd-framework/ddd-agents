@@ -398,6 +398,27 @@ trait AgentConversationControllerHooksTrait
     }
 
     /**
+     * Whether the signed-in reader may write into `$aiConversation` (the conversation read's `isWritableByReader`):
+     * decided by {@see self::findWritableConversation()}, the rule every write route resolves its conversation with, so
+     * an application that overrides that rule changes both. False for a member of a shared space who reads a
+     * colleague's conversation.
+     *
+     * @throws \DDD\Infrastructure\Exceptions\BadRequestException
+     * @throws \DDD\Infrastructure\Exceptions\InternalErrorException
+     * @throws \Psr\Cache\InvalidArgumentException
+     * @throws \ReflectionException
+     */
+    protected function isConversationWritableByReader(AIConversationsService $aIConversationsService, AIConversation $aiConversation): bool
+    {
+        try {
+            $this->findWritableConversation($aIConversationsService, (int)$aiConversation->id);
+        } catch (NotFoundException) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
      * Hide the agent-forensic fields (the resolved prompt, model, tokens, cost, tool-call detail, delegation tree) from
      * the customer wire UNLESS a validated admin acts in this session ({@see self::isAdminSession()}, server-side —
      * NEVER a client flag). The raw task plan stays hidden too; customers get only the derived progress steps.
