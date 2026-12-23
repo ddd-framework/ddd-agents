@@ -86,8 +86,8 @@ host provides the rest and registers the cron lines of the scheduled commands: [
    declares the start route itself, opens a usage envelope around it and passes the agent space, or null for a start
    at account level. Template: the minimal template of the skill and `ReferenceConversationsController`. Hooks and
    their defaults: [override-points.md](override-points.md).
-10. **Messenger.** Eight transports (among them `ai_background_jobs` with its delay queues and `ai_tool_call_jobs` with
-    one retry), the routing and two middlewares: [transports-and-workers.md](transports-and-workers.md). With
+10. **Messenger.** Nine transports (among them `ai_background_jobs` with its delay queues, `ai_tool_call_jobs` with
+    one retry and `ai_eval_runs` with one consumer and a stop grace of at least 900 s), the routing and two middlewares: [transports-and-workers.md](transports-and-workers.md). With
     AgentConnections and an adapter that receives events (Slack) also `agent_connections_inbound`, its routing line
     (`AgentConnectionsMessengerTransports::ROUTING_BY_MESSAGE_CLASS`) and a consumer: its handler binds to that
     transport, so without it every mention, direct message and approval button is dropped without an error
