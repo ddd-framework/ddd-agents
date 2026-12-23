@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Installation check `oversightAdminTraits`: probes an account that may use the agent without the oversight right.**
+  A login-only probe did not find a quality hook that refused login-only accounts but let every admin who may use the
+  agent through. Every mounted oversight trait (also `AdminAgentQualityTrait` and `AdminAgentEvalsTrait`, before only
+  the sandbox and browser traits) is now probed with an account with only the role `admin` too, and with an account that
+  may use the agent without the oversight right: the package declares no right for using the agent, so the host names
+  its roles in `oversightAgentUserProbeRoleNames` of `config/app/AI/installationCheck.php`
+  (`AgentOversightAdminTraitsInstallationCheckService::SETTING_AGENT_USER_PROBE_ROLE_NAMES`) or overrides
+  `buildAgentUserProbeAccountsWithoutOversightRight()`. Without such an account the output carries one WARNING
+  (subject `probe accounts`) naming the uncovered case; never blocking. Override points:
+  `buildProbeAccountsForOversightCheck()` (the probe set per trait, `AgentOversightProbeAccount`,
+  `AgentOversightProbeAccounts`), `buildProbeAccountWithRoles()`, `isProbeAccountRefusedByAccessHookOfController()`.
+  Adoption: a host whose quality or eval hook admits its admins on purpose (admins are its operators) accepts the new
+  finding as before; every host sets `oversightAgentUserProbeRoleNames` (or the override) to remove the uncovered-case
+  line.
+
 ## 3.22.0 (2026-12-23)
 
 ### Fixed

@@ -24,6 +24,12 @@ declare(strict_types=1);
  * command's read of its default account, which is skipped when the probe gets no answer); at least 1. The probe copies
  * the default connection's parameters and adds the timeout as a driver option of its own: the application's connection
  * is left as it is.
+ *
+ * oversightAgentUserProbeRoleNames: the roles of an account that may use the agent and lacks the oversight right (e.g.
+ * ['login', 'agentUser']). The check `oversightAdminTraits` calls the access hook of every mounted oversight admin trait
+ * with such an account too, so a hook behind the general agent gate is found; empty = no such probe, and the check says
+ * so in one WARNING (subject `probe accounts`). A host whose agent use is a right, not a role, overrides
+ * `AgentOversightAdminTraitsInstallationCheckService::buildAgentUserProbeAccountsWithoutOversightRight()` instead.
  */
 return [
     'skippedChecks' => [],
@@ -34,4 +40,5 @@ return [
     'acceptedMissingTables' => [],
     'renamesStateFile' => null,
     'databaseConnectTimeoutSeconds' => 5,
+    'oversightAgentUserProbeRoleNames' => [],
 ];

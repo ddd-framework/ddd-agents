@@ -47,8 +47,10 @@ mounted trait without the override answers 403 on every route. The hook compleme
 operators only. A host that mounts one behind its general agent gate opens it to every agent user.
 `app:agent:check-installation` reports it (check `oversightAdminTraits`,
 `AgentOversightAdminTraitsInstallationCheckService`): for every controller of the routes that mounts such a trait it
-calls the access hook with probe accounts (only the role `login`; for the sandbox and browser traits also only `admin`)
-and warns when one passes (the empty default included: then only `access_control` guards the path) or when the hook
+calls the access hook with probe accounts (only the role `login`, only the role `admin`, and an account that may use
+the agent without the oversight right: its roles in `oversightAgentUserProbeRoleNames` of
+`config/app/AI/installationCheck.php`, or `buildAgentUserProbeAccountsWithoutOversightRight()`; without it one WARNING
+names the uncovered case) and warns when one passes (the empty default included: then only `access_control` guards the path) or when the hook
 cannot be called outside a request (the finding names the trait and the access it needs). A host whose oversight role
 is another accepts the finding in `config/app/AI/installationCheck.php`; its own oversight traits join through a
 same-path subclass (`buildOversightAdminTraits()`).
