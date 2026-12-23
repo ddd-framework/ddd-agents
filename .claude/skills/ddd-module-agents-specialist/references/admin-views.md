@@ -65,10 +65,10 @@ The trace, inspect and drive routes are explained in `ddd-module-agents-observab
 ## The web side (`./admin`)
 
 `@mgamadeus/ddd-agents/admin` exports the screens (`AgentControlPanelScreen`, `AgentConversationsScreen`,
-`AgentConversationDetailScreen`, `AgentQualityScreen`, `AgentQualityEvalRunScreen`, `AgentSkillCatalogScreen`,
+`AgentConversationDetailScreen`, `AgentQualityScreen`, `AgentQualityEvalRunScreen`, `AgentEvaluationScreen`, `AgentEvalRunStartScreen`, `AgentEvalRunScreen`, `AgentSkillCatalogScreen`,
 `AgentConnectionsScreen`, `AgentConnectionAccountScreen`, `AgentChronicleScreen`, `AgentChronicleEntryScreen`), the panels (`AgentSchedulesPanel`, `SkillLoadSourcesPanel`,
 `SkillPurposesPanel`, `SharedBlocksPanel`, `ContextCompositionPanel`, `SentPayloadPanel`, …) and one api factory per
-trait: `createAgentControlPanelApi`, `createAgentInspectApi`, `createAgentInspectContextApi`, `createAgentQualityApi`,
+trait: `createAgentControlPanelApi`, `createAgentInspectApi`, `createAgentInspectContextApi`, `createAgentQualityApi`, `createAgentEvalsApi`,
 `createAgentSchedulesApi`, `createAgentSkillCatalogApi`, `createAgentConnectionsApi`, `createAgentChronicleApi`, each with a
 `createStatic…Api` twin for tests and previews. A factory takes the host's RTK Query api (`baseApi`) and the prefix
 the host mounted the trait under (`apiPrefix`, no trailing slash); a screen takes the hooks as `api`.
@@ -259,6 +259,34 @@ public property of the named class.
 `runningCaseRuns`, `queuedCaseRuns`, `costSoFarInUSD`, `chargedCostInUSD`, `runCosts`, `projectedCostInUSD`,
 `maxCostInUSD`), `stage`, `followUpOfAgentEvalSuiteRunId`, `changeHistory`. Poll `/progress` while `status` is
 PREPARING, RUNNING or STOPPING; the progress is written every 5 s.
+
+### The web side of the eval runs (`./admin`)
+
+`createAgentEvalsApi({ baseApi, apiPrefix })` injects the routes above (tag `AGENT_EVALS_TAG`; start and stop also
+invalidate the quality's run list) and returns `useEvalSuitesQuery`, `useEvalEstimateMutation`,
+`useStartEvalRunMutation`, `useActiveEvalRunQuery`, `useEvalRunProgressQuery`, `useStopEvalRunMutation`,
+`useEvalFollowUpSelectionQuery`. The active run and the progress poll on their own every
+`EVAL_RUN_POLLING_INTERVAL_MS` (4 s) while the run is PREPARING, RUNNING or STOPPING and stop at an end state
+(`withEvalRunPolling`). `createStaticAgentEvalsApi` answers fixed data. The host mounts three routes and passes the
+agent's display name as `agentName` (the package names no agent, suite or model):
+
+| Screen | Route (example) | Props beside the apis |
+|---|---|---|
+| `AgentEvaluationScreen` (`qualityApi`, `evalsApi`) | `…/quality/evaluation` | `evalRunStartHref`, `buildEvalRunHref`, `describeModelName`, `describeAccount`, `title` / `description` / `headerActions` / `belowHeader`, `urlStateAdapter` (`AGENT_EVALUATION_URL_KEYS`), `pageSize` |
+| `AgentEvalRunStartScreen` (`evalsApi`) | `…/quality/evaluation/start?followUpKind=REST&followUpOf=3421` | `modelNames` (the catalog names the host offers beside the stage's default), `describeModelName`, `describeStage`, `describeAccount`, `followUp` or the URL (`AGENT_EVAL_RUN_START_URL_KEYS`), `buildEvalRunHref`, `onEvalRunStarted`, `usageLogSettingsHref`, `estimateDelayMs` |
+| `AgentEvalRunScreen` (`qualityApi`, `evalsApi`) | `…/quality/evaluation/runs/{evalRunId}` | `evalRunId`, `buildEvalRunStartHref(followUp)`, `canStopRun`, `buildConversationHref`, `describeModelName`, `describeAccount`, `backLink`, `urlStateAdapter` (`AGENT_EVAL_RUN_URL_KEYS`) |
+
+A follow-up (rest run, repeat, one case) travels as a reference, never as a selection in the URL:
+`agentEvalFollowUpUrlValuesOf({ kind: "REST", evalRunId })` → `followUpKind`, `followUpOf`; the start screen reads
+the selection with `useEvalFollowUpSelectionQuery` and starts with `followUpOfEvalRunId`. The start screen's gate is
+`evalStartBlockersOf()` (`eval-cap.ts`, pure): a run holds the slot, job columns missing, cost log off, nothing
+chosen, no estimate yet, the estimate's blockers, the cap missing, not an amount or below the cost to cover
+(`evalCostToCoverOf`: the estimate or the top of the range); the confirmation sends the shown estimate as
+`confirmedEstimatedCostInUSD`. A 409 shows the already-running banner with the running run's link; a 422 shows its
+sentence and takes the fresh estimate. `AgentQualityEvalRunScreen` keeps its props and renders `AgentEvalRunScreen`
+(`api` is its `qualityApi`; with `evalsApi` it is live). The blocks `EvalCostBreakdown`, `EvalCapMeter` and
+`EvalStopDialog` are exported for hosts that build their own pages. Every export: [admin-exports](admin-exports.md) ›
+"Eval runs".
 
 ## Schedules
 

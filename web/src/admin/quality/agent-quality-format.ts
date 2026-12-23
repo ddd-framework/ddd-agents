@@ -1,6 +1,6 @@
 import { m } from "@mgamadeus/ddd-admin-ui/i18n";
 import { defineStatusMap } from "@mgamadeus/ddd-admin-ui/logic";
-import { Ban, CircleCheck, CircleDashed, CircleMinus, CircleX, Clock, Flag, Hand, Hourglass, type LucideIcon, Repeat, ServerCrash, ShieldX, TextCursorInput, TriangleAlert, Wrench } from "lucide-react";
+import { Ban, CircleCheck, CircleDashed, CircleHelp, CircleMinus, CircleX, Clock, Flag, Hand, Hourglass, type LucideIcon, Repeat, ServerCrash, ShieldX, SkipForward, TextCursorInput, TriangleAlert, Wrench } from "lucide-react";
 import { type AdminWireSet, wireElementsOf, wireNumberOf } from "../wire/admin-wire";
 import { AGENT_QUALITY_FAILURE_KINDS, type AgentQualityEvalRunSummary, type AgentQualityEvalVerdict, type AgentQualityFailureGroup, type AgentQualityFailureKind, type AgentQualityPeriodFigures } from "./agent-quality-types";
 
@@ -82,6 +82,9 @@ export const AGENT_QUALITY_EVAL_VERDICT = defineStatusMap<AgentQualityEvalVerdic
     ERROR: { label: m("Error", { context: "agent-eval-verdict" }), tone: "danger", icon: TriangleAlert, description: m("The case did not finish: an exception, a timeout, no result", { context: "agent-eval-verdict" }) },
     NOT_APPLICABLE: { label: m("Not applicable", { context: "agent-eval-verdict" }), tone: "neutral", icon: CircleMinus, description: m("The case did not apply to its space", { context: "agent-eval-verdict" }) },
     EXPECTED_FAIL: { label: m("Fails by design", { context: "agent-eval-verdict" }), tone: "neutral", icon: Flag, description: m("The case is marked as failing by design", { context: "agent-eval-verdict" }) },
+    NO_VERDICT: { label: m("No verdict", { context: "agent-eval-verdict" }), tone: "danger", icon: CircleHelp, description: m("The judge gave no verdict: counted, not passed", { context: "agent-eval-verdict" }) },
+    NOT_RUN: { label: m("Not run", { context: "agent-eval-verdict" }), tone: "neutral", icon: CircleDashed, description: m("Not started or not finished because of the cap, a stop or an abort: not counted", { context: "agent-eval-verdict" }) },
+    SKIPPED: { label: m("Skipped", { context: "agent-eval-verdict" }), tone: "neutral", icon: SkipForward, description: m("Not allowed here, such as a case that writes on a production stage: not counted", { context: "agent-eval-verdict" }) },
   },
   { context: "agent-eval-verdict" },
 );
@@ -89,15 +92,17 @@ export const AGENT_QUALITY_EVAL_VERDICT = defineStatusMap<AgentQualityEvalVerdic
 /** The verdict filter of a run's cases: which verdicts each choice asks for (none = every case). */
 export const AGENT_QUALITY_EVAL_VERDICT_FILTERS = {
   all: [],
-  failed: ["FAIL", "ERROR"],
+  failed: ["FAIL", "ERROR", "NO_VERDICT"],
   passed: ["PASS"],
-  notJudged: ["NOT_APPLICABLE", "EXPECTED_FAIL"],
+  notJudged: ["NOT_APPLICABLE", "EXPECTED_FAIL", "NOT_RUN", "SKIPPED"],
 } as const satisfies Record<string, readonly AgentQualityEvalVerdict[]>;
 
 export type AgentQualityEvalVerdictFilter = keyof typeof AGENT_QUALITY_EVAL_VERDICT_FILTERS;
 
-/** The models a run names in its options (`models`, `model`, `aiModelName`), in order and without repeats; empty when it names none. */
-export const evalRunModelNamesOf = (run: Pick<AgentQualityEvalRunSummary, "runOptionsJson"> | null | undefined): string[] => {
+/** The models of a run: its `modelNames`, else the ones its options name (`models`, `model`, `aiModelName`), in order and without repeats; empty when it names none. */
+export const evalRunModelNamesOf = (run: Pick<AgentQualityEvalRunSummary, "runOptionsJson" | "modelNames"> | null | undefined): string[] => {
+  const named = (run?.modelNames ?? []).filter((modelName): modelName is string => typeof modelName === "string" && modelName.trim() !== "").map((modelName) => modelName.trim());
+  if (named.length > 0) return [...new Set(named)];
   if (typeof run?.runOptionsJson !== "string" || run.runOptionsJson.trim() === "") return [];
   let options: unknown;
   try {

@@ -22,8 +22,9 @@ Every API factory follows one pattern: `create…Api(options)` builds the RTK Qu
 6. [Chronicle](#chronicle)
 7. [Schedules](#schedules)
 8. [Quality](#quality)
-9. [Conversations and inspection](#conversations)
-10. [Connections](#connections)
+9. [Eval runs](#eval-runs)
+10. [Conversations and inspection](#conversations)
+11. [Connections](#connections)
 
 <a id="generic-blocks"></a>
 
@@ -450,6 +451,112 @@ Figures of a period, failures by kind, evaluation runs, the draft of an evaluati
 | `AgentQualityScreen` | component | Where the agent fails and whether it still passes its evaluation: the figures of a period beside the period before (conversations with a failure, tool timeouts, aborted or expired turns, purposes finished, the newest evaluation run … |
 | `EvalRunCounts` | component | The counts of a run as three marks with their numbers: passed, failed, broken. |
 | `SaveAsEvalCaseDialog` | component | Drafts an evaluation case from one stored turn and shows it for a person to keep: the prompt, the skills the agent loaded and the tools it called in the turn, and the case as JSON (alone, or as a fixture file with this one case) with copy … |
+
+<a id="eval-runs"></a>
+
+## Eval runs
+
+Start, watch and stop eval runs (`AdminAgentEvalsTrait`); the routes and the host's duties are in
+[admin-views](admin-views.md) › "Eval runs".
+
+| Export | Kind | What |
+|---|---|---|
+| `AGENT_EVALS_TAG` | constant | The cache tag type of the eval-run reads (ids `SUITES`, `ACTIVE_RUN`, `RUN_PROGRESS`, `FOLLOW_UP`); start and stop also invalidate the quality's `EVAL_RUNS`, `EVAL_RUN` and `SUMMARY`. |
+| `AgentEvalsApi` | type | The hooks `createAgentEvalsApi` returns: `useEvalSuitesQuery`, `useEvalEstimateMutation`, `useStartEvalRunMutation`, `useActiveEvalRunQuery`, `useEvalRunProgressQuery`, `useStopEvalRunMutation`, `useEvalFollowUpSelectionQuery`; the eval screens take them as `evalsApi`. |
+| `agentEvalsEndpointDefinitions` | function | The operations as injected (the estimate is a mutation without tags). |
+| `buildAgentEvalsRequests` | function | The request of every route of `AdminAgentEvalsTrait`, on `apiPrefix`. |
+| `createAgentEvalsApi` | function | Injects the eval-run operations into the host's RTK Query api and returns their hooks; the active run and the progress poll on their own while the run is active. |
+| `createStaticAgentEvalsApi` | function | An `AgentEvalsApi` answering fixed payloads (tests, previews); a thrown `{ status, data }` of `startRun` is a refusal. |
+| `StaticAgentEvalsData` | type | Fixed answers of a `createStaticAgentEvalsApi`; a query without one stays loading. |
+| `withEvalRunPolling` | function | Wraps a query hook of one run so it polls every `EVAL_RUN_POLLING_INTERVAL_MS` while the answered run is active and stops at an end state; a caller's `pollingInterval` wins. |
+| `EVAL_RUN_POLLING_INTERVAL_MS` | constant | How often an active run is read again (4000 ms; the process writes its progress every 5 s). |
+| `evalRunPollingIntervalOf` | function | The polling interval for a run: `EVAL_RUN_POLLING_INTERVAL_MS` while PREPARING, RUNNING or STOPPING, else 0. |
+| `isActiveEvalRunStatus` | function | Whether a state holds the run slot (PREPARING, RUNNING, STOPPING). |
+| `effectiveEvalRunStatusOf` | function | The state of a run; a row without one reads FINISHED. |
+| `AgentEvalRunOutcome` | type | How a run shows: PREPARING, RUNNING, STOPPING, STOPPED, CAP_REACHED, MAX_DURATION, START_CANCELLED, START_FAILED, ABORTED, GREEN, NOT_GREEN, NOTHING_JUDGED. |
+| `AgentEvalRunOutcomeFields` | type | The fields `evalRunOutcomeOf` reads (a run row or a quality run summary). |
+| `evalRunOutcomeOf` | function | The outcome of a run: an active state as it is, an ended run by its end reason, else green / not green (errors and case runs without a verdict count as not passed). |
+| `AGENT_EVAL_RUN_OUTCOME` | constant | The outcome of a run as a `StatusBadge` map. |
+| `AgentEvalEstimatePartDefinition` | type | How a cost part is named: its label and what it does. |
+| `AGENT_EVAL_ESTIMATE_PART_DEFINITIONS` | constant | Label and detail of every cost part; the agent's label is `%agentName% on %modelName%`. |
+| `isKnownAgentEvalEstimatePart` | function | Whether a part is one the package names. |
+| `EvalCostLine` | type | One line of `EvalCostBreakdown`: part, model, cost, case runs, unit, unit source and the measured / assumed / default case runs. |
+| `evalCostLinesOfEstimate` | function | The lines of an estimate: the agent per model first, then judge, simulated user, decision model, advisor, the rest. |
+| `evalCostLinesOfRunCosts` | function | A run's measured cost by part (`AgentEvalRunCosts`) as lines. |
+| `EvalEstimateUnitCounts` | type | The measured, assumed and default case runs of an estimate. |
+| `evalEstimateUnitCountsOf` | function | The units of the agent lines of an estimate. |
+| `EvalRunProgressFigures` | type | Where a run stands: planned, finished, running, queued, not run, the verdict counts, the finished share, the cost so far and against the cap, the projection. |
+| `evalRunProgressFiguresOf` | function | The figures of a run from its progress while it runs, else from its stored counts. |
+| `wireMomentOf` | function | A moment of the wire (`2026-12-21 09:12:04` or ISO) in ms; null when it does not parse. |
+| `evalRunElapsedSecondsOf` | function | Seconds since a run started. |
+| `evalRunRemainingSecondsOf` | function | About how long a run still needs: from its pace once a case run finished, else the estimate's wall time minus the elapsed time. |
+| `AGENT_EVAL_RUN_START_URL_KEYS` | constant | The URL keys of the start screen: `followUpKind`, `followUpOf`. |
+| `agentEvalFollowUpUrlValuesOf` | function | A follow-up reference as the start screen's two URL values. |
+| `parseAgentEvalFollowUpReference` | function | The follow-up reference of the start screen's URL values; null for none or a malformed one. |
+| `agentEvalRunStartRefusalOf` | function | A refused start (422 with `refusalCode` and the fresh estimate, 409 with the running run) as `AgentEvalRunStartRefusal`. |
+| `EvalRunSelectionMode` | type | How the start screen chooses: `suites` or `cases`. |
+| `EvalRunSelectionDraft` | type | The start screen's choice before it becomes an `AgentEvalRunSelection`. |
+| `EMPTY_EVAL_RUN_SELECTION_DRAFT` | constant | An empty choice. |
+| `buildAgentEvalRunSelection` | function | The selection the server takes for a draft: the exact case runs of a follow-up, else suites (or cases with their suites), models, flavor, skill, harness models. |
+| `hasAgentEvalRunSelectionContent` | function | Whether a selection names something to run. |
+| `evalRunSelectionDraftOf` | function | The draft of a selection the server sent (a follow-up's). |
+| `evalFlavorsOfSuites` | function | The flavors the chosen suites run in. |
+| `EvalSelectionSuiteCount` | type | One suite of a selection with the cases it brings. |
+| `evalSelectionSuiteCountsOf` | function | The cases a selection brings per suite (case filter and skill applied). |
+| `AGENT_EVAL_RUN_STATUSES` | constant | The states of a run (`AgentEvalSuiteRun::STATUSES`). |
+| `AGENT_EVAL_RUN_ACTIVE_STATUSES` | constant | The states that hold the run slot. |
+| `AGENT_EVAL_RUN_END_REASONS` | constant | Why a run ended (`AgentEvalSuiteRun::END_REASONS`). |
+| `AGENT_EVAL_ESTIMATE_PARTS` | constant | The parts an estimate line prices, in the breakdown's order. |
+| `AGENT_EVAL_UNIT_SOURCES` | constant | Where a line's unit comes from: MEASURED, ASSUMED, DEFAULT, MIXED. |
+| `AGENT_EVAL_FLAVORS` | constant | The flavors of a suite task: `call`, `judge`. |
+| `AgentEvalRunStatus` | type | A state of a run. |
+| `AgentEvalRunEndReason` | type | Why a run ended. |
+| `AgentEvalEstimatePart` | type | A part of an estimate line. |
+| `AgentEvalUnitSource` | type | Where a line's unit comes from. |
+| `AgentEvalFlavor` | type | A flavor of a suite task. |
+| `AgentEvalFollowUpKind` | type | REST, REPEAT or CASE. |
+| `AgentEvalFollowUpReference` | type | Where a follow-up start comes from: the rest or the repeat of a run, or one stored case. |
+| `AgentEvalSuiteCatalogCase` | type | One case of a suite in the catalog (`AgentEvalSuiteCatalogCase`). |
+| `AgentEvalSuiteCatalogEntry` | type | One suite of the catalog (`AgentEvalSuiteCatalogEntry`). |
+| `AgentEvalRunEnvironment` | type | The facts of the stage (`AgentEvalRunEnvironment`). |
+| `AgentEvalSelectedCaseRun` | type | One exact case run of a selection (`AgentEvalRunSelectedCaseRun`). |
+| `AgentEvalRunSelection` | type | What a run runs (`AgentEvalRunSelection`). |
+| `AgentEvalEstimateLine` | type | One line of an estimate (`AgentEvalRunEstimateLine`). |
+| `AgentEvalCapPreset` | type | A cap preset (`AgentEvalRunCapPreset`). |
+| `AgentEvalEstimateBlocker` | type | What blocks a start (`AgentEvalRunEstimateBlocker`). |
+| `AgentEvalRunEstimate` | type | The estimate of a selection (`AgentEvalRunEstimate`). |
+| `AgentEvalRunCosts` | type | The cost of a run by part (`AgentEvalRunCosts`). |
+| `AgentEvalRunProgress` | type | What a running run's process wrote last (`AgentEvalSuiteRunProgress`). |
+| `AgentEvalRun` | type | One eval run as stored (`AgentEvalSuiteRun`). |
+| `AgentEvalSuitesResponse` | type | `GET {prefix}/suites`. |
+| `AgentEvalEstimateResponse` | type | `POST {prefix}/estimates`. |
+| `AgentEvalRunResponse` | type | `POST {prefix}/runs`, `GET …/progress`, `POST …/stop`. |
+| `AgentEvalActiveRunResponse` | type | `GET {prefix}/runs/active`. |
+| `AgentEvalFollowUpSelectionResponse` | type | The answer of a follow-up selection read. |
+| `AgentEvalRunStartRefusal` | type | A refused start as the screens read it. |
+| `EVAL_CAP_EPSILON_IN_USD` | constant | Below this difference (half a cent) two amounts count as equal. |
+| `parseEvalCapInput` | function | The cap a person typed in USD (dot or comma, `$`, `USD`, grouped thousands); null for empty, not a number or not above zero. |
+| `evalCostToCoverOf` | function | What a cap must at least cover: the estimate, or the top of the range of former runs when higher. |
+| `evalStartedCaseRunsOf` | function | The case runs that start: planned minus skipped. |
+| `EvalCapCheck` | type | A cap against an estimate: covered, headroom, covered share. |
+| `evalCapCheckOf` | function | How a cap stands against an estimate. |
+| `EvalCapPresetChoice` | type | A cap the screen offers as a one-click choice. |
+| `evalCapAbovePercent` | function | An amount raised by a percentage, rounded up to the cent (as `AgentEvalRunCapPreset::abovePercent()`). |
+| `evalCapPresetsOf` | function | The cap presets of an estimate: its own, else the stage's percentages above the cost to cover. |
+| `EvalStartBlockerCode` | type | Why the start screen cannot start now; the server's blocker codes pass through. |
+| `EvalStartBlocker` | type | One reason the start is blocked, with the server's sentence for a server blocker. |
+| `EvalStartGateInput` | type | What `evalStartBlockersOf` reads. |
+| `evalStartBlockersOf` | function | Every reason the start is blocked, in the server's order: run slot taken, job columns missing, cost log off, nothing chosen, no estimate, the estimate's blockers, the cap (missing, not an amount, below the estimate). |
+| `isEvalEstimateConfirmedBy` | function | Whether a confirmed amount lies within the tolerance of the estimate (as `AgentEvalRunEstimate::isConfirmedBy()`). |
+| `AGENT_EVAL_RUN_URL_KEYS` | constant | The URL keys of the run screen: the verdict filter and the page of the case runs. |
+| `AgentEvalRunScreen` | component | One eval run, live and after its end: preparing, progress, cost so far against the cap with projection and estimate, running case runs, stopping, why it ended, rest run and repeat (they open the start screen), figures and case runs. |
+| `AgentEvalRunStartScreen` | component | Starts an eval run, cost first: selection, models, flavor, cap (required, presets), estimate by part with measured / assumed / default units, blockers, confirmation, the already-running banner, follow-ups by reference. |
+| `AGENT_EVALUATION_URL_KEYS` | constant | The URL key of the evaluation screen: how many of the newest runs are skipped. |
+| `AgentEvaluationScreen` | component | The evaluation: the active run, the runs with state, starter, models, case runs and cost, "Start run" (locked while a run runs), the empty state. |
+| `EvalCapMeter` | component | An amount against a run's cap: the meter with the budget meters' levels, marks for estimate and projection, headroom or the amount over the cap. |
+| `EvalCapMeterMark` | type | A mark on `EvalCapMeter` (estimate, projection). |
+| `EvalCostBreakdown` | component | What a run costs, line by line, with case runs, unit and unit source, and the sum; also a run's measured cost by part. |
+| `EvalStopDialog` | component | The stop of a run with its question first (what ends, what finishes, what no longer starts); cancels the start of a run being prepared. |
 
 <a id="conversations"></a>
 

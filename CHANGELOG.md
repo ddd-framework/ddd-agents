@@ -69,6 +69,34 @@
     `buildRunSlot()`, `isRunningInCli()`, `waitForChildProcess()`; the access hooks of `AdminAgentEvalsTrait`.
   - Schema probe `AgentEvalSuiteRunJobSchemaService` (the job columns) beside the cost group, merged for the repository
     by `AgentEvalSuiteRunAddedColumnsSchemaService`; `AgentEvalRunCostsService::findSummedCostsOfNewestStoredRuns()`.
+  - **Web (`./admin`):** `createAgentEvalsApi` / `createStaticAgentEvalsApi` (tag `AGENT_EVALS_TAG`; hooks
+    `useEvalSuitesQuery`, `useEvalEstimateMutation`, `useStartEvalRunMutation`, `useActiveEvalRunQuery`,
+    `useEvalRunProgressQuery`, `useStopEvalRunMutation`, `useEvalFollowUpSelectionQuery`; the active run and the
+    progress poll every 4 s while the run is active and stop at its end; start and stop invalidate the quality's run
+    list). Screens `AgentEvaluationScreen` (active run, runs with state, starter, models, case runs and cost, empty
+    state), `AgentEvalRunStartScreen` (selection, models, flavor, required cap with presets, estimate by part with
+    measured / assumed / default units, blockers, confirmation with every line, already-running banner on 409,
+    follow-ups by reference `followUpKind` / `followUpOf`) and `AgentEvalRunScreen` (preparing, running with progress,
+    cost so far against the cap with projection and estimate, running case runs, stopping, stopped, cap reached,
+    aborted, not started, result; stop with a question; rest run and repeat open the start screen). Blocks
+    `EvalCostBreakdown`, `EvalCapMeter`, `EvalStopDialog`; the pure gate `eval-cap.ts` (`evalStartBlockersOf`,
+    `parseEvalCapInput`, `evalCapCheckOf`, `evalCapPresetsOf`) and `agent-evals-format.ts`. The screens take the
+    agent's display name as `agentName`. `AgentQualityEvalRunScreen` keeps its props and renders `AgentEvalRunScreen`
+    (with `evalsApi` it is live); the quality run summary type gains the 3.19.0 fields, the verdicts `NO_VERDICT`,
+    `NOT_RUN`, `SKIPPED` show as badges and the verdict filters take them. README › "Eval runs: start, watch, stop".
+  - **Web: where the screens differ from the design boards** (R1 shows what the backend measures today):
+    - Cost lines show case runs, unit and unit source, not model calls (the estimate counts no calls yet); a running
+      run's agent cost is one line, not one per model (the progress splits by part only).
+    - No per-model progress bars, no durations, calls or cost of the running case runs (the progress names them only),
+      no "new / still / first run" comparison per case run, no cost on the "Prepare rest run" button (the start screen
+      estimates it).
+    - The start screen has no "Recently failed" tab, no run name and no maximum duration (the selection has neither),
+      no "only this model" suggestion when the estimate is above the cap; the models offered are the stage's default
+      plus the host's `modelNames`.
+    - On a phone the start screen stacks selection, cost and cap in one page instead of the three-step flow; the
+      confirmation is the same dialog.
+    - The evaluation screen shows the active run and the runs list; the suites-by-model matrix, the 30-day cost, the
+      wobbly cases and the model comparison come with R2 / R3.
 
 ### Changed
 

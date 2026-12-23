@@ -1,3 +1,4 @@
+import type { AgentEvalRunCosts } from "../evals/agent-evals-types";
 import type { AdminWireSet } from "../wire/admin-wire";
 
 /** The kinds a quality view groups failures by (`AgentQualityFailureKind::KINDS`), in the order equal counts are listed. */
@@ -56,6 +57,28 @@ export interface AgentQualityEvalRunSummary {
   /** The run's options as a small JSON object (models, flavors, suites). */
   runOptionsJson?: string | null;
   logDirectoryName?: string | null;
+  /** The run's state (`PREPARING`, `RUNNING`, `STOPPING`, `STOPPED`, `ABORTED`, `FINISHED`); FINISHED for a run recorded before 3.19.0. */
+  status?: string | null;
+  /** Why it ended (`COMPLETED`, `CAP_REACHED`, `STOPPED_BY_USER`, …); null while it runs or for an older run. */
+  endReason?: string | null;
+  /** `ADMIN` or `CONSOLE`. */
+  origin?: string | null;
+  startedByAccountId?: number | null;
+  /** The model of a one-model run; `modelNames` names every model of the run. */
+  modelName?: string | null;
+  modelNames?: string[] | null;
+  /** What the run cost, everything included. */
+  costInUSD?: number | null;
+  maxCostInUSD?: number | null;
+  estimatedCostInUSD?: number | null;
+  totalCostInUSD?: number | null;
+  /** The cost by part (`AgentEvalRunCosts`). */
+  runCosts?: AgentEvalRunCosts | null;
+  /** Case runs not run (cap, stop, abort), skipped (write cases on a stage that refuses them), judged without a verdict. */
+  casesNotRun?: number;
+  casesSkipped?: number;
+  casesWithoutVerdict?: number;
+  followUpOfEvalRunId?: number | null;
 }
 
 /** The quality figures of a period (`AgentQualitySummary`). */
@@ -120,7 +143,7 @@ export interface AgentQualityEvalRunsResponse {
   evalRuns?: AdminWireSet<AgentQualityEvalRunSummary> | null;
 }
 
-export type AgentQualityEvalVerdict = "PASS" | "FAIL" | "ERROR" | "NOT_APPLICABLE" | "EXPECTED_FAIL";
+export type AgentQualityEvalVerdict = "PASS" | "FAIL" | "ERROR" | "NOT_APPLICABLE" | "EXPECTED_FAIL" | "NO_VERDICT" | "NOT_RUN" | "SKIPPED";
 
 /** One case of a recorded run (`AgentEvalSuiteCase`). */
 export interface AgentQualityEvalCase {

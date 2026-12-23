@@ -532,6 +532,21 @@
       ]
     },
     {
+      "key": "%agentName% on %modelName%",
+      "defaultText": "%agentName% on %modelName%",
+      "placeholders": [
+        "agentName",
+        "modelName"
+      ],
+      "contexts": [
+        "agent-eval-cost-part"
+      ],
+      "usedIn": [
+        "src/admin/evals/agent-evals-format.ts"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): label of the cost line of the agent itself on one model (the agent's display name, the model's name). Placeholders %agentName%, %modelName% are filled by the app and stay as they are. Plain and short."
+    },
+    {
       "key": "%agentName% only looks",
       "defaultText": "%agentName% only looks",
       "placeholders": [
@@ -1005,6 +1020,19 @@
       ]
     },
     {
+      "key": "%assumed% of %total% case runs assumed",
+      "defaultText": "%assumed% of %total% case runs assumed",
+      "placeholders": [
+        "assumed",
+        "total"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): detail under the estimated sum: how many case runs are priced by an assumption instead of a measurement. Placeholders %assumed%, %total% are filled by the app and stay as they are. Plain and short."
+    },
+    {
       "key": "%before% → %after% tokens",
       "defaultText": "%before% → %after% tokens",
       "placeholders": [
@@ -1261,6 +1289,30 @@
         "src/admin/connections/AgentConnectionChatConversationView.tsx",
         "src/admin/connections/AgentConnectionChatParts.tsx"
       ]
+    },
+    {
+      "key": "%count% assumed",
+      "defaultText": "%count% assumed",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/EvalCostBreakdown.tsx"
+      ],
+      "hint": "In the cost breakdown of an evaluation run (one line per part: the agent per model, the judge, the simulated user, the decision model, the rest): note in a cost line: how many case runs of the line are priced by an assumption (the model's mean), shown as a warning. Placeholders %count% are filled by the app and stay as they are. Plain and short."
+    },
+    {
+      "key": "%count% at the default unit",
+      "defaultText": "%count% at the default unit",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/EvalCostBreakdown.tsx"
+      ],
+      "hint": "In the cost breakdown of an evaluation run (one line per part: the agent per model, the judge, the simulated user, the decision model, the rest): note in a cost line: how many case runs are priced at the fixed default amount because nothing was measured yet, shown as a warning. Placeholders %count% are filled by the app and stay as they are. Plain and short."
     },
     {
       "key": "%count% attachment",
@@ -1722,6 +1774,18 @@
       ]
     },
     {
+      "key": "%count% measured",
+      "defaultText": "%count% measured",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/EvalCostBreakdown.tsx"
+      ],
+      "hint": "In the cost breakdown of an evaluation run (one line per part: the agent per model, the judge, the simulated user, the decision model, the rest): note in a cost line: how many case runs are priced from measured former runs. Placeholders %count% are filled by the app and stay as they are. Plain and short."
+    },
+    {
       "key": "%count% members",
       "defaultText": "%count% members",
       "placeholders": [
@@ -1850,6 +1914,18 @@
         "src/chat/trace/StepKindDetails.tsx"
       ],
       "hint": "In the assistant chat window of the admin (an AI assistant that answers admin users and shows its results as widgets): the trace of a turn (the list of steps the assistant took before its answer): In the verbose view for staff who debug the assistant: warning pill in the opened row of a skill load: number of skills (instruction packages with tools) the AI model asked for that could not be loaded. Placeholders %count% are filled by the app and stay as they are. Informal admin voice, short."
+    },
+    {
+      "key": "%count% not run",
+      "defaultText": "%count% not run",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx"
+      ],
+      "hint": "On the evaluation overview (the test runs of the agent through fixed cases: the run that runs now and the latest runs with state and cost): part of a run's summary line: case runs that did not run (cap, stop or abort). Placeholders %count% are filled by the app and stay as they are. Plain and short."
     },
     {
       "key": "%count% not uploaded",
@@ -2199,6 +2275,18 @@
       ]
     },
     {
+      "key": "%count% skipped",
+      "defaultText": "%count% skipped",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx"
+      ],
+      "hint": "On the evaluation overview (the test runs of the agent through fixed cases: the run that runs now and the latest runs with state and cost): part of a run's summary line: case runs that were skipped (not allowed here). Placeholders %count% are filled by the app and stay as they are. Plain and short."
+    },
+    {
       "key": "%count% step",
       "defaultText": "%count% step",
       "placeholders": [
@@ -2442,6 +2530,18 @@
       ]
     },
     {
+      "key": "%count% without a verdict",
+      "defaultText": "%count% without a verdict",
+      "placeholders": [
+        "count"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx"
+      ],
+      "hint": "On the evaluation overview (the test runs of the agent through fixed cases: the run that runs now and the latest runs with state and cost): part of a run's summary line: case runs the judge gave no verdict on. Placeholders %count% are filled by the app and stay as they are. Plain and short."
+    },
+    {
       "key": "%count% written to the cache",
       "defaultText": "%count% written to the cache",
       "placeholders": [
@@ -2654,6 +2754,33 @@
       ]
     },
     {
+      "key": "%finished% of %planned%",
+      "defaultText": "%finished% of %planned%",
+      "placeholders": [
+        "finished",
+        "planned"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): large progress figure: finished case runs out of the planned ones (followed by “case runs finished”). Placeholders %finished%, %planned% are filled by the app and stay as they are. Plain and short."
+    },
+    {
+      "key": "%finished% of %planned% case runs finished",
+      "defaultText": "%finished% of %planned% case runs finished",
+      "placeholders": [
+        "finished",
+        "planned"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx",
+        "src/admin/evals/AgentEvaluationScreen.tsx"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): progress of the running run: finished case runs out of the planned ones. Placeholders %finished%, %planned% are filled by the app and stay as they are. Plain and short."
+    },
+    {
       "key": "%finished% of %runs%",
       "defaultText": "%finished% of %runs%",
       "placeholders": [
@@ -2844,6 +2971,19 @@
         "src/chat/trace/trace-labels.ts"
       ],
       "hint": "Outcome of the reply-language decision in the detailed trace of the assistant chat: %language% is a language code (de, en), %source% where it came from (already translated). Keep the shape."
+    },
+    {
+      "key": "%measured% measured, %assumed% assumed",
+      "defaultText": "%measured% measured, %assumed% assumed",
+      "placeholders": [
+        "assumed",
+        "measured"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): under a model choice: how many of its case runs are priced from measurements and how many by assumption. Placeholders %assumed%, %measured% are filled by the app and stay as they are. Plain and short."
     },
     {
       "key": "%minutes% min",
@@ -3069,6 +3209,31 @@
       "hint": "AI assistant, chat window, block of attached pictures in a message: accessible label of one picture tile: file name, its position, and that a click enlarges it."
     },
     {
+      "key": "%notRun% not run · %skipped% skipped",
+      "defaultText": "%notRun% not run · %skipped% skipped",
+      "placeholders": [
+        "notRun",
+        "skipped"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): hint under the key figure “Not judged”: case runs not run and case runs skipped. Placeholders %notRun%, %skipped% are filled by the app and stay as they are. Plain and short."
+    },
+    {
+      "key": "%over% over the cap",
+      "defaultText": "%over% over the cap",
+      "placeholders": [
+        "over"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/EvalCapMeter.tsx"
+      ],
+      "hint": "In the cost meter of an evaluation run (its cost against the cap set for the run): under the cost meter: by how much the amount exceeds the cap. Placeholders %over% are filled by the app and stay as they are. Plain and short."
+    },
+    {
       "key": "%parts% are in none of your mails and are not proposed.",
       "defaultText": "%parts% are in none of your mails and are not proposed.",
       "placeholders": [
@@ -3089,7 +3254,7 @@
       ],
       "contexts": [],
       "usedIn": [
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx"
+        "src/admin/evals/AgentEvalRunScreen.tsx"
       ],
       "hint": "On the screen of one evaluation run of the admin's AI agent (a recorded test run: its figures and a table of its test cases with their verdicts): hint line under the key figure “Pass rate”: passed test cases out of the judged ones. Placeholders %judged%, %passed% are filled by the app and stay as they are. Informal admin voice, short."
     },
@@ -3102,6 +3267,7 @@
       ],
       "contexts": [],
       "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx",
         "src/admin/quality/AgentQualityScreen.tsx"
       ],
       "hint": "On the quality screen of the admin's AI agent (figures of failures in a period, failures grouped by kind, and the recorded evaluation runs): badge on an evaluation run: passed test cases out of the judged ones. Placeholders %judged%, %passed% are filled by the app and stay as they are. Informal admin voice, short."
@@ -3221,6 +3387,20 @@
       ]
     },
     {
+      "key": "%selected% chosen · %shown% of %total% matching shown",
+      "defaultText": "%selected% chosen · %shown% of %total% matching shown",
+      "placeholders": [
+        "selected",
+        "shown",
+        "total"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): line above the list of single cases to pick: how many are chosen, and how many of the matching cases the list shows. Placeholders %selected%, %shown%, %total% are filled by the app and stay as they are. Plain and short."
+    },
+    {
       "key": "%share% of the cap",
       "defaultText": "%share% of the cap",
       "placeholders": [
@@ -3231,6 +3411,19 @@
         "src/admin/control-panel/BudgetsTab.tsx"
       ],
       "hint": "On the control centre screen of the admin's AI agent (statistics, runtime settings, agent spaces, schedules and budgets of the agent, for platform admins), Budgets tab (read-only meters of what the agent spent against its caps): line under a budget meter: the share of its spending limit that is used (for example “42% of the cap”). Placeholders %share% are filled by the app and stay as they are. Informal admin voice, short."
+    },
+    {
+      "key": "%share% of the cap · %headroom% left",
+      "defaultText": "%share% of the cap · %headroom% left",
+      "placeholders": [
+        "headroom",
+        "share"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/EvalCapMeter.tsx"
+      ],
+      "hint": "In the cost meter of an evaluation run (its cost against the cap set for the run): under the cost meter: the share of the cap used and the amount still left below the cap. Placeholders %headroom%, %share% are filled by the app and stay as they are. Plain and short."
     },
     {
       "key": "%share% of the threshold",
@@ -3280,7 +3473,8 @@
       ],
       "contexts": [],
       "usedIn": [
-        "src/admin/control-panel/BudgetsTab.tsx"
+        "src/admin/control-panel/BudgetsTab.tsx",
+        "src/admin/evals/EvalCapMeter.tsx"
       ],
       "hint": "On the control centre screen of the admin's AI agent (statistics, runtime settings, agent spaces, schedules and budgets of the agent, for platform admins), Budgets tab (read-only meters of what the agent spent against its caps): figures of a budget meter: amount spent out of the spending limit, both in US dollars. Placeholders %cap%, %spent% are filled by the app and stay as they are. Informal admin voice, short."
     },
@@ -3322,6 +3516,18 @@
       "usedIn": [
         "src/admin/conversations/background-job-words.ts"
       ]
+    },
+    {
+      "key": "%unit% each",
+      "defaultText": "%unit% each",
+      "placeholders": [
+        "unit"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/EvalCostBreakdown.tsx"
+      ],
+      "hint": "In the cost breakdown of an evaluation run (one line per part: the agent per model, the judge, the simulated user, the decision model, the rest): in a cost line: the price of one case run. Placeholders %unit% are filled by the app and stay as they are. Plain and short."
     },
     {
       "key": "%used% / %threshold%",
@@ -3429,6 +3635,19 @@
         "src/chat/trace/trace-labels.ts",
         "src/widgets/ImageGalleryConversationWidget/ImageGallery.tsx"
       ]
+    },
+    {
+      "key": "+%share% · %cap%",
+      "defaultText": "+%share% · %cap%",
+      "placeholders": [
+        "cap",
+        "share"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): button that sets the cap to a preset: the percentage above the estimate and the resulting amount. Placeholders %cap%, %share% are filled by the app and stay as they are. Plain and short."
     },
     {
       "key": ", then the rest runs on in the background",
@@ -3975,6 +4194,18 @@
       ]
     },
     {
+      "key": "A run sends %agentName% through fixed cases and shows what it passes. Before anything starts you see what the run costs and set a cap.",
+      "defaultText": "A run sends %agentName% through fixed cases and shows what it passes. Before anything starts you see what the run costs and set a cap.",
+      "placeholders": [
+        "agentName"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx"
+      ],
+      "hint": "On the evaluation overview (the test runs of the agent through fixed cases: the run that runs now and the latest runs with state and cost): text of the empty state when no run exists yet: what a run is (the agent's display name). Placeholders %agentName% are filled by the app and stay as they are. Plain and short."
+    },
+    {
       "key": "A run starts at once, beside the schedule's own occurrences. It costs what a run costs.",
       "defaultText": "A run starts at once, beside the schedule's own occurrences. It costs what a run costs.",
       "placeholders": [],
@@ -4177,6 +4408,26 @@
       ]
     },
     {
+      "key": "A worker takes it in a moment; its page shows the progress.",
+      "defaultText": "A worker takes it in a moment; its page shows the progress.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): description of the success notice after a run was started. Plain and short."
+    },
+    {
+      "key": "A worker takes the run and starts the case runs.",
+      "defaultText": "A worker takes the run and starts the case runs.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): pending step while a run is being prepared: a background process will take it. Plain and short."
+    },
+    {
       "key": "AI Extensions",
       "defaultText": "AI Extensions",
       "placeholders": [],
@@ -4209,6 +4460,18 @@
       ]
     },
     {
+      "key": "Aborted",
+      "defaultText": "Aborted",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-run-state"
+      ],
+      "usedIn": [
+        "src/admin/evals/agent-evals-format.ts"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): state badge of a run whose process ended unexpectedly. Plain and short."
+    },
+    {
       "key": "Aborted or expired turns",
       "defaultText": "Aborted or expired turns",
       "placeholders": [],
@@ -4217,6 +4480,18 @@
         "src/admin/quality/AgentQualityScreen.tsx"
       ],
       "hint": "On the quality screen of the admin's AI agent (figures of failures in a period, failures grouped by kind, and the recorded evaluation runs): label of a key figure: turns of the agent that ended without an answer. Informal admin voice, short."
+    },
+    {
+      "key": "About %duration%",
+      "defaultText": "About %duration%",
+      "placeholders": [
+        "duration"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): how long the run will take, about (a duration such as “18 min”). Placeholders %duration% are filled by the app and stay as they are. Plain and short."
     },
     {
       "key": "About this entry",
@@ -4345,7 +4620,10 @@
         "src/admin/control-panel/BudgetsTab.tsx",
         "src/admin/control-panel/SettingsTab.tsx",
         "src/admin/control-panel/SpacesTab.tsx",
-        "src/admin/control-panel/StatisticsTab.tsx"
+        "src/admin/control-panel/StatisticsTab.tsx",
+        "src/admin/evals/AgentEvalRunScreen.tsx",
+        "src/admin/evals/AgentEvalRunStartScreen.tsx",
+        "src/admin/evals/AgentEvaluationScreen.tsx"
       ],
       "hint": "Shown in the admin app. no gendering. %agentName% is the assistant's name and stays as it is; %…% placeholders stay unchanged."
     },
@@ -4732,6 +5010,18 @@
       ]
     },
     {
+      "key": "Advisor",
+      "defaultText": "Advisor",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-cost-part"
+      ],
+      "usedIn": [
+        "src/admin/evals/agent-evals-format.ts"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): name of a cost part: the advisor model that advises the agent during a case. Plain and short."
+    },
+    {
       "key": "After",
       "defaultText": "After",
       "placeholders": [],
@@ -4812,11 +5102,14 @@
       "defaultText": "Agent",
       "placeholders": [],
       "contexts": [
+        "agent-eval-cost-part",
         "agent-turn-author",
         "skill-group-kind"
       ],
       "usedIn": [
         "src/admin/conversations/AgentConversationDetailScreen.tsx",
+        "src/admin/evals/AgentEvalRunStartScreen.tsx",
+        "src/admin/evals/EvalCostBreakdown.tsx",
         "src/admin/skills/AgentSkillCatalogScreen.tsx"
       ]
     },
@@ -4905,7 +5198,7 @@
         "src/admin/conversations/BackgroundJobsPanel.tsx",
         "src/admin/conversations/SandboxPanel.tsx",
         "src/admin/conversations/WorkspacePanel.tsx",
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx",
+        "src/admin/evals/AgentEvalRunScreen.tsx",
         "src/admin/skills/AgentSkillCatalogScreen.tsx",
         "src/voice/admin/AgentVoiceCallsScreen/AgentVoiceCallsScreen.tsx"
       ]
@@ -6062,10 +6355,12 @@
       "defaultText": "Back",
       "placeholders": [],
       "contexts": [
-        "agent-connection-chat"
+        "agent-connection-chat",
+        "agent-eval-start"
       ],
       "usedIn": [
-        "src/admin/connections/AgentConnectionSlackDetail.tsx"
+        "src/admin/connections/AgentConnectionSlackDetail.tsx",
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
       ]
     },
     {
@@ -6515,6 +6810,18 @@
       ]
     },
     {
+      "key": "Both",
+      "defaultText": "Both",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-flavor"
+      ],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): choice of the flavor: run the suites in both flavors. Plain and short."
+    },
+    {
       "key": "Both payloads are identical.",
       "defaultText": "Both payloads are identical.",
       "placeholders": [],
@@ -6730,6 +7037,16 @@
       ]
     },
     {
+      "key": "Calculated before anything starts. Each line: who runs, how often, what it costs.",
+      "defaultText": "Calculated before anything starts. Each line: who runs, how often, what it costs.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): subtitle of the cost estimate panel. Plain and short."
+    },
+    {
       "key": "Calendar",
       "defaultText": "Calendar",
       "placeholders": [],
@@ -6914,6 +7231,18 @@
       "hint": "In the admin area \"Agent conversations\" (every conversation with the AI assistant, for staff who analyse and debug them): detail page, admin actions: an admin writes into the conversation, truncates it, stops or cancels its run. Here: header button: cancels the assistant's live run and closes the conversation (not \"cancel a dialog\"). Informal admin voice, short."
     },
     {
+      "key": "Cancel start",
+      "defaultText": "Cancel start",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-run"
+      ],
+      "usedIn": [
+        "src/admin/evals/EvalStopDialog.tsx"
+      ],
+      "hint": "In the confirmation that stops an evaluation run (a test run of the agent through fixed cases): button and confirmation button that cancels a run that is still being prepared. Plain and short."
+    },
+    {
       "key": "Cancel the event",
       "defaultText": "Cancel the event",
       "placeholders": [],
@@ -6942,6 +7271,18 @@
         "src/admin/conversations/ConversationActions.tsx"
       ],
       "hint": "In the admin area \"Agent conversations\" (every conversation with the AI assistant, for staff who analyse and debug them): detail page, admin actions: an admin writes into the conversation, truncates it, stops or cancels its run. Here: title of a confirmation dialog before the admin action runs. Informal admin voice, short."
+    },
+    {
+      "key": "Cancel the start of run #%id%?",
+      "defaultText": "Cancel the start of run #%id%?",
+      "placeholders": [
+        "id"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/EvalStopDialog.tsx"
+      ],
+      "hint": "In the confirmation that stops an evaluation run (a test run of the agent through fixed cases): title of the confirmation to cancel a run that is still being prepared (the run's number). Placeholders %id% are filled by the app and stay as they are. Plain and short."
     },
     {
       "key": "Canceled",
@@ -6986,6 +7327,64 @@
       ]
     },
     {
+      "key": "Cap %cap%.",
+      "defaultText": "Cap %cap%.",
+      "placeholders": [
+        "cap"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): in the start confirmation: the cost cap set for the run (an amount). Placeholders %cap% are filled by the app and stay as they are. Plain and short."
+    },
+    {
+      "key": "Cap and selection are saved.",
+      "defaultText": "Cap and selection are saved.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): under the step “Order accepted” while a run is being prepared. Plain and short."
+    },
+    {
+      "key": "Cap for this run",
+      "defaultText": "Cap for this run",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): heading and field label: the cost cap (in USD) at which no further case runs start. Plain and short."
+    },
+    {
+      "key": "Cap of %cap% reached after %finished% of %planned% case runs.",
+      "defaultText": "Cap of %cap% reached after %finished% of %planned% case runs.",
+      "placeholders": [
+        "cap",
+        "finished",
+        "planned"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): notice title of a run that ended at its cost cap. Placeholders %cap%, %finished%, %planned% are filled by the app and stay as they are. Plain and short."
+    },
+    {
+      "key": "Cap reached",
+      "defaultText": "Cap reached",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-run-state"
+      ],
+      "usedIn": [
+        "src/admin/evals/agent-evals-format.ts"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): state badge of a run that ended at its cost cap. Plain and short."
+    },
+    {
       "key": "Capability",
       "defaultText": "Capability",
       "placeholders": [],
@@ -7006,7 +7405,7 @@
         "agent-eval-draft"
       ],
       "usedIn": [
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx",
+        "src/admin/evals/AgentEvalRunScreen.tsx",
         "src/admin/quality/SaveAsEvalCaseDialog.tsx"
       ]
     },
@@ -7021,6 +7420,16 @@
       "hint": "In the dialog “Save as eval case” of the admin's AI agent (drafts a test case from one stored turn of a conversation and shows it as JSON): label of a fact: the id of the drafted test case. Informal admin voice, short."
     },
     {
+      "key": "Case runs by state",
+      "defaultText": "Case runs by state",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): accessible name of the bar that splits the case runs into finished, running, waiting and not run. Plain and short."
+    },
+    {
       "key": "Cases",
       "defaultText": "Cases",
       "placeholders": [],
@@ -7028,7 +7437,7 @@
         "agent-eval"
       ],
       "usedIn": [
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx"
+        "src/admin/evals/AgentEvalRunScreen.tsx"
       ]
     },
     {
@@ -7556,6 +7965,16 @@
       "hint": "Admin screen 'Connections' (accounts like Google, a mailbox or Slack that the AI assistant works with for the admin), dialog 'Connect Google': error when no capability (Gmail, Calendar, Contacts, Drive) is selected."
     },
     {
+      "key": "Choose freely instead",
+      "defaultText": "Choose freely instead",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): button that drops the prepared follow-up selection and lets the person choose suites and cases freely. Plain and short."
+    },
+    {
       "key": "Choose the model call to compare this payload with.",
       "defaultText": "Choose the model call to compare this payload with.",
       "placeholders": [],
@@ -7577,6 +7996,26 @@
       "usedIn": [
         "src/admin/connections/permissions/agent-connection-permissions-format.ts"
       ]
+    },
+    {
+      "key": "Choose what should run.",
+      "defaultText": "Choose what should run.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): placeholder in the cost panel and reason the start is blocked: nothing is chosen yet. Plain and short."
+    },
+    {
+      "key": "Choose what should run. The cost shows before you start.",
+      "defaultText": "Choose what should run. The cost shows before you start.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): subtitle of the page. Plain and short."
     },
     {
       "key": "Chose %move%, not applied",
@@ -8467,6 +8906,19 @@
       "hint": "In the step-by-step view of a conversation with the assistant (an AI agent of the admin; staff read what the agent did in a run, in the chat's verbose view and in the conversation analysis): name of a signal, a note the platform wrote into the conversation for the agent; shown after the word \"Signal · \". Meaning: a rule of the conversation's purpose took effect. Short technical label, no full stop."
     },
     {
+      "key": "Console",
+      "defaultText": "Console",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-origin"
+      ],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx",
+        "src/admin/evals/AgentEvaluationScreen.tsx"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): who started a run: it was started on the command line, not by a person in this interface. Plain and short."
+    },
+    {
       "key": "Contact group",
       "defaultText": "Contact group",
       "placeholders": [],
@@ -8727,6 +9179,16 @@
       "hint": "Admin screen \"Connections\" (the Google accounts, mailboxes and Slack the AI assistant works with for an admin): submit button of the connect dialog that opens Google's consent screen."
     },
     {
+      "key": "Continue to confirmation",
+      "defaultText": "Continue to confirmation",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): main button: opens the confirmation with every cost line before the run starts. Plain and short."
+    },
+    {
       "key": "Continue to the folders",
       "defaultText": "Continue to the folders",
       "placeholders": [],
@@ -8828,7 +9290,7 @@
         "src/admin/conversations/AgentConversationDetailScreen.tsx",
         "src/admin/conversations/AgentConversationsScreen.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx",
+        "src/admin/evals/AgentEvalRunScreen.tsx",
         "src/voice/admin/AgentVoiceCallDetailScreen/AgentVoiceCallDetailScreen.tsx",
         "src/voice/admin/AgentVoiceCallsScreen/AgentVoiceCallsScreen.tsx"
       ]
@@ -9343,7 +9805,7 @@
         "src/admin/conversations/DelegationPanel.tsx",
         "src/admin/conversations/RequestsPanel.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx",
+        "src/admin/evals/AgentEvalRunScreen.tsx",
         "src/chat/parts/AgentAdminSettingsPane.tsx"
       ],
       "hint": "A column or fact of the admin area: what something cost (a model call, a turn, an evaluation run), in USD."
@@ -9371,6 +9833,16 @@
       ]
     },
     {
+      "key": "Cost by part",
+      "defaultText": "Cost by part",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/EvalCostBreakdown.tsx"
+      ],
+      "hint": "In the cost breakdown of an evaluation run (one line per part: the agent per model, the judge, the simulated user, the decision model, the rest): accessible name of the bar that splits a cost into its parts. Plain and short."
+    },
+    {
       "key": "Cost of the sub-agents",
       "defaultText": "Cost of the sub-agents",
       "placeholders": [],
@@ -9380,6 +9852,16 @@
       "usedIn": [
         "src/admin/conversations/DelegationPanel.tsx"
       ]
+    },
+    {
+      "key": "Cost per case run for this selection. Measured: from the last 20 runs. Assumed: the model's mean in the same flavor.",
+      "defaultText": "Cost per case run for this selection. Measured: from the last 20 runs. Assumed: the model's mean in the same flavor.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): explanation under the model choices: what the cost per case run means and where it comes from. Plain and short."
     },
     {
       "key": "Cost per conversation",
@@ -9412,6 +9894,29 @@
       "hint": "On the control centre screen of the admin's AI agent (statistics, runtime settings, agent spaces, schedules and budgets of the agent, for platform admins), Statistics tab (key figures, charts and tables of the agent's usage in a period): accessible name of the cost chart with weekly bars. Informal admin voice, short."
     },
     {
+      "key": "Cost so far",
+      "defaultText": "Cost so far",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-cost"
+      ],
+      "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx",
+        "src/admin/evals/EvalCapMeter.tsx"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): label of the cost meter: what the run has cost so far. Plain and short."
+    },
+    {
+      "key": "Cost so far, everything included",
+      "defaultText": "Cost so far, everything included",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): label of the cost meter of a running run: cost so far, every part included. Plain and short."
+    },
+    {
       "key": "Cost · %period%",
       "defaultText": "Cost · %period%",
       "placeholders": [
@@ -9423,6 +9928,16 @@
       "usedIn": [
         "src/admin/conversations/AgentConversationsScreen.tsx"
       ]
+    },
+    {
+      "key": "Cost, everything included",
+      "defaultText": "Cost, everything included",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): label of the cost meter of an ended run: its total cost, every part included. Plain and short."
     },
     {
       "key": "Costs",
@@ -9446,6 +9961,18 @@
       "usedIn": [
         "src/admin/quality/AgentQualityScreen.tsx"
       ]
+    },
+    {
+      "key": "Counted against the cap, with the default unit for case runs without a result: %cost%.",
+      "defaultText": "Counted against the cap, with the default unit for case runs without a result: %cost%.",
+      "placeholders": [
+        "cost"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): in the notice of an aborted run: the amount counted against the cap, including a fixed charge for case runs that left no result. Placeholders %cost% are filled by the app and stay as they are. Plain and short."
     },
     {
       "key": "Counter, then decision model",
@@ -9851,9 +10378,13 @@
       "key": "Decision model",
       "defaultText": "Decision model",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "",
+        "agent-eval-cost-part"
+      ],
       "usedIn": [
         "src/admin/control-panel/SettingsTab.tsx",
+        "src/admin/evals/agent-evals-format.ts",
         "src/chat/parts/AgentAdminSettingsPane.tsx"
       ],
       "hint": "On the control centre screen of the admin's AI agent (statistics, runtime settings, agent spaces, schedules and budgets of the agent, for platform admins), Settings tab (a form of the agent's runtime settings of this environment): label of a switch: the small AI decisions made before a turn. Informal admin voice, short."
@@ -9908,14 +10439,28 @@
       "placeholders": [],
       "contexts": [
         "",
+        "agent-eval-start",
         "agent-setting-value",
         "model"
       ],
       "usedIn": [
         "src/admin/control-panel/SettingsTab.tsx",
+        "src/admin/evals/AgentEvalRunStartScreen.tsx",
         "src/chat/parts/AgentModelPicker.tsx",
         "src/widgets/ConnectionPickerConversationWidget/ConnectionPickerOptionRow/ConnectionPickerOptionRow.tsx"
       ]
+    },
+    {
+      "key": "Default (%model%)",
+      "defaultText": "Default (%model%)",
+      "placeholders": [
+        "model"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): option of a model choice: use the default model (its name in brackets). Placeholders %model% are filled by the app and stay as they are. Plain and short."
     },
     {
       "key": "Default (%value%)",
@@ -9945,7 +10490,9 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/admin/control-panel/SettingsTab.tsx"
+        "src/admin/control-panel/SettingsTab.tsx",
+        "src/admin/evals/AgentEvalRunScreen.tsx",
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
       ],
       "hint": "On the control centre screen of the admin's AI agent (statistics, runtime settings, agent spaces, schedules and budgets of the agent, for platform admins), Settings tab (a form of the agent's runtime settings of this environment): label of a select: the AI model a new conversation runs on. Informal admin voice, short."
     },
@@ -10153,7 +10700,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx"
+        "src/admin/evals/AgentEvalRunScreen.tsx"
       ],
       "hint": "On the screen of one evaluation run of the admin's AI agent (a recorded test run: its figures and a table of its test cases with their verdicts): hint line under the key figure “Error”: test cases that broke off. Informal admin voice, short."
     },
@@ -10645,7 +11192,7 @@
         "src/admin/conversations/DelegationPanel.tsx",
         "src/admin/conversations/RequestsPanel.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx",
+        "src/admin/evals/AgentEvalRunScreen.tsx",
         "src/voice/admin/AgentVoiceCallDetailScreen/AgentVoiceCallDetailScreen.tsx",
         "src/voice/admin/AgentVoiceCallsScreen/AgentVoiceCallsScreen.tsx"
       ]
@@ -11050,6 +11597,18 @@
       ]
     },
     {
+      "key": "Environment: %stage%",
+      "defaultText": "Environment: %stage%",
+      "placeholders": [
+        "stage"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): the environment (stage) the run runs on, e.g. development or production. Placeholders %stage% are filled by the app and stay as they are. Plain and short."
+    },
+    {
       "key": "Error",
       "defaultText": "Error",
       "placeholders": [],
@@ -11064,7 +11623,7 @@
         "src/admin/connections/agent-connection-format.ts",
         "src/admin/conversations/StepDetailDialog.tsx",
         "src/admin/conversations/outcome-words.ts",
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx",
+        "src/admin/evals/AgentEvalRunScreen.tsx",
         "src/admin/quality/AgentQualityScreen.tsx",
         "src/admin/quality/agent-quality-format.ts",
         "src/chat/trace/ToolStepGroup.tsx"
@@ -11114,6 +11673,29 @@
       ]
     },
     {
+      "key": "Estimate",
+      "defaultText": "Estimate",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-cost"
+      ],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx",
+        "src/admin/evals/EvalCostBreakdown.tsx"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): label of the estimated cost (the sum line, a mark on the cost meter). Plain and short."
+    },
+    {
+      "key": "Estimate against the cap",
+      "defaultText": "Estimate against the cap",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): label of the meter that compares the estimate with the cap. Plain and short."
+    },
+    {
       "key": "Eval cases green",
       "defaultText": "Eval cases green",
       "placeholders": [],
@@ -11124,11 +11706,24 @@
       "hint": "On the quality screen of the admin's AI agent (figures of failures in a period, failures grouped by kind, and the recorded evaluation runs): label of a key figure: passed test cases of the newest evaluation run (“green” = passed). Informal admin voice, short."
     },
     {
+      "key": "Evaluation",
+      "defaultText": "Evaluation",
+      "placeholders": [],
+      "contexts": [
+        "agent-evaluation"
+      ],
+      "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx"
+      ],
+      "hint": "On the evaluation overview (the test runs of the agent through fixed cases: the run that runs now and the latest runs with state and cost): page title of the evaluation overview. Plain and short."
+    },
+    {
       "key": "Evaluation run",
       "defaultText": "Evaluation run",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx",
         "src/admin/quality/AgentQualityScreen.tsx"
       ],
       "hint": "On the quality screen of the admin's AI agent (figures of failures in a period, failures grouped by kind, and the recorded evaluation runs): fallback name of an evaluation run (a recorded test run of the agent) that has no label. Informal admin voice, short."
@@ -11177,6 +11772,26 @@
       "usedIn": [
         "src/admin/conversations/BackgroundJobsPanel.tsx"
       ]
+    },
+    {
+      "key": "Every call goes through the application's model access and shows in the cost log afterwards.",
+      "defaultText": "Every call goes through the application's model access and shows in the cost log afterwards.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): note in the start confirmation: where the model calls are billed and logged. Plain and short."
+    },
+    {
+      "key": "Every case run measured",
+      "defaultText": "Every case run measured",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): detail under the estimated sum: every case run is priced from measurements. Plain and short."
     },
     {
       "key": "Every change of purpose, levels, releases and ceilings: who, when, from, to. And where %agentName% was stopped and where it used your account on your request.",
@@ -11278,6 +11893,18 @@
         "src/admin/control-panel/SettingsTab.tsx"
       ],
       "hint": "Explanation of the setting \"Store sent requests\" of the AI assistant in the admin control centre. Say request and answer, not \"payload\". Informal admin voice."
+    },
+    {
+      "key": "Every one of %judged% judged case runs passed.",
+      "defaultText": "Every one of %judged% judged case runs passed.",
+      "placeholders": [
+        "judged"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): description of the notice of a green run. Placeholders %judged% are filled by the app and stay as they are. Plain and short."
     },
     {
       "key": "Every record a writing call changed or held for the owner, in the order the run first worked on it.",
@@ -11641,7 +12268,7 @@
         "src/admin/conversations/RoundRunLine.tsx",
         "src/admin/conversations/inspect-format.ts",
         "src/admin/conversations/outcome-words.ts",
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx",
+        "src/admin/evals/AgentEvalRunScreen.tsx",
         "src/admin/quality/AgentQualityScreen.tsx",
         "src/admin/quality/agent-quality-format.ts",
         "src/admin/schedules/agent-schedules-format.ts",
@@ -11659,7 +12286,7 @@
         "agent-eval-filter"
       ],
       "usedIn": [
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx"
+        "src/admin/evals/AgentEvalRunScreen.tsx"
       ]
     },
     {
@@ -11693,6 +12320,20 @@
       "usedIn": [
         "src/admin/conversations/StepDetailDialog.tsx"
       ]
+    },
+    {
+      "key": "Fallback estimate: %runs% case runs × %unit% default = %cost%. A start needs a cap of at least that.",
+      "defaultText": "Fallback estimate: %runs% case runs × %unit% default = %cost%. A start needs a cap of at least that.",
+      "placeholders": [
+        "cost",
+        "runs",
+        "unit"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): warning when former measurements cannot be read: the estimate uses the default amount per case run. Placeholders %cost%, %runs%, %unit% are filled by the app and stay as they are. Plain and short."
     },
     {
       "key": "Fields",
@@ -11912,6 +12553,16 @@
       "usedIn": [
         "src/admin/conversations/RoundRunLine.tsx"
       ]
+    },
+    {
+      "key": "Finishing",
+      "defaultText": "Finishing",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): heading of the list of case runs that still finish while a run is being stopped. Plain and short."
     },
     {
       "key": "Fires on its occurrences",
@@ -12506,6 +13157,26 @@
       "hint": "In the admin area \"Agent conversations\" (every conversation with the AI assistant, for staff who analyse and debug them): the detail page of one conversation (header with facts, Debug switch, tabs). Here: tabs \"Sandbox\" and \"Files\": quiet note above a file preview: the content shown was rebuilt from the recorded file change, not read from the stored file. Informal admin voice, short."
     },
     {
+      "key": "From this amount on no further case run starts. Running case runs are finished and can raise the total above it.",
+      "defaultText": "From this amount on no further case run starts. Running case runs are finished and can raise the total above it.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): explanation of the cap in the start confirmation. Plain and short."
+    },
+    {
+      "key": "From this amount on no further case run starts. Running case runs are finished and can raise the total above it. The cap must cover at least the estimate.",
+      "defaultText": "From this amount on no further case run starts. Running case runs are finished and can raise the total above it. The cap must cover at least the estimate.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): explanation under the cap field. Plain and short."
+    },
+    {
       "key": "Full screen",
       "defaultText": "Full screen",
       "placeholders": [],
@@ -12513,6 +13184,16 @@
       "usedIn": [
         "src/widgets/FileViewer/FileViewerHead.tsx"
       ]
+    },
+    {
+      "key": "Further settings",
+      "defaultText": "Further settings",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): heading of the section with the judge's and the simulated user's model. Plain and short."
     },
     {
       "key": "Gathering business data…",
@@ -12738,6 +13419,40 @@
         "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
       ],
       "hint": "Mail signature feature (chat widgets and the admin \"Signature\" drawer of a mail connection). Button that opens Google consent again."
+    },
+    {
+      "key": "Green",
+      "defaultText": "Green",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-run-state"
+      ],
+      "usedIn": [
+        "src/admin/evals/agent-evals-format.ts"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): state badge of a run in which every judged case run passed. Plain and short."
+    },
+    {
+      "key": "Green means: every judged case run passed.",
+      "defaultText": "Green means: every judged case run passed.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx"
+      ],
+      "hint": "On the evaluation overview (the test runs of the agent through fixed cases: the run that runs now and the latest runs with state and cost): explanation under the heading of the run list. Plain and short."
+    },
+    {
+      "key": "Green.",
+      "defaultText": "Green.",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-run-state"
+      ],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): notice title of a run in which every judged case run passed. Plain and short."
     },
     {
       "key": "Group the files",
@@ -13414,6 +14129,16 @@
       ]
     },
     {
+      "key": "In which flavor?",
+      "defaultText": "In which flavor?",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): heading of the flavor choice (single shot or rated conversation). Plain and short."
+    },
+    {
       "key": "In your own conversations",
       "defaultText": "In your own conversations",
       "placeholders": [],
@@ -13736,6 +14461,19 @@
       "hint": "On the admin screen that lists the voice calls of the assistant (calls the admin users started with the AI assistant and calls the assistant rang them with): line next to the link to the call's chat: that chat holds the transcript of the call. Informal admin voice, short."
     },
     {
+      "key": "Its process ended. %finished% case runs finished and are saved, measured %cost%.",
+      "defaultText": "Its process ended. %finished% case runs finished and are saved, measured %cost%.",
+      "placeholders": [
+        "cost",
+        "finished"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): description of the notice of an aborted run. Placeholders %cost%, %finished% are filled by the app and stay as they are. Plain and short."
+    },
+    {
       "key": "Its team's space",
       "defaultText": "Its team's space",
       "placeholders": [],
@@ -13822,6 +14560,19 @@
       "hint": "In the chat window of the AI assistant, calendar agenda widget (the events of the admin's connected Google calendars, grouped by day): link to the video call of an event. Informal admin voice, short; no gender forms."
     },
     {
+      "key": "Judge",
+      "defaultText": "Judge",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-cost-part"
+      ],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx",
+        "src/admin/evals/agent-evals-format.ts"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): name of a cost part and of a model choice: the model that rates each conversation. Plain and short."
+    },
+    {
       "key": "Just for me",
       "defaultText": "Just for me",
       "placeholders": [],
@@ -13856,6 +14607,18 @@
       "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): title of the card with the things someone should look at in this period."
     },
     {
+      "key": "Keep it",
+      "defaultText": "Keep it",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-run"
+      ],
+      "usedIn": [
+        "src/admin/evals/EvalStopDialog.tsx"
+      ],
+      "hint": "In the confirmation that stops an evaluation run (a test run of the agent through fixed cases): button that closes the confirmation without cancelling the run's start. Plain and short."
+    },
+    {
       "key": "Keep it running",
       "defaultText": "Keep it running",
       "placeholders": [],
@@ -13864,6 +14627,18 @@
         "src/admin/conversations/ConversationActions.tsx"
       ],
       "hint": "In the admin area \"Agent conversations\" (every conversation with the AI assistant, for staff who analyse and debug them): detail page, admin actions: an admin writes into the conversation, truncates it, stops or cancels its run. Here: the button that closes the confirmation WITHOUT cancelling the run. Informal admin voice, short."
+    },
+    {
+      "key": "Keep running",
+      "defaultText": "Keep running",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-run"
+      ],
+      "usedIn": [
+        "src/admin/evals/EvalStopDialog.tsx"
+      ],
+      "hint": "In the confirmation that stops an evaluation run (a test run of the agent through fixed cases): button that closes the stop confirmation and lets the run continue. Plain and short."
     },
     {
       "key": "Keep the releases to spaces: then you approve every step there",
@@ -14155,6 +14930,16 @@
       "usedIn": [
         "src/admin/quality/AgentQualityScreen.tsx"
       ]
+    },
+    {
+      "key": "Latest runs",
+      "defaultText": "Latest runs",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx"
+      ],
+      "hint": "On the evaluation overview (the test runs of the agent through fixed cases: the run that runs now and the latest runs with state and cost): heading of the list of runs. Plain and short."
     },
     {
       "key": "Layout of the diff",
@@ -14845,6 +15630,19 @@
       ]
     },
     {
+      "key": "Locked while run #%id% is running.",
+      "defaultText": "Locked while run #%id% is running.",
+      "placeholders": [
+        "id"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx",
+        "src/admin/evals/AgentEvaluationScreen.tsx"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): why starting a run is not possible: another run is running (its number). Placeholders %id% are filled by the app and stay as they are. Plain and short."
+    },
+    {
       "key": "Log",
       "defaultText": "Log",
       "placeholders": [],
@@ -15139,6 +15937,43 @@
       "usedIn": [
         "src/admin/connections/agent-connection-chat.ts"
       ]
+    },
+    {
+      "key": "Measured",
+      "defaultText": "Measured",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-cost"
+      ],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): sum label of a run's measured cost by part. Plain and short."
+    },
+    {
+      "key": "Measured %cost%.",
+      "defaultText": "Measured %cost%.",
+      "placeholders": [
+        "cost"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): in the notice of a run that reached its cap: the measured total. Placeholders %cost% are filled by the app and stay as they are. Plain and short."
+    },
+    {
+      "key": "Measured %cost%: %over% over the cap, because running case runs were finished.",
+      "defaultText": "Measured %cost%: %over% over the cap, because running case runs were finished.",
+      "placeholders": [
+        "cost",
+        "over"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): in the notice of a run that reached its cap: the measured total and how far it went above the cap. Placeholders %cost%, %over% are filled by the app and stay as they are. Plain and short."
     },
     {
       "key": "Measured from %botName%’s last message or the last mention. Then the conversation ends; the next mention starts a new one.",
@@ -15477,7 +16312,7 @@
         "src/admin/conversations/DelegationPanel.tsx",
         "src/admin/conversations/RequestsPanel.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx",
+        "src/admin/evals/AgentEvalRunScreen.tsx",
         "src/chat/parts/AgentAdminSettingsPane.tsx",
         "src/chat/trace/SubAgentStepGroup.tsx"
       ],
@@ -15515,7 +16350,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx"
+        "src/admin/evals/AgentEvalRunScreen.tsx"
       ],
       "hint": "On the screen of one evaluation run of the admin's AI agent (a recorded test run: its figures and a table of its test cases with their verdicts): column header: number of calls of the AI model in a test case. Informal admin voice, short."
     },
@@ -16081,6 +16916,7 @@
         "agent-voice-pagination"
       ],
       "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx",
         "src/admin/quality/AgentQualityScreen.tsx",
         "src/voice/admin/AgentVoiceCallsScreen/AgentVoiceCallsScreen.tsx"
       ]
@@ -16117,7 +16953,7 @@
       ],
       "usedIn": [
         "src/admin/conversations/WorkspacePanel.tsx",
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx"
+        "src/admin/evals/AgentEvalRunScreen.tsx"
       ]
     },
     {
@@ -16341,12 +17177,32 @@
       "hint": "In the dialog “Save as eval case” of the admin's AI agent (drafts a test case from one stored turn of a conversation and shows it as JSON): error message in the dialog. Informal admin voice, short."
     },
     {
+      "key": "No case run was judged.",
+      "defaultText": "No case run was judged.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): notice title of an ended run without any judged case run. Plain and short."
+    },
+    {
+      "key": "No case run writes.",
+      "defaultText": "No case run writes.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): fact of the estimate: no case run changes data. Plain and short."
+    },
+    {
       "key": "No case with this verdict.",
       "defaultText": "No case with this verdict.",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx"
+        "src/admin/evals/AgentEvalRunScreen.tsx"
       ],
       "hint": "On the screen of one evaluation run of the admin's AI agent (a recorded test run: its figures and a table of its test cases with their verdicts): empty state of the cases table under a verdict filter. Informal admin voice, short."
     },
@@ -16870,6 +17726,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx",
         "src/admin/quality/AgentQualityScreen.tsx"
       ],
       "hint": "On the quality screen of the admin's AI agent (figures of failures in a period, failures grouped by kind, and the recorded evaluation runs): empty state of the list of evaluation runs on a page past the last one. Informal admin voice, short."
@@ -17048,6 +17905,16 @@
         "src/admin/conversations/DelegationPanel.tsx"
       ],
       "hint": "In the admin area \"Agent conversations\" (every conversation with the AI assistant, for staff who analyse and debug them): detail page, tab \"Delegation\": the sub-agents the assistant handed work to, as a timeline and cards. Here: short sentence: an empty state, a result message or a description. A \"sub-agent\" is a second assistant run the assistant handed a task to. Informal admin voice, short."
+    },
+    {
+      "key": "No run yet",
+      "defaultText": "No run yet",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx"
+      ],
+      "hint": "On the evaluation overview (the test runs of the agent through fixed cases: the run that runs now and the latest runs with state and cost): title of the empty state when no run exists yet. Plain and short."
     },
     {
       "key": "No sandbox use",
@@ -17244,6 +18111,16 @@
       "hint": "In the assistant chat window of the admin (an AI assistant that answers admin users and shows its results as widgets): draft of a text the assistant wrote for the admin (mail, message, post), editable. Informal admin voice, short."
     },
     {
+      "key": "No suite found.",
+      "defaultText": "No suite found.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): empty state of the suite choice. Plain and short."
+    },
+    {
       "key": "No task plan",
       "defaultText": "No task plan",
       "placeholders": [],
@@ -17349,6 +18226,18 @@
       "hint": "On the control centre screen of the admin's AI agent (statistics, runtime settings, agent spaces, schedules and budgets of the agent, for platform admins), Statistics tab (key figures, charts and tables of the agent's usage in a period): hint line under the key figures “Cost” and “Tokens” when the usage log holds nothing for the period. Informal admin voice, short."
     },
     {
+      "key": "No verdict",
+      "defaultText": "No verdict",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-verdict"
+      ],
+      "usedIn": [
+        "src/admin/quality/agent-quality-format.ts"
+      ],
+      "hint": "In the table of case runs of an evaluation run (a test run of the agent through fixed cases): verdict badge of a case run the judge gave no verdict on. Plain and short."
+    },
+    {
       "key": "No voice call matches these filters.",
       "defaultText": "No voice call matches these filters.",
       "placeholders": [],
@@ -17388,6 +18277,16 @@
       "usedIn": [
         "src/admin/conversations/WorkedRecordsPanel.tsx"
       ]
+    },
+    {
+      "key": "No worker took the run in time. Nothing ran and nothing was charged.",
+      "defaultText": "No worker took the run in time. Nothing ran and nothing was charged.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): description of the notice of a run that was not started. Plain and short."
     },
     {
       "key": "No writing call of this conversation changed a record. Reads and lists never appear here.",
@@ -17520,6 +18419,18 @@
       "hint": "Outcome of a decision in the detailed trace of the assistant chat: skills that were not allowed to load, each with its reason id. %skills% stays as it is."
     },
     {
+      "key": "Not allowed here, such as a case that writes on a production stage: not counted",
+      "defaultText": "Not allowed here, such as a case that writes on a production stage: not counted",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-verdict"
+      ],
+      "usedIn": [
+        "src/admin/quality/agent-quality-format.ts"
+      ],
+      "hint": "In the table of case runs of an evaluation run (a test run of the agent through fixed cases): hover text of the verdict “Skipped”. Plain and short."
+    },
+    {
       "key": "Not answered",
       "defaultText": "Not answered",
       "placeholders": [],
@@ -17557,7 +18468,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx"
+        "src/admin/evals/AgentEvalRunScreen.tsx"
       ],
       "hint": "On the screen of one evaluation run of the admin's AI agent (a recorded test run: its figures and a table of its test cases with their verdicts): hint line under the key figure “Not judged”. Informal admin voice, short."
     },
@@ -17615,6 +18526,30 @@
       "hint": "Mail signature feature (chat widgets and the admin \"Signature\" drawer of a mail connection). Chip before parts no sent mail carries."
     },
     {
+      "key": "Not green",
+      "defaultText": "Not green",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-run-state"
+      ],
+      "usedIn": [
+        "src/admin/evals/agent-evals-format.ts"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): state badge of a run in which a judged case run did not pass. Plain and short."
+    },
+    {
+      "key": "Not green.",
+      "defaultText": "Not green.",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-run-state"
+      ],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): notice title of a run in which a judged case run did not pass. Plain and short."
+    },
+    {
       "key": "Not in it:",
       "defaultText": "Not in it:",
       "placeholders": [],
@@ -17644,7 +18579,7 @@
         "agent-eval-filter"
       ],
       "usedIn": [
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx"
+        "src/admin/evals/AgentEvalRunScreen.tsx"
       ]
     },
     {
@@ -17751,6 +18686,18 @@
       "hint": "AI assistant, chat window, side pane tab 'Settings' for admins only (debug settings of the conversation: what the trace shows, overrides of how the agent runs, the decision layer): placeholder when the decision layer row has no resolved value for the shown conversation."
     },
     {
+      "key": "Not run",
+      "defaultText": "Not run",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-verdict"
+      ],
+      "usedIn": [
+        "src/admin/quality/agent-quality-format.ts"
+      ],
+      "hint": "In the table of case runs of an evaluation run (a test run of the agent through fixed cases): verdict badge of a case run that did not run (cap, stop or abort). Plain and short."
+    },
+    {
       "key": "Not searched in time",
       "defaultText": "Not searched in time",
       "placeholders": [],
@@ -17811,12 +18758,28 @@
       "key": "Not started",
       "defaultText": "Not started",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "",
+        "agent-eval-run-state"
+      ],
       "usedIn": [
+        "src/admin/evals/agent-evals-format.ts",
         "src/chat/trace/TaskPlanDrawer.tsx",
         "src/chat/trace/TaskPlanRow.tsx"
       ],
       "hint": "In the assistant chat window of the admin (an AI assistant that answers admin users and shows its results as widgets): the trace of a turn (the list of steps the assistant took before its answer): state of an item of the assistant's task plan (a checklist) for screen readers: the assistant has not started this item yet. Informal admin voice, short."
+    },
+    {
+      "key": "Not started or not finished because of the cap, a stop or an abort: not counted",
+      "defaultText": "Not started or not finished because of the cap, a stop or an abort: not counted",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-verdict"
+      ],
+      "usedIn": [
+        "src/admin/quality/agent-quality-format.ts"
+      ],
+      "hint": "In the table of case runs of an evaluation run (a test run of the agent through fixed cases): hover text of the verdict “Not run”. Plain and short."
     },
     {
       "key": "Not started yet.",
@@ -17932,6 +18895,26 @@
       "hint": "Line of the file search card in the chat when the agent's search found no file."
     },
     {
+      "key": "Nothing has run and nothing was charged yet. The run ends as cancelled.",
+      "defaultText": "Nothing has run and nothing was charged yet. The run ends as cancelled.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/EvalStopDialog.tsx"
+      ],
+      "hint": "In the confirmation that stops an evaluation run (a test run of the agent through fixed cases): description of the confirmation to cancel a run's start. Plain and short."
+    },
+    {
+      "key": "Nothing has run and nothing was charged yet. Until the first case run starts you can cancel the start without cost.",
+      "defaultText": "Nothing has run and nothing was charged yet. Until the first case run starts you can cancel the start without cost.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): note while a run is being prepared. Plain and short."
+    },
+    {
       "key": "Nothing is lost.",
       "defaultText": "Nothing is lost.",
       "placeholders": [],
@@ -17950,6 +18933,18 @@
         "src/widgets/MailSignatureDesignConversationWidget/MailSignatureDesignConversationWidget.tsx"
       ],
       "hint": "Mail signature feature (chat widgets and the admin \"Signature\" drawer of a mail connection). Note under the design variants in the chat."
+    },
+    {
+      "key": "Nothing judged",
+      "defaultText": "Nothing judged",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-run-state"
+      ],
+      "usedIn": [
+        "src/admin/evals/agent-evals-format.ts"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): state badge of an ended run without any judged case run. Plain and short."
     },
     {
       "key": "Nothing loaded of: %skills%",
@@ -18018,6 +19013,16 @@
       ]
     },
     {
+      "key": "Nothing ran and nothing was charged.",
+      "defaultText": "Nothing ran and nothing was charged.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): description of the notice of a cancelled start. Plain and short."
+    },
+    {
       "key": "Nothing runs in the background.",
       "defaultText": "Nothing runs in the background.",
       "placeholders": [],
@@ -18047,6 +19052,16 @@
       "usedIn": [
         "src/admin/connections/permissions/AgentConnectionReadBoundaryEditor.tsx"
       ]
+    },
+    {
+      "key": "Nothing to run: every chosen case run is skipped here.",
+      "defaultText": "Nothing to run: every chosen case run is skipped here.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): reason the start is blocked: every chosen case run is skipped on this environment. Plain and short."
     },
     {
       "key": "Nothing to show with this filter.",
@@ -18135,6 +19150,22 @@
       "hint": "In the admin's chronicle screens of the AI assistant (its diary: what happened per area of the platform per day, week, month and year): title of the card with the numbers of the period, taken from the database."
     },
     {
+      "key": "Of %judged% judged case runs %passed% passed: %failed% failed, %errored% with an error, %withoutVerdict% without a verdict.",
+      "defaultText": "Of %judged% judged case runs %passed% passed: %failed% failed, %errored% with an error, %withoutVerdict% without a verdict.",
+      "placeholders": [
+        "errored",
+        "failed",
+        "judged",
+        "passed",
+        "withoutVerdict"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): description of the notice of a run that is not green. Placeholders %errored%, %failed%, %judged%, %passed%, %withoutVerdict% are filled by the app and stay as they are. Plain and short."
+    },
+    {
       "key": "Off",
       "defaultText": "Off",
       "placeholders": [],
@@ -18182,6 +19213,7 @@
         "agent-voice-pagination"
       ],
       "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx",
         "src/admin/quality/AgentQualityScreen.tsx",
         "src/voice/admin/AgentVoiceCallsScreen/AgentVoiceCallsScreen.tsx"
       ]
@@ -18234,6 +19266,16 @@
       "usedIn": [
         "src/admin/connections/permissions/agent-connection-permissions-format.ts"
       ]
+    },
+    {
+      "key": "On which models?",
+      "defaultText": "On which models?",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): heading of the model choice. Plain and short."
     },
     {
       "key": "On your explicit request",
@@ -18366,6 +19408,16 @@
       ]
     },
     {
+      "key": "One run at a time per environment. You can prepare the selection and look at the cost; starting works as soon as it has ended.",
+      "defaultText": "One run at a time per environment. You can prepare the selection and look at the cost; starting works as soon as it has ended.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): description of the notice that another run is already running. Plain and short."
+    },
+    {
       "key": "One run of a scheduled task: it carries out the task's instructions without anybody watching, reports through the schedule's report channel and closes. Started only by the schedule.",
       "defaultText": "One run of a scheduled task: it carries out the task's instructions without anybody watching, reports through the schedule's report channel and closes. Started only by the schedule.",
       "placeholders": [],
@@ -18410,6 +19462,16 @@
         "src/admin/conversations/ModelContextDialog.tsx"
       ],
       "hint": "Admin, drawer \"Sent request\" of a conversation with the AI assistant: info banner below the request. \"Debug right\" is the admin right to see the debug view; \"rebuilt\" means reconstructed afterwards from stored data."
+    },
+    {
+      "key": "Only cases of one skill (optional)",
+      "defaultText": "Only cases of one skill (optional)",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): label of the field that limits the run to the cases of one skill. Plain and short."
     },
     {
       "key": "Only channels %botName% is in can be released.",
@@ -19125,6 +20187,16 @@
       ]
     },
     {
+      "key": "Order accepted",
+      "defaultText": "Order accepted",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): first step while a run is being prepared: the start was accepted. Plain and short."
+    },
+    {
       "key": "Order of the task",
       "defaultText": "Order of the task",
       "placeholders": [],
@@ -19181,8 +20253,12 @@
       "key": "Other",
       "defaultText": "Other",
       "placeholders": [],
-      "contexts": [],
+      "contexts": [
+        "",
+        "agent-eval-cost-part"
+      ],
       "usedIn": [
+        "src/admin/evals/agent-evals-format.ts",
         "src/widgets/ContactCardConversationWidget/shared/contact-values.ts"
       ]
     },
@@ -19475,7 +20551,7 @@
       ],
       "contexts": [],
       "usedIn": [
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx"
+        "src/admin/evals/AgentEvalRunScreen.tsx"
       ],
       "hint": "On the screen of one evaluation run of the admin's AI agent (a recorded test run: its figures and a table of its test cases with their verdicts): paging line under the cases table. Placeholders %count%, %page%, %pages% are filled by the app and stay as they are. Informal admin voice, short."
     },
@@ -19589,7 +20665,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx"
+        "src/admin/evals/AgentEvalRunScreen.tsx"
       ],
       "hint": "On the screen of one evaluation run of the admin's AI agent (a recorded test run: its figures and a table of its test cases with their verdicts): label of a key figure: share of the judged test cases that passed. Informal admin voice, short."
     },
@@ -19602,7 +20678,7 @@
         "agent-eval-verdict"
       ],
       "usedIn": [
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx",
+        "src/admin/evals/AgentEvalRunScreen.tsx",
         "src/admin/quality/AgentQualityScreen.tsx",
         "src/admin/quality/agent-quality-format.ts"
       ]
@@ -20346,6 +21422,52 @@
       "hint": "On the skill catalog screen of the admin's AI agent, card “Loads by source” (how each skill came into conversations: preloaded by a decision model before the turn, or loaded by the chat model itself): label of the meter: the share of turns whose preloaded skills were actually used. Informal admin voice, short."
     },
     {
+      "key": "Prepare again",
+      "defaultText": "Prepare again",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-run"
+      ],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): link that opens the start screen with the same selection after a run could not start. Plain and short."
+    },
+    {
+      "key": "Prepare first run",
+      "defaultText": "Prepare first run",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx"
+      ],
+      "hint": "On the evaluation overview (the test runs of the agent through fixed cases: the run that runs now and the latest runs with state and cost): button of the empty state: opens the start screen. Plain and short."
+    },
+    {
+      "key": "Prepare repeat",
+      "defaultText": "Prepare repeat",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-run"
+      ],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): link beside a failed case run: opens the start screen to run this case again. Plain and short."
+    },
+    {
+      "key": "Preparing",
+      "defaultText": "Preparing",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-run-state"
+      ],
+      "usedIn": [
+        "src/admin/evals/agent-evals-format.ts"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): state badge of a run that is being prepared and has not started a case run yet. Plain and short."
+    },
+    {
       "key": "Presentation",
       "defaultText": "Presentation",
       "placeholders": [],
@@ -20438,7 +21560,7 @@
       ],
       "usedIn": [
         "src/admin/conversations/WorkspacePanel.tsx",
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx"
+        "src/admin/evals/AgentEvalRunScreen.tsx"
       ]
     },
     {
@@ -20590,6 +21712,18 @@
       "usedIn": [
         "src/admin/conversations/AgentConversationDetailScreen.tsx"
       ]
+    },
+    {
+      "key": "Projection",
+      "defaultText": "Projection",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-cost"
+      ],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): mark on the cost meter: the cost the running run is projected to reach. Plain and short."
     },
     {
       "key": "Prompt",
@@ -20928,6 +22062,18 @@
         "src/widgets/CurrencyConverterConversationWidget/CurrencyConverterWidget/CurrencyConverterWidget.tsx"
       ],
       "hint": "In the assistant chat window of the admin (an AI assistant that answers admin users and shows its results as widgets): currency converter widget in an answer. Placeholders %rateDate% are filled by the app and stay as they are. Informal admin voice, short."
+    },
+    {
+      "key": "Rated conversation",
+      "defaultText": "Rated conversation",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-flavor"
+      ],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): name of a flavor: a simulated user leads the conversation and a judge rates it. Plain and short."
     },
     {
       "key": "Raw",
@@ -21809,6 +22955,18 @@
       "hint": "In the step-by-step view of a conversation with the assistant (an AI agent of the admin; staff read what the agent did in a run): name of a signal the platform wrote into the conversation: the agent's answer carried a widget whose data could not be read, so the agent was asked once to correct it and answer again. Short technical label, no full stop."
     },
     {
+      "key": "Repeat of run #%id%",
+      "defaultText": "Repeat of run #%id%",
+      "placeholders": [
+        "id"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): title of a prepared selection that repeats the failed case runs of a run (its number). Placeholders %id% are filled by the app and stay as they are. Plain and short."
+    },
+    {
       "key": "Repeated call",
       "defaultText": "Repeated call",
       "placeholders": [],
@@ -21998,6 +23156,16 @@
       ]
     },
     {
+      "key": "Required",
+      "defaultText": "Required",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): badge beside the cap heading: the cap must be set. Plain and short."
+    },
+    {
       "key": "Reset filters",
       "defaultText": "Reset filters",
       "placeholders": [],
@@ -22088,6 +23256,18 @@
         "src/chat/parts/AgentAdminSettingsPane.tsx"
       ],
       "hint": "AI assistant, chat window, side pane tab 'Settings' for admins only (debug settings of the conversation: what the trace shows, overrides of how the agent runs, the decision layer): placeholder before the first message: the decision layer is known once the conversation has started."
+    },
+    {
+      "key": "Rest of run #%id%",
+      "defaultText": "Rest of run #%id%",
+      "placeholders": [
+        "id"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): title of a prepared selection with the case runs a run did not run (its number). Placeholders %id% are filled by the app and stay as they are. Plain and short."
     },
     {
       "key": "Restore",
@@ -22528,9 +23708,46 @@
       ],
       "contexts": [],
       "usedIn": [
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx",
+        "src/admin/evals/AgentEvalRunScreen.tsx",
+        "src/admin/evals/AgentEvaluationScreen.tsx",
         "src/admin/quality/AgentQualityScreen.tsx"
       ]
+    },
+    {
+      "key": "Run #%id% is already running.",
+      "defaultText": "Run #%id% is already running.",
+      "placeholders": [
+        "id"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): notice title on the start screen: another run is running (its number). Placeholders %id% are filled by the app and stay as they are. Plain and short."
+    },
+    {
+      "key": "Run #%id% was aborted.",
+      "defaultText": "Run #%id% was aborted.",
+      "placeholders": [
+        "id"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): notice title of a run whose process ended unexpectedly. Placeholders %id% are filled by the app and stay as they are. Plain and short."
+    },
+    {
+      "key": "Run #%id% was started.",
+      "defaultText": "Run #%id% was started.",
+      "placeholders": [
+        "id"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): notice title after a run was started. Placeholders %id% are filled by the app and stay as they are. Plain and short."
     },
     {
       "key": "Run %number%",
@@ -22769,6 +23986,7 @@
       "contexts": [
         "",
         "agent-background-job-state",
+        "agent-eval-run-state",
         "agent-round-outcome",
         "agent-round-side",
         "agent-run-filter",
@@ -22781,6 +23999,7 @@
         "src/admin/conversations/RoundWorkspaceBlock.tsx",
         "src/admin/conversations/inspect-format.ts",
         "src/admin/conversations/outcome-words.ts",
+        "src/admin/evals/agent-evals-format.ts",
         "src/admin/schedules/agent-schedules-format.ts",
         "src/chat/trace/trace-parts.tsx",
         "src/voice/admin/agent-voice-admin-format.ts",
@@ -22792,10 +24011,12 @@
       "defaultText": "Running now",
       "placeholders": [],
       "contexts": [
+        "",
         "agent-conversation-segment"
       ],
       "usedIn": [
-        "src/admin/conversations/AgentConversationsScreen.tsx"
+        "src/admin/conversations/AgentConversationsScreen.tsx",
+        "src/admin/evals/AgentEvalRunScreen.tsx"
       ]
     },
     {
@@ -22882,6 +24103,16 @@
       "hint": "In the step-by-step view of a conversation with the assistant (an AI agent of the admin; staff read what the agent did in a run, in the chat's verbose view and in the conversation analysis): sentence on a delegation to sub-agents saying when the waiting main conversation goes on. Meaning: the sub-agents work in the background and the main conversation never waits for them. Whole sentence without full stop. Short technical label, no full stop."
     },
     {
+      "key": "Runs of the evaluation suites: what they passed and what they cost.",
+      "defaultText": "Runs of the evaluation suites: what they passed and what they cost.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx"
+      ],
+      "hint": "On the evaluation overview (the test runs of the agent through fixed cases: the run that runs now and the latest runs with state and cost): subtitle of the evaluation overview. Plain and short."
+    },
+    {
       "key": "Runs only after your approval.",
       "defaultText": "Runs only after your approval.",
       "placeholders": [],
@@ -22890,6 +24121,16 @@
         "src/chat/trace/ConsentRequestCard.tsx"
       ],
       "hint": "Quiet note next to the buttons of the approval card in the assistant chat: the action the assistant proposes runs only once the admin approves it."
+    },
+    {
+      "key": "Runs started on the console show here too.",
+      "defaultText": "Runs started on the console show here too.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx"
+      ],
+      "hint": "On the evaluation overview (the test runs of the agent through fixed cases: the run that runs now and the latest runs with state and cost): note in the empty state: runs started on the command line appear in the list too. Plain and short."
     },
     {
       "key": "Runtime settings",
@@ -23424,6 +24665,16 @@
         "src/admin/connections/AgentConnectionSlackAccountsTab.tsx"
       ],
       "hint": "Admin screen 'Connections' › the Slack bot of the AI assistant (%botName% = the bot's name, e.g. the assistant's name): linked accounts table: search placeholder. Keep 'Slack' untranslated."
+    },
+    {
+      "key": "Search cases by id, skill or suite",
+      "defaultText": "Search cases by id, skill or suite",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): placeholder of the search field of the single case choice. Plain and short."
     },
     {
       "key": "Search channels",
@@ -24071,6 +25322,16 @@
         "src/widgets/CalendarInvitationsConversationWidget/CalendarInvitationsConversationWidget.tsx"
       ],
       "hint": "In the chat window of the AI assistant, calendar invitations widget (the admin's not yet answered invitations in a connected calendar; the admin answers each with accept, maybe or decline): the invitation is a repeating event; %count% is how many of its dates in the period are not answered yet (singular and plural). The %placeholders% stay as they are. Informal admin voice, short; no gender forms."
+    },
+    {
+      "key": "Set a cap: without one no run starts.",
+      "defaultText": "Set a cap: without one no run starts.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): reason the start is blocked: no cap is set. Plain and short."
     },
     {
       "key": "Set the signature",
@@ -25051,6 +26312,43 @@
       "hint": "Mail signature feature (chat widgets and the admin \"Signature\" drawer of a mail connection). The signature Gmail itself keeps."
     },
     {
+      "key": "Simulated user",
+      "defaultText": "Simulated user",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-cost-part"
+      ],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx",
+        "src/admin/evals/agent-evals-format.ts"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): name of a cost part and of a model choice: the model that plays the person in a rated conversation. Plain and short."
+    },
+    {
+      "key": "Single cases",
+      "defaultText": "Single cases",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-start"
+      ],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): choice tab: pick single cases instead of whole suites. Plain and short."
+    },
+    {
+      "key": "Single shot",
+      "defaultText": "Single shot",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-flavor"
+      ],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): name of a flavor: one task with fixed checks, no judge. Plain and short."
+    },
+    {
       "key": "Situation of the owner",
       "defaultText": "Situation of the owner",
       "placeholders": [],
@@ -25135,7 +26433,8 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/admin/conversations/AgentConversationsScreen.tsx"
+        "src/admin/conversations/AgentConversationsScreen.tsx",
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
       ],
       "hint": "In the admin area \"Agent conversations\" (every conversation with the AI assistant, for staff who analyse and debug them): the list of all conversations with key figures, filters and a table. Here: label, heading or button text. Informal admin voice, short."
     },
@@ -25207,6 +26506,18 @@
         "src/admin/skills/AgentSkillCatalogScreen.tsx"
       ],
       "hint": "Heading of a group in the skill catalog of the AI assistant (admin): skills whose namespace no configured group knows; a warning for developers. Short."
+    },
+    {
+      "key": "Skipped",
+      "defaultText": "Skipped",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-verdict"
+      ],
+      "usedIn": [
+        "src/admin/quality/agent-quality-format.ts"
+      ],
+      "hint": "In the table of case runs of an evaluation run (a test run of the agent through fixed cases): verdict badge of a case run that was not allowed to run here. Plain and short."
     },
     {
       "key": "Slack",
@@ -25638,6 +26949,28 @@
       ]
     },
     {
+      "key": "Start cancelled",
+      "defaultText": "Start cancelled",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-run-state"
+      ],
+      "usedIn": [
+        "src/admin/evals/agent-evals-format.ts"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): state badge of a run whose start was cancelled before anything ran. Plain and short."
+    },
+    {
+      "key": "Start locked: the cost log is off.",
+      "defaultText": "Start locked: the cost log is off.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): notice and reason the start is blocked: model costs are not being logged. Plain and short."
+    },
+    {
       "key": "Start of the purpose",
       "defaultText": "Start of the purpose",
       "placeholders": [],
@@ -25646,6 +26979,41 @@
         "src/chat/trace/trace-labels.ts"
       ],
       "hint": "In the step-by-step view of a conversation with the assistant (an AI agent of the admin; staff read what the agent did in a run, in the chat's verbose view and in the conversation analysis): name of a signal, a note the platform wrote into the conversation for the agent; shown after the word \"Signal · \". Meaning: the conversation's purpose started the run. Short technical label, no full stop."
+    },
+    {
+      "key": "Start run",
+      "defaultText": "Start run",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-start"
+      ],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx",
+        "src/admin/evals/AgentEvaluationScreen.tsx"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): page title of the start screen and the button that opens it. Plain and short."
+    },
+    {
+      "key": "Start run · about %cost%",
+      "defaultText": "Start run · about %cost%",
+      "placeholders": [
+        "cost"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): confirmation button that starts the run, with the estimated cost. Placeholders %cost% are filled by the app and stay as they are. Plain and short."
+    },
+    {
+      "key": "Start this run?",
+      "defaultText": "Start this run?",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): title of the start confirmation. Plain and short."
     },
     {
       "key": "Started",
@@ -25933,6 +27301,30 @@
       "hint": "In the assistant chat window of the admin (an AI assistant that answers admin users and shows its results as widgets): the trace of a turn (the list of steps the assistant took before its answer): button on the status line of a running turn: stops the assistant's current work. Verb, imperative. Informal admin voice, short."
     },
     {
+      "key": "Stop run",
+      "defaultText": "Stop run",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-run"
+      ],
+      "usedIn": [
+        "src/admin/evals/EvalStopDialog.tsx"
+      ],
+      "hint": "In the confirmation that stops an evaluation run (a test run of the agent through fixed cases): button and confirmation button that stops a running run. Plain and short."
+    },
+    {
+      "key": "Stop run #%id%?",
+      "defaultText": "Stop run #%id%?",
+      "placeholders": [
+        "id"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/EvalStopDialog.tsx"
+      ],
+      "hint": "In the confirmation that stops an evaluation run (a test run of the agent through fixed cases): title of the stop confirmation (the run's number). Placeholders %id% are filled by the app and stay as they are. Plain and short."
+    },
+    {
       "key": "Stop sharing",
       "defaultText": "Stop sharing",
       "placeholders": [],
@@ -26017,14 +27409,56 @@
       "contexts": [
         "agent-background-job-state",
         "agent-connection-change-kind",
+        "agent-eval-run-state",
         "agent-outcome-status",
         "agent-round-outcome"
       ],
       "usedIn": [
         "src/admin/connections/permissions/agent-connection-permissions-format.ts",
         "src/admin/conversations/BackgroundJobsPanel.tsx",
-        "src/admin/conversations/outcome-words.ts"
+        "src/admin/conversations/outcome-words.ts",
+        "src/admin/evals/agent-evals-format.ts"
       ]
+    },
+    {
+      "key": "Stopped after %finished% of %planned% case runs.",
+      "defaultText": "Stopped after %finished% of %planned% case runs.",
+      "placeholders": [
+        "finished",
+        "planned"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): notice title of a stopped run. Placeholders %finished%, %planned% are filled by the app and stay as they are. Plain and short."
+    },
+    {
+      "key": "Stopped at the time limit after %finished% of %planned% case runs.",
+      "defaultText": "Stopped at the time limit after %finished% of %planned% case runs.",
+      "placeholders": [
+        "finished",
+        "planned"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): notice title of a run that ended at its maximum duration. Placeholders %finished%, %planned% are filled by the app and stay as they are. Plain and short."
+    },
+    {
+      "key": "Stopped by %who% after %finished% of %planned% case runs.",
+      "defaultText": "Stopped by %who% after %finished% of %planned% case runs.",
+      "placeholders": [
+        "finished",
+        "planned",
+        "who"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): notice title of a run a person stopped (the person's name). Placeholders %finished%, %planned%, %who% are filled by the app and stay as they are. Plain and short."
     },
     {
       "key": "Stopped by the owner",
@@ -26059,6 +27493,19 @@
       "usedIn": [
         "src/admin/conversations/outcome-words.ts"
       ]
+    },
+    {
+      "key": "Stopping",
+      "defaultText": "Stopping",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-run-state"
+      ],
+      "usedIn": [
+        "src/admin/evals/EvalStopDialog.tsx",
+        "src/admin/evals/agent-evals-format.ts"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): state badge and button text while a run is being stopped. Plain and short."
     },
     {
       "key": "Stopping…",
@@ -26414,6 +27861,18 @@
         "src/chat/ConversationMessageInput/ConversationMessageInput.tsx"
       ],
       "hint": "Accessible name of the list that opens above the chat input while the reader types a command or a mention (e.g. after \"/\"): the entries the reader can pick with the arrow keys and Enter."
+    },
+    {
+      "key": "Suites",
+      "defaultText": "Suites",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-start"
+      ],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): choice tab: pick whole suites. Plain and short."
     },
     {
       "key": "Summaries that stand for older messages in the context, newest first.",
@@ -27212,6 +28671,19 @@
       ]
     },
     {
+      "key": "The cap covers %share% of the estimated cost; after that no case run starts. Choose less, or raise the cap to at least %cover%.",
+      "defaultText": "The cap covers %share% of the estimated cost; after that no case run starts. Choose less, or raise the cap to at least %cover%.",
+      "placeholders": [
+        "cover",
+        "share"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): description of the notice that the estimate is above the cap. Placeholders %cover%, %share% are filled by the app and stay as they are. Plain and short."
+    },
+    {
       "key": "The cap for everyone, set in the configuration",
       "defaultText": "The cap for everyone, set in the configuration",
       "placeholders": [],
@@ -27221,6 +28693,16 @@
       "usedIn": [
         "src/admin/connections/permissions/agent-connection-permissions-format.ts"
       ]
+    },
+    {
+      "key": "The cap is not an amount in USD.",
+      "defaultText": "The cap is not an amount in USD.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): reason the start is blocked: the cap field holds no valid amount. Plain and short."
     },
     {
       "key": "The case as JSON",
@@ -27274,6 +28756,16 @@
       "usedIn": [
         "src/admin/quality/agent-quality-format.ts"
       ]
+    },
+    {
+      "key": "The case runs show here as soon as the first one starts. The page refreshes itself.",
+      "defaultText": "The case runs show here as soon as the first one starts. The page refreshes itself.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): empty table while a run is being prepared. Plain and short."
     },
     {
       "key": "The change could not be reverted",
@@ -27748,12 +29240,74 @@
       "hint": "On the control centre screen of the admin's AI agent (statistics, runtime settings, agent spaces, schedules and budgets of the agent, for platform admins), Settings tab (a form of the agent's runtime settings of this environment): help text of the select “Default effort”. Informal admin voice, short."
     },
     {
+      "key": "The estimate changed. Check it and confirm again.",
+      "defaultText": "The estimate changed. Check it and confirm again.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): notice when the start was refused because the estimate changed since it was shown. Plain and short."
+    },
+    {
+      "key": "The estimate could not be calculated.",
+      "defaultText": "The estimate could not be calculated.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): error notice when the estimate failed. Plain and short."
+    },
+    {
+      "key": "The estimate is above the cap.",
+      "defaultText": "The estimate is above the cap.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): notice title: the cap is below the estimated cost. Plain and short."
+    },
+    {
+      "key": "The estimate is above the cap. Choose less, or raise the cap to at least %cover%.",
+      "defaultText": "The estimate is above the cap. Choose less, or raise the cap to at least %cover%.",
+      "placeholders": [
+        "cover"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): reason the start is blocked: the cap is below the estimate. Placeholders %cover% are filled by the app and stay as they are. Plain and short."
+    },
+    {
+      "key": "The estimate is being calculated.",
+      "defaultText": "The estimate is being calculated.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): reason the start is blocked: the estimate is not there yet. Plain and short."
+    },
+    {
+      "key": "The eval-run columns are missing in the database: a run cannot start here yet.",
+      "defaultText": "The eval-run columns are missing in the database: a run cannot start here yet.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): reason the start is blocked: the database lacks the columns for runs. Plain and short."
+    },
+    {
       "key": "The evaluation run could not be loaded.",
       "defaultText": "The evaluation run could not be loaded.",
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx"
+        "src/admin/evals/AgentEvalRunScreen.tsx"
       ],
       "hint": "On the screen of one evaluation run of the admin's AI agent (a recorded test run: its figures and a table of its test cases with their verdicts): error message in place of the screen's content. Informal admin voice, short."
     },
@@ -27763,6 +29317,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx",
         "src/admin/quality/AgentQualityScreen.tsx"
       ],
       "hint": "On the quality screen of the admin's AI agent (figures of failures in a period, failures grouped by kind, and the recorded evaluation runs): error message in place of the list of evaluation runs. Informal admin voice, short."
@@ -27890,6 +29445,18 @@
       ]
     },
     {
+      "key": "The first estimate has no measurements yet: it uses the default of %unit% per case run, and the cap must cover it. After the first run the estimate uses its measurements.",
+      "defaultText": "The first estimate has no measurements yet: it uses the default of %unit% per case run, and the cap must cover it. After the first run the estimate uses its measurements.",
+      "placeholders": [
+        "unit"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx"
+      ],
+      "hint": "On the evaluation overview (the test runs of the agent through fixed cases: the run that runs now and the latest runs with state and cost): note in the empty state: how the first estimate is priced. Placeholders %unit% are filled by the app and stay as they are. Plain and short."
+    },
+    {
       "key": "The fixture file as JSON",
       "defaultText": "The fixture file as JSON",
       "placeholders": [],
@@ -27993,6 +29560,16 @@
       "hint": "On the control centre screen of the admin's AI agent (statistics, runtime settings, agent spaces, schedules and budgets of the agent, for platform admins), Statistics tab (key figures, charts and tables of the agent's usage in a period): second line of a notice: why the tool sizes cannot be shown (technical: database columns are missing). Informal admin voice, short."
     },
     {
+      "key": "The headroom holds as long as no running case run raises the total above it.",
+      "defaultText": "The headroom holds as long as no running case run raises the total above it.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): note under the cost meter of the estimate. Plain and short."
+    },
+    {
       "key": "The highest effort a model call may be sent with.",
       "defaultText": "The highest effort a model call may be sent with.",
       "placeholders": [],
@@ -28036,6 +29613,18 @@
         "src/admin/connections/AgentConnectionDriveItemPicker.tsx"
       ],
       "hint": "Connections of the AI assistant, drawer 'Drives and folders' of a Google Drive connection, which lists the shared drives and folders the assistant may reach through it: description of the dialog 'Release … to the assistant'; %address% is the mail address of the assistant's own Google account and stays as it is; 'the provider' is Google. %agentName% is filled with the assistant's name and stays as it is. Informal admin voice."
+    },
+    {
+      "key": "The judge gave no verdict: counted, not passed",
+      "defaultText": "The judge gave no verdict: counted, not passed",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-verdict"
+      ],
+      "usedIn": [
+        "src/admin/quality/agent-quality-format.ts"
+      ],
+      "hint": "In the table of case runs of an evaluation run (a test run of the agent through fixed cases): hover text of the verdict “No verdict”. Plain and short."
     },
     {
       "key": "The kill switch of this conversation is set.",
@@ -28162,6 +29751,16 @@
         "src/kit/components/map/ComposedMapView.tsx"
       ],
       "hint": "In the assistant chat window of the admin (an AI assistant that answers admin users and shows its results as widgets): map in an answer. Informal admin voice, short."
+    },
+    {
+      "key": "The measurements of former runs cannot be read right now.",
+      "defaultText": "The measurements of former runs cannot be read right now.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): warning title when former measurements cannot be read. Plain and short."
     },
     {
       "key": "The message could not be written.",
@@ -28749,9 +30348,30 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx",
         "src/admin/schedules/AgentSchedulesPanel.tsx"
       ],
       "hint": "On the schedules panel of the admin's AI agent (table of the tasks the agent runs by itself at set times, with a row menu, an edit dialog and a list of runs): error toast after “Run now” failed. Informal admin voice, short."
+    },
+    {
+      "key": "The run could not be stopped.",
+      "defaultText": "The run could not be stopped.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): error notice when the stop failed. Plain and short."
+    },
+    {
+      "key": "The run is being stopped.",
+      "defaultText": "The run is being stopped.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): notice title while a run is being stopped. Plain and short."
     },
     {
       "key": "The run settings could not be saved.",
@@ -28803,6 +30423,17 @@
         "src/admin/conversations/ConversationActions.tsx"
       ],
       "hint": "In the admin area \"Agent conversations\" (every conversation with the AI assistant, for staff who analyse and debug them): detail page, admin actions: an admin writes into the conversation, truncates it, stops or cancels its run. Here: short sentence: an empty state, a result message or a description. Informal admin voice, short."
+    },
+    {
+      "key": "The run was not started.",
+      "defaultText": "The run was not started.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx",
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): notice title when a run did not start. Plain and short."
     },
     {
       "key": "The run was started.",
@@ -29256,6 +30887,16 @@
       ]
     },
     {
+      "key": "The start was cancelled.",
+      "defaultText": "The start was cancelled.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): notice title of a run whose start was cancelled. Plain and short."
+    },
+    {
       "key": "The state of the connection cannot be read here. Open the connection settings to check it.",
       "defaultText": "The state of the connection cannot be read here. Open the connection settings to check it.",
       "placeholders": [],
@@ -29359,6 +31000,16 @@
         "src/admin/conversations/ConversationTurns.tsx"
       ],
       "hint": "In the admin area \"Agent conversations\" (every conversation with the AI assistant, for staff who analyse and debug them): detail page, tab \"Conversation\": the conversation turn by turn with every step the assistant took. Here: short sentence: an empty state, a result message or a description. A \"sub-agent\" is a second assistant run the assistant handed a task to. Informal admin voice, short."
+    },
+    {
+      "key": "The suites could not be loaded.",
+      "defaultText": "The suites could not be loaded.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): error notice when the list of suites failed to load. Plain and short."
     },
     {
       "key": "The supervisor: a background conversation that runs beside a supervised conversation and checks its work at every checkpoint. Started only by the system.",
@@ -30347,7 +31998,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx"
+        "src/admin/evals/AgentEvalRunScreen.tsx"
       ],
       "hint": "On the screen of one evaluation run of the admin's AI agent (a recorded test run: its figures and a table of its test cases with their verdicts): empty state of the cases table. Informal admin voice, short."
     },
@@ -30636,6 +32287,18 @@
       ]
     },
     {
+      "key": "Time limit reached",
+      "defaultText": "Time limit reached",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-run-state"
+      ],
+      "usedIn": [
+        "src/admin/evals/agent-evals-format.ts"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): state badge of a run that ended at its maximum duration. Plain and short."
+    },
+    {
       "key": "Time of the phase against its limit",
       "defaultText": "Time of the phase against its limit",
       "placeholders": [],
@@ -30830,6 +32493,16 @@
       "usedIn": [
         "src/admin/conversations/ReadOnlyViewNote.tsx"
       ]
+    },
+    {
+      "key": "To the settings",
+      "defaultText": "To the settings",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): link to the settings page where the cost log is switched on. Plain and short."
     },
     {
       "key": "To the step",
@@ -31073,7 +32746,7 @@
       ],
       "usedIn": [
         "src/admin/conversations/debug-switches.ts",
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx",
+        "src/admin/evals/AgentEvalRunScreen.tsx",
         "src/chat/parts/AgentAdminSettingsPane.tsx",
         "src/context-composition/context-composition-grouping.ts"
       ],
@@ -32124,7 +33797,7 @@
       ],
       "usedIn": [
         "src/admin/conversations/StepDetailDialog.tsx",
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx"
+        "src/admin/evals/AgentEvalRunScreen.tsx"
       ]
     },
     {
@@ -32133,7 +33806,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
-        "src/admin/quality/AgentQualityEvalRunScreen.tsx"
+        "src/admin/evals/AgentEvalRunScreen.tsx"
       ],
       "hint": "On the screen of one evaluation run of the admin's AI agent (a recorded test run: its figures and a table of its test cases with their verdicts): accessible name of the filter control above the cases table. Informal admin voice, short."
     },
@@ -32267,6 +33940,27 @@
       "usedIn": [
         "src/admin/conversations/DebugSwitchBar.tsx"
       ]
+    },
+    {
+      "key": "View run",
+      "defaultText": "View run",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx",
+        "src/admin/evals/AgentEvaluationScreen.tsx"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): link to the page of a run. Plain and short."
+    },
+    {
+      "key": "View running run",
+      "defaultText": "View running run",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): link to the page of the run that is running. Plain and short."
     },
     {
       "key": "View the ceilings",
@@ -32459,6 +34153,16 @@
       "usedIn": [
         "src/chat/trace/trace-parts.tsx"
       ]
+    },
+    {
+      "key": "Waiting case runs no longer start; running case runs that write finish and restore their state. You can leave this page: the result shows under the runs afterwards.",
+      "defaultText": "Waiting case runs no longer start; running case runs that write finish and restore their state. You can leave this page: the result shows under the runs afterwards.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): description of the notice while a run is being stopped. Plain and short."
     },
     {
       "key": "Waiting for %count% delegations...",
@@ -32968,6 +34672,16 @@
       "hint": "In the admin area \"Agent conversations\" (every conversation with the AI assistant, for staff who analyse and debug them): detail page, dialog \"What the model saw\": the request of one model call. Here: accessible name of the switch Composition / Sent payload. Informal admin voice, short."
     },
     {
+      "key": "What should run?",
+      "defaultText": "What should run?",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): heading of the selection step. Plain and short."
+    },
+    {
       "key": "What the JSON holds",
       "defaultText": "What the JSON holds",
       "placeholders": [],
@@ -33094,6 +34808,16 @@
       ]
     },
     {
+      "key": "What this run costs",
+      "defaultText": "What this run costs",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): heading of the cost estimate panel. Plain and short."
+    },
+    {
       "key": "When",
       "defaultText": "When",
       "placeholders": [],
@@ -33177,6 +34901,16 @@
         "src/admin/quality/AgentQualityScreen.tsx"
       ],
       "hint": "On the quality screen of the admin's AI agent (figures of failures in a period, failures grouped by kind, and the recorded evaluation runs): description under the page title. Informal admin voice, short."
+    },
+    {
+      "key": "Where the numbers come from",
+      "defaultText": "Where the numbers come from",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): heading of the notes on how the estimate was priced. Plain and short."
     },
     {
       "key": "Where the time of the turn went",
@@ -33709,6 +35443,16 @@
         "src/admin/control-panel/StatisticsTab.tsx"
       ],
       "hint": "On the control centre screen of the admin's AI agent (statistics, runtime settings, agent spaces, schedules and budgets of the agent, for platform admins), Statistics tab (key figures, charts and tables of the agent's usage in a period): hint line under the key figure “Conversations” while test users are excluded. Informal admin voice, short."
+    },
+    {
+      "key": "Without the cost log a run measures only part of its cost, and the cap cannot hold. Switch the cost log on in the settings.",
+      "defaultText": "Without the cost log a run measures only part of its cost, and the cap cannot hold. Switch the cost log on in the settings.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): description of the notice that the cost log is off. Plain and short."
     },
     {
       "key": "Work",
@@ -34892,6 +36636,16 @@
       ]
     },
     {
+      "key": "a simulated user leads the conversation, a judge rates it. Costs more per case run.",
+      "defaultText": "a simulated user leads the conversation, a judge rates it. Costs more per case run.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): explanation after the flavor name “Rated conversation”. Plain and short."
+    },
+    {
       "key": "a standing directive",
       "defaultText": "a standing directive",
       "placeholders": [],
@@ -34900,6 +36654,20 @@
         "src/chat/trace/trace-labels.ts"
       ],
       "hint": "In the detailed trace of the assistant chat, in brackets after a language code: a standing instruction of the admin set the reply language. Lower case."
+    },
+    {
+      "key": "about %duration% left",
+      "defaultText": "about %duration% left",
+      "placeholders": [
+        "duration"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx",
+        "src/admin/evals/AgentEvalRunStartScreen.tsx",
+        "src/admin/evals/AgentEvaluationScreen.tsx"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): how long the running run still needs, about (a duration). Placeholders %duration% are filled by the app and stay as they are. Plain and short."
     },
     {
       "key": "above %tokens% tokens: %input% / %output%",
@@ -34957,6 +36725,18 @@
       "usedIn": [
         "src/admin/conversations/SandboxPanel.tsx"
       ]
+    },
+    {
+      "key": "advises the agent",
+      "defaultText": "advises the agent",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-cost-part"
+      ],
+      "usedIn": [
+        "src/admin/evals/agent-evals-format.ts"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): what the cost part “Advisor” does. Plain and short."
     },
     {
       "key": "against the period before",
@@ -35160,6 +36940,18 @@
       ]
     },
     {
+      "key": "answers the case",
+      "defaultText": "answers the case",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-cost-part"
+      ],
+      "usedIn": [
+        "src/admin/evals/agent-evals-format.ts"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): what the agent's cost part does. Plain and short."
+    },
+    {
       "key": "answers today",
       "defaultText": "answers today",
       "placeholders": [],
@@ -35307,6 +37099,18 @@
       "hint": "In the detailed trace of the assistant chat, in brackets after a language code: the reply language was asked for by the admin. Lower case."
     },
     {
+      "key": "assumed",
+      "defaultText": "assumed",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-unit"
+      ],
+      "usedIn": [
+        "src/admin/evals/EvalCostBreakdown.tsx"
+      ],
+      "hint": "In the cost breakdown of an evaluation run (one line per part: the agent per model, the judge, the simulated user, the decision model, the rest): where a cost line's unit comes from: assumed from the model's mean. Plain and short."
+    },
+    {
       "key": "at least",
       "defaultText": "at least",
       "placeholders": [],
@@ -35407,6 +37211,19 @@
       ]
     },
     {
+      "key": "by %who%",
+      "defaultText": "by %who%",
+      "placeholders": [
+        "who"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx",
+        "src/admin/evals/AgentEvaluationScreen.tsx"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): who started a run (a person's name or “Console”). Placeholders %who% are filled by the app and stay as they are. Plain and short."
+    },
+    {
       "key": "by a sub-agent",
       "defaultText": "by a sub-agent",
       "placeholders": [],
@@ -35480,6 +37297,18 @@
       ]
     },
     {
+      "key": "cap %cap%",
+      "defaultText": "cap %cap%",
+      "placeholders": [
+        "cap"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx"
+      ],
+      "hint": "On the evaluation overview (the test runs of the agent through fixed cases: the run that runs now and the latest runs with state and cost): under a run's total cost: its cap. Placeholders %cap% are filled by the app and stay as they are. Plain and short."
+    },
+    {
       "key": "captures the page",
       "defaultText": "captures the page",
       "placeholders": [],
@@ -35499,6 +37328,26 @@
         "src/kit/components/layout/Carousel.composed.tsx"
       ],
       "hint": "In the assistant chat window of the admin (an AI assistant that answers admin users and shows its results as widgets): carousel of slides inside an answer. Lower case; accessible role description of a carousel, read by screen readers. Informal admin voice, short."
+    },
+    {
+      "key": "case runs finished",
+      "defaultText": "case runs finished",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): after the large progress figure “51 of 84”. Plain and short."
+    },
+    {
+      "key": "cases that write are not allowed here.",
+      "defaultText": "cases that write are not allowed here.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): why case runs are skipped when the environment names no own reason. Plain and short."
     },
     {
       "key": "ceiling",
@@ -35786,6 +37635,18 @@
       ]
     },
     {
+      "key": "decides in every round",
+      "defaultText": "decides in every round",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-cost-part"
+      ],
+      "usedIn": [
+        "src/admin/evals/agent-evals-format.ts"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): what the cost part “Decision model” does. Plain and short."
+    },
+    {
       "key": "decision model",
       "defaultText": "decision model",
       "placeholders": [],
@@ -35797,6 +37658,18 @@
         "src/admin/conversations/step-descriptions.ts",
         "src/chat/trace/trace-format.ts"
       ]
+    },
+    {
+      "key": "default unit",
+      "defaultText": "default unit",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-unit"
+      ],
+      "usedIn": [
+        "src/admin/evals/EvalCostBreakdown.tsx"
+      ],
+      "hint": "In the cost breakdown of an evaluation run (one line per part: the agent per model, the judge, the simulated user, the decision model, the rest): where a cost line's unit comes from: the fixed default amount. Plain and short."
     },
     {
       "key": "default, no answer",
@@ -36198,9 +38071,11 @@
       "defaultText": "finished",
       "placeholders": [],
       "contexts": [
+        "agent-eval-progress",
         "background-job-state"
       ],
       "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx",
         "src/chat/trace/StepKindDetails.tsx"
       ]
     },
@@ -36216,6 +38091,18 @@
       "usedIn": [
         "src/chat/ConversationMessageList/message-times.ts"
       ]
+    },
+    {
+      "key": "finishing",
+      "defaultText": "finishing",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-progress"
+      ],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): legend entry of the progress bar: case runs that still finish while the run stops. Plain and short."
     },
     {
       "key": "follows the connection",
@@ -36239,6 +38126,18 @@
       "usedIn": [
         "src/admin/conversations/AgentConversationDetailScreen.tsx"
       ]
+    },
+    {
+      "key": "for %duration%",
+      "defaultText": "for %duration%",
+      "placeholders": [
+        "duration"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): how long a run has been preparing (a duration). Placeholders %duration% are filled by the app and stay as they are. Plain and short."
     },
     {
       "key": "for the whole space",
@@ -36561,6 +38460,18 @@
       ]
     },
     {
+      "key": "leads the conversation",
+      "defaultText": "leads the conversation",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-cost-part"
+      ],
+      "usedIn": [
+        "src/admin/evals/agent-evals-format.ts"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): what the cost part “Simulated user” does. Plain and short."
+    },
+    {
       "key": "leave as it is",
       "defaultText": "leave as it is",
       "placeholders": [],
@@ -36737,6 +38648,40 @@
       "usedIn": [
         "src/admin/conversations/inspect-transcript-parts.tsx"
       ]
+    },
+    {
+      "key": "measured",
+      "defaultText": "measured",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-unit"
+      ],
+      "usedIn": [
+        "src/admin/evals/EvalCostBreakdown.tsx"
+      ],
+      "hint": "In the cost breakdown of an evaluation run (one line per part: the agent per model, the judge, the simulated user, the decision model, the rest): where a cost line's unit comes from: measured in former runs. Plain and short."
+    },
+    {
+      "key": "measured so far",
+      "defaultText": "measured so far",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/EvalStopDialog.tsx"
+      ],
+      "hint": "In the confirmation that stops an evaluation run (a test run of the agent through fixed cases): after the amount in the stop confirmation. Plain and short."
+    },
+    {
+      "key": "measured so far, of a %cap% cap",
+      "defaultText": "measured so far, of a %cap% cap",
+      "placeholders": [
+        "cap"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/EvalStopDialog.tsx"
+      ],
+      "hint": "In the confirmation that stops an evaluation run (a test run of the agent through fixed cases): after the amount in the stop confirmation: of the run's cap. Placeholders %cap% are filled by the app and stay as they are. Plain and short."
     },
     {
       "key": "medium",
@@ -36917,6 +38862,7 @@
       "placeholders": [],
       "contexts": [],
       "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx",
         "src/admin/quality/AgentQualityScreen.tsx"
       ],
       "hint": "On the quality screen of the admin's AI agent (figures of failures in a period, failures grouped by kind, and the recorded evaluation runs): badge on an evaluation run in which no test case could pass or fail. Informal admin voice, short."
@@ -36963,6 +38909,16 @@
         "src/admin/skills/SkillPurposesPanel.tsx"
       ],
       "hint": "On the admin screen that lists the skills of the assistant (what each skill, tool package and tool adds to the context of a turn, counted in tokens): warning badge on a purpose group: skills name this purpose, but the purpose itself is not defined. Informal admin voice, short."
+    },
+    {
+      "key": "no range: this selection never ran",
+      "defaultText": "no range: this selection never ran",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): detail under the estimated sum: no range of former runs exists. Plain and short."
     },
     {
       "key": "no result yet",
@@ -37089,6 +39045,16 @@
       ]
     },
     {
+      "key": "not in the standard run",
+      "defaultText": "not in the standard run",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): note on a suite that the scheduled standard run leaves out. Plain and short."
+    },
+    {
       "key": "not loaded",
       "defaultText": "not loaded",
       "placeholders": [],
@@ -37163,10 +39129,12 @@
       "placeholders": [],
       "contexts": [
         "",
+        "agent-eval-progress",
         "agent-step-state"
       ],
       "usedIn": [
         "src/admin/conversations/StepDetailDialog.tsx",
+        "src/admin/evals/AgentEvalRunScreen.tsx",
         "src/chat/trace/ToolStepGroup.tsx"
       ],
       "hint": "In the assistant chat window of the admin (an AI assistant that answers admin users and shows its results as widgets): the trace of a turn (the list of steps the assistant took before its answer): small badge on a step in the trace of a turn: the tool call was refused before it ran (a rule blocked it or it was a repeat). Lower case. Informal admin voice, short."
@@ -37348,6 +39316,18 @@
       ]
     },
     {
+      "key": "of %cap% cap",
+      "defaultText": "of %cap% cap",
+      "placeholders": [
+        "cap"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/EvalCapMeter.tsx"
+      ],
+      "hint": "In the cost meter of an evaluation run (its cost against the cap set for the run): after the amount of the cost meter: the cap. Placeholders %cap% are filled by the app and stay as they are. Plain and short."
+    },
+    {
       "key": "of the context is in use at the newest model call.",
       "defaultText": "of the context is in use at the newest model call.",
       "placeholders": [],
@@ -37426,6 +39406,16 @@
       "usedIn": [
         "src/admin/connections/AgentConnectionChatConversationsTab.tsx"
       ]
+    },
+    {
+      "key": "one task, fixed checks, no judge. Cheap and fast.",
+      "defaultText": "one task, fixed checks, no judge. Cheap and fast.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): explanation after the flavor name “Single shot”. Plain and short."
     },
     {
       "key": "only account",
@@ -37795,6 +39785,32 @@
       ]
     },
     {
+      "key": "range of %count% runs of this selection: %min% to %max%",
+      "defaultText": "range of %count% runs of this selection: %min% to %max%",
+      "placeholders": [
+        "count",
+        "max",
+        "min"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): detail under the estimated sum: the cost range of former runs of the same selection. Placeholders %count%, %max%, %min% are filled by the app and stay as they are. Plain and short."
+    },
+    {
+      "key": "rates every conversation",
+      "defaultText": "rates every conversation",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-cost-part"
+      ],
+      "usedIn": [
+        "src/admin/evals/agent-evals-format.ts"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): what the cost part “Judge” does. Plain and short."
+    },
+    {
       "key": "raw",
       "defaultText": "raw",
       "placeholders": [],
@@ -38157,6 +40173,7 @@
         "",
         "agent-connection-chat-peer",
         "agent-connection-chat-state",
+        "agent-eval-progress",
         "agent-step-state",
         "agent-sub-agent-state"
       ],
@@ -38166,6 +40183,7 @@
         "src/admin/connections/agent-connection-chat.ts",
         "src/admin/conversations/DelegationPanel.tsx",
         "src/admin/conversations/StepDetailDialog.tsx",
+        "src/admin/evals/AgentEvalRunScreen.tsx",
         "src/chat/trace/TerminalBlock.tsx"
       ],
       "hint": "Unit next to the worker count in the live panel, for example 3 running; the workers are alive."
@@ -38181,6 +40199,18 @@
         "src/chat/trace/SubAgentStepGroup.tsx"
       ],
       "hint": "In the assistant chat window of the admin (an AI assistant that answers admin users and shows its results as widgets): the trace of a turn (the list of steps the assistant took before its answer): on the row of a sub-agent that is still working: how long it has been running, as a clock, e.g. \"running 0:42\". Lower case. Placeholders %clock% are filled by the app and stay as they are. Informal admin voice, short."
+    },
+    {
+      "key": "running for %duration%",
+      "defaultText": "running for %duration%",
+      "placeholders": [
+        "duration"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): how long the run has been running (a duration). Placeholders %duration% are filled by the app and stay as they are. Plain and short."
     },
     {
       "key": "running for %time%",
@@ -38501,6 +40531,19 @@
       ]
     },
     {
+      "key": "started %when% by %who%",
+      "defaultText": "started %when% by %who%",
+      "placeholders": [
+        "when",
+        "who"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): in the page description: when and by whom the run was started. Placeholders %when%, %who% are filled by the app and stay as they are. Plain and short."
+    },
+    {
       "key": "started by %name%",
       "defaultText": "started by %name%",
       "placeholders": [
@@ -38511,6 +40554,18 @@
         "src/admin/conversations/AgentConversationDetailScreen.tsx"
       ],
       "hint": "Admin, detail page of one conversation with the AI assistant: chip under the title: who started the conversation, %name% a person or account name."
+    },
+    {
+      "key": "started by %who%",
+      "defaultText": "started by %who%",
+      "placeholders": [
+        "who"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): in the already-running notice: who started that run. Placeholders %who% are filled by the app and stay as they are. Plain and short."
     },
     {
       "key": "started by account #%id%",
@@ -38534,6 +40589,16 @@
       "usedIn": [
         "src/admin/conversations/BackgroundJobsPanel.tsx"
       ]
+    },
+    {
+      "key": "started on the console",
+      "defaultText": "started on the console",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): in the already-running notice: that run was started on the command line. Plain and short."
     },
     {
       "key": "stay on the conversation",
@@ -38708,6 +40773,18 @@
       "hint": "On the admin screen that lists the skills of the assistant (what each skill, tool package and tool adds to the context of a turn, counted in tokens): small badge on a skill that belongs to another, top-level skill. Informal admin voice, short."
     },
     {
+      "key": "summaries and control calls",
+      "defaultText": "summaries and control calls",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-cost-part"
+      ],
+      "usedIn": [
+        "src/admin/evals/agent-evals-format.ts"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): what the cost part “Other” covers. Plain and short."
+    },
+    {
       "key": "summed over the listed conversations",
       "defaultText": "summed over the listed conversations",
       "placeholders": [],
@@ -38777,6 +40854,16 @@
       ]
     },
     {
+      "key": "the agent",
+      "defaultText": "the agent",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx"
+      ],
+      "hint": "On the evaluation overview (the test runs of the agent through fixed cases: the run that runs now and the latest runs with state and cost): stands in for the agent's display name when the host names none. Plain and short."
+    },
+    {
       "key": "the agent ticks it off with what it produced.",
       "defaultText": "the agent ticks it off with what it produced.",
       "placeholders": [],
@@ -38840,6 +40927,16 @@
       "usedIn": [
         "src/admin/connections/permissions/AgentConnectionPermissionHistory.tsx"
       ]
+    },
+    {
+      "key": "the default model",
+      "defaultText": "the default model",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): stands in for the model names when only the default model is chosen. Plain and short."
     },
     {
       "key": "the fallback rule (the check did not answer)",
@@ -38999,6 +41096,16 @@
         "src/widgets/ConnectionReleaseApprovalConversationWidget/ConnectionReleaseApprovalConversationWidget.tsx"
       ],
       "hint": "Address the admin informally, short and direct."
+    },
+    {
+      "key": "this stage",
+      "defaultText": "this stage",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): stands in for the environment's name when it is unknown. Plain and short."
     },
     {
       "key": "timed out",
@@ -39193,10 +41300,12 @@
       "defaultText": "waiting",
       "placeholders": [],
       "contexts": [
+        "agent-eval-progress",
         "agent-step-state"
       ],
       "usedIn": [
-        "src/admin/conversations/StepDetailDialog.tsx"
+        "src/admin/conversations/StepDetailDialog.tsx",
+        "src/admin/evals/AgentEvalRunScreen.tsx"
       ]
     },
     {
@@ -39357,6 +41466,18 @@
       "usedIn": [
         "src/admin/conversations/BackgroundJobsPanel.tsx"
       ]
+    },
+    {
+      "key": "writes",
+      "defaultText": "writes",
+      "placeholders": [],
+      "contexts": [
+        "agent-eval-case"
+      ],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): note on a single case: it changes data. Plain and short."
     },
     {
       "key": "written by %author%",
@@ -39520,6 +41641,124 @@
       ]
     },
     {
+      "key": "{count, plural, one {# case on %models%: %suites%} other {# cases on %models%: %suites%}}",
+      "defaultText": "{count, plural, one {# case on %models%: %suites%} other {# cases on %models%: %suites%}}",
+      "placeholders": [
+        "models",
+        "suites"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): first line of the start confirmation: how many cases on which models, and the suites with their case counts. Placeholders %models%, %suites% are filled by the app and stay as they are. A plural message: keep the {count, plural, …} structure; # is the number. Plain and short."
+    },
+    {
+      "key": "{count, plural, one {# case run assumed: the model's mean in the same flavor.} other {# case runs assumed: the model's mean in the same flavor.}}",
+      "defaultText": "{count, plural, one {# case run assumed: the model's mean in the same flavor.} other {# case runs assumed: the model's mean in the same flavor.}}",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): note on how the estimate was priced: case runs priced by assumption. A plural message: keep the {count, plural, …} structure; # is the number. Plain and short."
+    },
+    {
+      "key": "{count, plural, one {# case run at the default unit of %unit%: no measurement yet.} other {# case runs at the default unit of %unit%: no measurement yet.}}",
+      "defaultText": "{count, plural, one {# case run at the default unit of %unit%: no measurement yet.} other {# case runs at the default unit of %unit%: no measurement yet.}}",
+      "placeholders": [
+        "unit"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): note on how the estimate was priced: case runs priced at the fixed default amount. Placeholders %unit% are filled by the app and stay as they are. A plural message: keep the {count, plural, …} structure; # is the number. Plain and short."
+    },
+    {
+      "key": "{count, plural, one {# case run did not run; it counts neither as passed nor as failed.} other {# case runs did not run; they count neither as passed nor as failed.}}",
+      "defaultText": "{count, plural, one {# case run did not run; it counts neither as passed nor as failed.} other {# case runs did not run; they count neither as passed nor as failed.}}",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): in the notice of an ended run: case runs that did not run. A plural message: keep the {count, plural, …} structure; # is the number. Plain and short."
+    },
+    {
+      "key": "{count, plural, one {# case run is skipped:} other {# case runs are skipped:}}",
+      "defaultText": "{count, plural, one {# case run is skipped:} other {# case runs are skipped:}}",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): fact of the estimate, followed by the reason: case runs that are skipped here. A plural message: keep the {count, plural, …} structure; # is the number. Plain and short."
+    },
+    {
+      "key": "{count, plural, one {# case run measured, from the last 20 runs.} other {# case runs measured, from the last 20 runs.}}",
+      "defaultText": "{count, plural, one {# case run measured, from the last 20 runs.} other {# case runs measured, from the last 20 runs.}}",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): note on how the estimate was priced: case runs priced from measurements. A plural message: keep the {count, plural, …} structure; # is the number. Plain and short."
+    },
+    {
+      "key": "{count, plural, one {# case run planned} other {# case runs planned}}",
+      "defaultText": "{count, plural, one {# case run planned} other {# case runs planned}}",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): step while a run is being prepared: how many case runs are planned. A plural message: keep the {count, plural, …} structure; # is the number. Plain and short."
+    },
+    {
+      "key": "{count, plural, one {# case run writes to the database of this stage and restores its state afterwards.} other {# case runs write to the database of this stage and restore their state afterwards.}}",
+      "defaultText": "{count, plural, one {# case run writes to the database of this stage and restores its state afterwards.} other {# case runs write to the database of this stage and restore their state afterwards.}}",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): fact of the estimate: case runs that change data and restore it afterwards. A plural message: keep the {count, plural, …} structure; # is the number. Plain and short."
+    },
+    {
+      "key": "{count, plural, one {# case run: %suites%} other {# case runs: %suites%}}",
+      "defaultText": "{count, plural, one {# case run: %suites%} other {# case runs: %suites%}}",
+      "placeholders": [
+        "suites"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): first line of the start confirmation for exact case runs: how many, and the suites. Placeholders %suites% are filled by the app and stay as they are. A plural message: keep the {count, plural, …} structure; # is the number. Plain and short."
+    },
+    {
+      "key": "{count, plural, one {# case run} other {# case runs}}",
+      "defaultText": "{count, plural, one {# case run} other {# case runs}}",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx",
+        "src/admin/evals/EvalCostBreakdown.tsx"
+      ],
+      "hint": "In the evaluation run screens (test runs of the agent through fixed cases): a number of case runs (a case run is one case on one model in one flavor). A plural message: keep the {count, plural, …} structure; # is the number. Plain and short."
+    },
+    {
+      "key": "{count, plural, one {# case} other {# cases}}",
+      "defaultText": "{count, plural, one {# case} other {# cases}}",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): the number of cases of a suite. A plural message: keep the {count, plural, …} structure; # is the number. Plain and short."
+    },
+    {
       "key": "{count, plural, one {# change} other {# changes}}",
       "defaultText": "{count, plural, one {# change} other {# changes}}",
       "placeholders": [],
@@ -39527,6 +41766,16 @@
       "usedIn": [
         "src/admin/conversations/SandboxPanel.tsx"
       ]
+    },
+    {
+      "key": "{count, plural, one {# chosen case run} other {# chosen case runs}}",
+      "defaultText": "{count, plural, one {# chosen case run} other {# chosen case runs}}",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): how many case runs a prepared follow-up selection holds. A plural message: keep the {count, plural, …} structure; # is the number. Plain and short."
     },
     {
       "key": "{count, plural, one {# command} other {# commands}}",
@@ -39655,6 +41904,16 @@
       "hint": "In the admin area \"Agent conversations\" (every conversation with the AI assistant, for staff who analyse and debug them): detail page, conversation view (rounds, steps, workspace). Here: a short label. Informal admin voice, short. Keep %placeholders% and ICU plural syntax unchanged; \"Slack\" stays."
     },
     {
+      "key": "{count, plural, one {# finished case run stays saved, with its result and cost.} other {# finished case runs stay saved, with their results and costs.}}",
+      "defaultText": "{count, plural, one {# finished case run stays saved, with its result and cost.} other {# finished case runs stay saved, with their results and costs.}}",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/EvalStopDialog.tsx"
+      ],
+      "hint": "In the confirmation that stops an evaluation run (a test run of the agent through fixed cases): point of the stop confirmation: finished case runs are kept. A plural message: keep the {count, plural, …} structure; # is the number. Plain and short."
+    },
+    {
       "key": "{count, plural, one {# folder} other {# folders}}",
       "defaultText": "{count, plural, one {# folder} other {# folders}}",
       "placeholders": [],
@@ -39751,6 +42010,16 @@
       "hint": "In the admin area \"Agent conversations\" (every conversation with the AI assistant, for staff who analyse and debug them): the detail page of one conversation (header with facts, Debug switch, tabs); detail page, tab \"Conversation\": the conversation turn by turn with every step the assistant took. Here: counted phrase; ICU plural: keep the structure, the keywords one/other and the # sign, translate only the words. Informal admin voice, short."
     },
     {
+      "key": "{count, plural, one {# of them skipped} other {# of them skipped}}",
+      "defaultText": "{count, plural, one {# of them skipped} other {# of them skipped}}",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): after the number of case runs: how many of them are skipped here. A plural message: keep the {count, plural, …} structure; # is the number. Plain and short."
+    },
+    {
       "key": "{count, plural, one {# override} other {# overrides}}",
       "defaultText": "{count, plural, one {# override} other {# overrides}}",
       "placeholders": [],
@@ -39835,6 +42104,46 @@
         "src/admin/connections/AgentConnectionChatParts.tsx",
         "src/admin/conversations/AgentConversationDetailScreen.tsx"
       ]
+    },
+    {
+      "key": "{count, plural, one {# running case run ends at once and counts as not run; what it cost so far stays in the total.} other {# running case runs end at once and count as not run; what they cost so far stays in the total.}}",
+      "defaultText": "{count, plural, one {# running case run ends at once and counts as not run; what it cost so far stays in the total.} other {# running case runs end at once and count as not run; what they cost so far stays in the total.}}",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/EvalStopDialog.tsx"
+      ],
+      "hint": "In the confirmation that stops an evaluation run (a test run of the agent through fixed cases): point of the stop confirmation: running case runs that end at once. A plural message: keep the {count, plural, …} structure; # is the number. Plain and short."
+    },
+    {
+      "key": "{count, plural, one {# running case run ends: if it writes, it finishes and restores its state, else it counts as not run.} other {# running case runs end: writing ones finish and restore their state, the others count as not run.}}",
+      "defaultText": "{count, plural, one {# running case run ends: if it writes, it finishes and restores its state, else it counts as not run.} other {# running case runs end: writing ones finish and restore their state, the others count as not run.}}",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/EvalStopDialog.tsx"
+      ],
+      "hint": "In the confirmation that stops an evaluation run (a test run of the agent through fixed cases): point of the stop confirmation when it is unknown which running case runs write. A plural message: keep the {count, plural, …} structure; # is the number. Plain and short."
+    },
+    {
+      "key": "{count, plural, one {# running case run writes: it finishes and restores its state, which can still raise the total.} other {# running case runs write: they finish and restore their state, which can still raise the total.}}",
+      "defaultText": "{count, plural, one {# running case run writes: it finishes and restores its state, which can still raise the total.} other {# running case runs write: they finish and restore their state, which can still raise the total.}}",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/EvalStopDialog.tsx"
+      ],
+      "hint": "In the confirmation that stops an evaluation run (a test run of the agent through fixed cases): point of the stop confirmation: running case runs that change data finish first. A plural message: keep the {count, plural, …} structure; # is the number. Plain and short."
+    },
+    {
+      "key": "{count, plural, one {# running} other {# running}}",
+      "defaultText": "{count, plural, one {# running} other {# running}}",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx"
+      ],
+      "hint": "On the evaluation overview (the test runs of the agent through fixed cases: the run that runs now and the latest runs with state and cost): in the progress line of the running run: how many case runs run now. A plural message: keep the {count, plural, …} structure; # is the number. Plain and short."
     },
     {
       "key": "{count, plural, one {# run} other {# runs}}",
@@ -39943,6 +42252,18 @@
       "hint": "On the admin screen that lists the skills of the assistant (what each skill, tool package and tool adds to the context of a turn, counted in tokens): inside the figures line of a skill group: number of sub-skills. ICU plural message: keep the structure and the # (the number), translate only the words. Informal admin voice, short."
     },
     {
+      "key": "{count, plural, one {# suite with %cases% cases found.} other {# suites with %cases% cases found.}}",
+      "defaultText": "{count, plural, one {# suite with %cases% cases found.} other {# suites with %cases% cases found.}}",
+      "placeholders": [
+        "cases"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvaluationScreen.tsx"
+      ],
+      "hint": "On the evaluation overview (the test runs of the agent through fixed cases: the run that runs now and the latest runs with state and cost): note in the empty state: suites and cases that were found. Placeholders %cases% are filled by the app and stay as they are. A plural message: keep the {count, plural, …} structure; # is the number. Plain and short."
+    },
+    {
       "key": "{count, plural, one {# tool call} other {# tool calls}}",
       "defaultText": "{count, plural, one {# tool call} other {# tool calls}}",
       "placeholders": [],
@@ -39972,6 +42293,26 @@
         "src/admin/blocks/LineDiffView.tsx"
       ],
       "hint": "In a generic viewer block of the admin (JSON tree, text diff, code block, large detail dialog): row of the text diff that stands for a folded run of identical lines; a click opens it. ICU plural message: keep the structure and the # (the number), translate only the words. Informal admin voice, short."
+    },
+    {
+      "key": "{count, plural, one {# waiting case run no longer starts; it counts as not run, neither passed nor failed.} other {# waiting case runs no longer start; they count as not run, neither passed nor failed.}}",
+      "defaultText": "{count, plural, one {# waiting case run no longer starts; it counts as not run, neither passed nor failed.} other {# waiting case runs no longer start; they count as not run, neither passed nor failed.}}",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/EvalStopDialog.tsx"
+      ],
+      "hint": "In the confirmation that stops an evaluation run (a test run of the agent through fixed cases): point of the stop confirmation: waiting case runs do not start. A plural message: keep the {count, plural, …} structure; # is the number. Plain and short."
+    },
+    {
+      "key": "{count, plural, one {# writes} other {# write}}",
+      "defaultText": "{count, plural, one {# writes} other {# write}}",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): note on a suite: how many of its cases change data. A plural message: keep the {count, plural, …} structure; # is the number. Plain and short."
     },
     {
       "key": "{count, plural, one {%done% of # task} other {%done% of # tasks}}",
@@ -40064,6 +42405,26 @@
       "hint": "On the admin screen that lists the skills of the assistant: explanation under the row of the always loaded base skills of the totals table: these skills are in every conversation from the start and have no line in the skill catalog. Keep the ICU plural; \"Skill\" stays English. Informal admin voice, short."
     },
     {
+      "key": "{count, plural, one {Prepare repeat · # case run} other {Prepare repeat · # case runs}}",
+      "defaultText": "{count, plural, one {Prepare repeat · # case run} other {Prepare repeat · # case runs}}",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): link that opens the start screen to repeat the failed case runs of this run. A plural message: keep the {count, plural, …} structure; # is the number. Plain and short."
+    },
+    {
+      "key": "{count, plural, one {Prepare rest run · # case run} other {Prepare rest run · # case runs}}",
+      "defaultText": "{count, plural, one {Prepare rest run · # case run} other {Prepare rest run · # case runs}}",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): link that opens the start screen with the case runs this run did not run. A plural message: keep the {count, plural, …} structure; # is the number. Plain and short."
+    },
+    {
       "key": "{count, plural, one {Show # file} other {Show # files}}",
       "defaultText": "{count, plural, one {Show # file} other {Show # files}}",
       "placeholders": [],
@@ -40147,6 +42508,16 @@
       "usedIn": [
         "src/admin/conversations/StepOutcomeParts.tsx"
       ]
+    },
+    {
+      "key": "{count, plural, one {and # without a verdict} other {and # without a verdict}}",
+      "defaultText": "{count, plural, one {and # without a verdict} other {and # without a verdict}}",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunScreen.tsx"
+      ],
+      "hint": "On the screen of one evaluation run (a test run of the agent through fixed cases: live progress, cost against the cap, how it ended, its case runs): hint under the key figure “Failed”: case runs the judge gave no verdict on. A plural message: keep the {count, plural, …} structure; # is the number. Plain and short."
     },
     {
       "key": "{count, plural, one {answered} =2 {both answered} other {all answered}}",
@@ -40336,6 +42707,19 @@
         "src/chat/parts/AgentModelPicker.tsx"
       ],
       "hint": "Short cost hint next to an AI model in the model picker of the AI assistant window (a compact button in the window's top bar that opens a list of AI models with their list prices): the model costs about %factor% times as much as the standard model %model%. Keep '≈', '×' and both placeholders unchanged."
+    },
+    {
+      "key": "≈ %unit% per case run for %agentName%",
+      "defaultText": "≈ %unit% per case run for %agentName%",
+      "placeholders": [
+        "agentName",
+        "unit"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/admin/evals/AgentEvalRunStartScreen.tsx"
+      ],
+      "hint": "On the screen that starts an evaluation run (a test run of the agent through fixed cases: choose suites, models and a cost cap, see the estimated cost before the start): under a model choice: the agent's cost per case run on that model (the agent's display name). Placeholders %agentName%, %unit% are filled by the app and stay as they are. Plain and short."
     },
     {
       "key": "≈ Tokens",

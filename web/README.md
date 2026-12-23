@@ -1448,6 +1448,66 @@ the outcome (`AgentInspectBackgroundJobOutcome`). It reads `useBackgroundJobsQue
 `mapAgentInspectBackgroundJobs` to `AgentInspectBackgroundJob`; empty at the trace level RESULT);
 `createStaticAgentInspectApi` answers it from `backgroundJobs`.
 
+### Eval runs: start, watch, stop (`/admin`, since 3.19.0)
+
+Three screens on the routes of `AdminAgentEvalsTrait` and `AdminAgentQualityTrait`: the evaluation with the active run
+and the latest runs, the start screen (cost first, the cap required) and the page of one run (live while it runs).
+
+```tsx
+import {
+  AgentEvalRunScreen,
+  AgentEvalRunStartScreen,
+  AgentEvaluationScreen,
+  agentEvalFollowUpUrlValuesOf,
+  createAgentEvalsApi,
+  createAgentQualityApi,
+} from "@mgamadeus/ddd-agents/admin";
+
+export const agentQualityApi = createAgentQualityApi({ baseApi: adminApi, apiPrefix: "/api/admin/ai/agentQuality" });
+export const agentEvalsApi = createAgentEvalsApi({ baseApi: adminApi, apiPrefix: "/api/admin/ai/agentEvals" });
+
+<AgentEvaluationScreen qualityApi={agentQualityApi} evalsApi={agentEvalsApi} agentName={agentName}
+  evalRunStartHref="/agent/quality/evaluation/start" buildEvalRunHref={(id) => `/agent/quality/evaluation/runs/${id}`} />;
+<AgentEvalRunStartScreen evalsApi={agentEvalsApi} agentName={agentName} modelNames={offeredModelNames}
+  urlStateAdapter={urlStateAdapter} onEvalRunStarted={(run) => navigate(`/agent/quality/evaluation/runs/${run.id}`)}
+  buildEvalRunHref={(id) => `/agent/quality/evaluation/runs/${id}`} usageLogSettingsHref="/agent/settings" />;
+<AgentEvalRunScreen qualityApi={agentQualityApi} evalsApi={agentEvalsApi} evalRunId={evalRunId} agentName={agentName}
+  buildEvalRunStartHref={(followUp) => `/agent/quality/evaluation/start?${new URLSearchParams(agentEvalFollowUpUrlValuesOf(followUp))}`} />;
+```
+
+- `createAgentEvalsApi({ baseApi, apiPrefix })` (tag `AGENT_EVALS_TAG`): `useEvalSuitesQuery`, `useEvalEstimateMutation`,
+  `useStartEvalRunMutation`, `useActiveEvalRunQuery`, `useEvalRunProgressQuery`, `useStopEvalRunMutation`,
+  `useEvalFollowUpSelectionQuery`. Start and stop invalidate the quality's run list. The active run and the progress
+  poll every `EVAL_RUN_POLLING_INTERVAL_MS` while the run is active and stop at an end state (`withEvalRunPolling`,
+  `evalRunPollingIntervalOf`). `createStaticAgentEvalsApi(data)` answers fixed data (`StaticAgentEvalsData`).
+- `AgentEvaluationScreen` (`qualityApi`, `evalsApi`, `agentName?`, `evalRunStartHref?`, `buildEvalRunHref?`,
+  `describeModelName?`, `describeAccount?`, `title?`, `description?`, `headerActions?`, `belowHeader?`,
+  `urlStateAdapter?` with `AGENT_EVALUATION_URL_KEYS`, `pageSize?`): the active run (progress, time left, cost against
+  the cap), the runs with state (`AGENT_EVAL_RUN_OUTCOME`, `evalRunOutcomeOf`), starter (account or console), models,
+  case runs and cost; "Start run" is locked while a run runs; without any run an empty state explains a run and the
+  first estimate.
+- `AgentEvalRunStartScreen` (`evalsApi`, `agentName?`, `modelNames?`, `describeModelName?`, `describeStage?`,
+  `describeAccount?`, `followUp?` or the URL keys `AGENT_EVAL_RUN_START_URL_KEYS`, `buildEvalRunHref?`,
+  `onEvalRunStarted?`, `usageLogSettingsHref?`, `estimateDelayMs?`, the page-head props): suites or single cases, a
+  skill filter, models (each with its cost per case run and its measured / assumed units), the flavor when a chosen
+  suite has two, the cap (required, presets above the estimate), the judge's and the simulated user's model; beside it
+  the estimate by part (`EvalCostBreakdown`) with the sum, the range, the cap against it (`EvalCapMeter`), the duration,
+  the writing and the skipped case runs and every blocker (`evalStartBlockersOf`, `parseEvalCapInput`,
+  `evalCapCheckOf`, `evalCapPresetsOf`). "Continue to confirmation" asks with every line, the start sends the shown
+  estimate. A 409 shows "Run #N is already running" with its link (`agentEvalRunStartRefusalOf`). A follow-up comes as
+  a reference (`agentEvalFollowUpUrlValuesOf`, `parseAgentEvalFollowUpReference`), never as a long URL.
+- `AgentEvalRunScreen` (`qualityApi`, `evalsApi?`, `evalRunId`, `agentName?`, `buildEvalRunStartHref?(followUp)`,
+  `canStopRun?`, `buildConversationHref?`, `describeModelName?`, `describeAccount?`, `backLink?`, `headerActions?`,
+  `urlStateAdapter?` with `AGENT_EVAL_RUN_URL_KEYS`, `pageSize?`): preparing ("Cancel start"), running (progress by
+  state, time left, cost so far against the cap with projection and estimate, cost by part, the case runs running now,
+  "Stop run" with `EvalStopDialog`), stopping, and after the end why it ended with "Prepare rest run" and "Prepare
+  repeat" (also per failed case run), its figures, cost and case runs. `AgentQualityEvalRunScreen` keeps its props
+  (`api`) and renders this screen; pass `evalsApi` to make it live.
+- The texts are keys of `i18n-keys.json` (contexts `agent-eval-run-state`, `agent-eval-cost-part`, `agent-eval-cost`,
+  `agent-eval-run`, `agent-eval-start`, `agent-eval-flavor`, `agent-eval-unit`, `agent-eval-progress`,
+  `agent-eval-origin`, `agent-evaluation`, `agent-eval-case`). Every export: skill `ddd-module-agents-specialist` ›
+  `references/admin-exports.md` › "Eval runs"; routes and gates: `references/admin-views.md` › "Eval runs".
+
 ### The conversation's workspace, rounds and runs (`/admin`, since 0.46.0)
 
 The conversation detail shows what the agent did as data, read from the tool calls' outcomes
