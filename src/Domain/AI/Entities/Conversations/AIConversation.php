@@ -101,6 +101,7 @@ use DDD\Domain\AI\Services\Skills\AISkillsService;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentOwnerAddressingArguments;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
+use DDD\Domain\AI\Entities\AgentSpaces\AgentSpaceMoveLine;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpaceSqlCondition;
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpacesService;
 use DDD\Domain\AI\Services\AgentSpaces\AgentWorkingContextsService;
@@ -5186,6 +5187,8 @@ class AIConversation extends Entity
             // row's exact bytes from before the field
             if ($message->messageType === AIConversationMessage::MESSAGE_TOOL_MESSAGE) {
                 $messageText = WidgetBlocks::fromMarkdown($messageText)->buildMarkdownWithoutEmittedBy();
+                // a space move's line without its data block: the summarizer reads the readable line only
+                $messageText = AgentSpaceMoveLine::removeDataBlockFromTimelineLineText($messageText);
             }
             // the summarizer reads a ComposedView block without its bound rows, as the chat model does
             $messageText = WidgetBlocks::buildModelFacingText($messageText);

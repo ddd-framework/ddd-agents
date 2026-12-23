@@ -26,8 +26,12 @@ class AgentSpaceMoveLine extends ValueObject
     /** @var string The end of the data block */
     public const string DATA_BLOCK_SUFFIX = ' -->';
 
-    /** @var string The data block in a line's text; group 1 is its JSON object */
-    public const string DATA_BLOCK_PATTERN = '/<!--\s*agentSpaceMove\s+(\{.*\})\s*-->/s';
+    /**
+     * @var string The data block in a line's text; group 1 is its JSON object. The JSON is written with `<` and `>`
+     * escaped ({@see self::buildDataBlock()}) and on one line, so the object holds neither: a match never runs across a
+     * second comment or into the readable line, whatever a space name contains.
+     */
+    public const string DATA_BLOCK_PATTERN = '/<!--[ \t]*agentSpaceMove[ \t]+(\{[^<>\r\n]*\})[ \t]*-->/';
 
     /** @var AgentSpaceMoveLineSpace The space the conversation left */
     public AgentSpaceMoveLineSpace $fromSpace;
@@ -65,14 +69,17 @@ class AgentSpaceMoveLine extends ValueObject
         return rtrim($timelineLineText) . "\n" . $this->buildDataBlock();
     }
 
-    /** The spaces of a stored line's text; null for a text without a (readable) data block, e.g. a line before it existed. */
+    /**
+     * The spaces of a stored line's text, read from its LAST data block (the one the line appends); null for a text
+     * without a (readable) data block, e.g. a line before it existed.
+     */
     public static function fromTimelineLineText(string $timelineLineText): ?static
     {
-        if (preg_match(static::DATA_BLOCK_PATTERN, $timelineLineText, $dataBlockMatch) !== 1) {
+        if (!preg_match_all(static::DATA_BLOCK_PATTERN, $timelineLineText, $dataBlockMatches)) {
             return null;
         }
         try {
-            $lineData = json_decode($dataBlockMatch[1], true, 8, JSON_THROW_ON_ERROR);
+            $lineData = json_decode((string)end($dataBlockMatches[1]), true, 8, JSON_THROW_ON_ERROR);
         } catch (JsonException) {
             return null;
         }
@@ -81,10 +88,17 @@ class AgentSpaceMoveLine extends ValueObject
         return $fromSpace !== null && $toSpace !== null ? static::ofSpaces($fromSpace, $toSpace) : null;
     }
 
-    /** The readable line of a stored text: the text without its data block. */
+    /**
+     * The readable line of a stored text: the text without its data block(s), trimmed. A text without a block is
+     * returned unchanged (byte for byte), so a caller may pass any message text. Used wherever a line's text leaves for
+     * a reader that is no markdown renderer: the search excerpt and reranker input
+     * ({@see \DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage::toSearchableText()}) and the
+     * compaction input ({@see \DDD\Domain\AI\Entities\Conversations\AIConversation::buildLeafCompactionInput()}).
+     */
     public static function removeDataBlockFromTimelineLineText(string $timelineLineText): string
     {
-        return trim((string)preg_replace(static::DATA_BLOCK_PATTERN, '', $timelineLineText));
+        $textWithoutDataBlock = preg_replace(static::DATA_BLOCK_PATTERN, '', $timelineLineText, -1, $removedCount);
+        return $removedCount > 0 && $textWithoutDataBlock !== null ? trim($textWithoutDataBlock) : $timelineLineText;
     }
 
     /**

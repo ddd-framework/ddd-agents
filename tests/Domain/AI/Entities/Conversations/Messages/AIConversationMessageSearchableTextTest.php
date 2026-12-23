@@ -63,4 +63,16 @@ class AIConversationMessageSearchableTextTest extends UnitTestCase
     {
         self::assertSame('', AIConversationMessage::toSearchableText(''));
     }
+
+    public function testRemovesTheDataBlockOfASpaceMoveLine(): void
+    {
+        $storedText = "Conversation moved from \"Personal\" to \"Team\".\n"
+            . '<!-- agentSpaceMove {"from":{"kind":"PERSONAL","id":12,"key":12,"name":"Personal"},"to":{"kind":"SHARED","id":34,"key":9034,"name":"Team"}} -->';
+        self::assertSame('Conversation moved from "Personal" to "Team".', AIConversationMessage::toSearchableText($storedText));
+    }
+
+    public function testKeepsAnHtmlCommentThatIsNoSpaceMoveDataBlock(): void
+    {
+        self::assertSame('before <!-- a note --> after', AIConversationMessage::toSearchableText('before <!-- a note --> after'));
+    }
 }

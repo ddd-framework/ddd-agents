@@ -571,7 +571,9 @@ class AgentSpaceMovesService extends Service
 
     /**
      * OVERRIDE POINT: the timeline line a move writes ({@see self::MOVED_TIMELINE_LINE_TEXT}) with the names of the two
-     * spaces as the signal names them, each as a JSON string.
+     * spaces as the signal names them, each as a JSON string with `<`, `>` and `&` escaped (`\u003C` …), so no name
+     * writes a comment or a data block ({@see AgentSpaceMoveLine::DATA_BLOCK_PATTERN}) into the line; a JSON reader
+     * decodes the name unchanged.
      *
      * @throws BadRequestException
      * @throws InternalErrorException
@@ -580,7 +582,7 @@ class AgentSpaceMovesService extends Service
      */
     protected function buildMovedTimelineLineText(int $fromAgentSpaceId, int $toAgentSpaceId): string
     {
-        $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR;
+        $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR;
         return sprintf(
             static::MOVED_TIMELINE_LINE_TEXT,
             json_encode($this->findNameOfAgentSpaceForMove($fromAgentSpaceId, 'previous space'), $jsonFlags),

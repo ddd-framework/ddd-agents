@@ -375,9 +375,13 @@ space").
 (`AgentSpaceMoveLine::DATA_BLOCK_PREFIX`) whose sides hold `kind` (`SHARED`, `PERSONAL`, `RECORD`, or
 `AgentSpaceMoveLineSpace::KIND_APPLICATION` for a space without an anchor; null without a space), `id`, `key`
 (`AgentSpace::getWidgetSelfHydrationKey()`) and `name` (the mover's name). No column of its own (the message row has
-none for it, no DDL); the JSON escapes `<`, `>`, `&`, so a name never ends the comment. Read it with
-`AgentSpaceMoveLine::fromTimelineLineText()` (null for a line written before the block existed),
-`AgentSpaceMoveLine::removeDataBlockFromTimelineLineText()` for the readable line. Writer:
+none for it, no DDL); the JSON escapes `<`, `>`, `&` — in the block and in the names of the readable line — so a name
+never ends the comment nor writes a block of its own (`AgentSpaceMoveLine::DATA_BLOCK_PATTERN` matches a one-line JSON
+object without `<` / `>`; the last block counts). Read it with `AgentSpaceMoveLine::fromTimelineLineText()` (null for
+a line written before the block existed), `AgentSpaceMoveLine::removeDataBlockFromTimelineLineText()` for the readable
+line (a text without a block comes back unchanged). The block never reaches a reader that is no markdown renderer:
+search excerpts, reranker input and the web results list (`AIConversationMessage::toSearchableText()`) and the
+compaction input (`AIConversation::buildLeafCompactionInput()`) drop it; other HTML comments stay. Writer:
 `buildMovedTimelineLineTextWithSpaces()`; override point `buildMovedTimelineLine()` (the sides,
 `buildMovedTimelineLineSpace()`); a failure to build the block writes the readable line alone. The web marker names
 each space through the host hook `AgentsEnvironment.readAgentSpaceName(key)` (the one the header of a widget of

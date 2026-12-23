@@ -45,8 +45,12 @@ const parseJsonString = (jsonString: string): string | null => {
   }
 };
 
-/** The data block after the readable line: `<!-- agentSpaceMove {"from":{…},"to":{…}} -->` (backend `AgentSpaceMoveLine`). */
-const SPACE_MOVE_DATA_BLOCK_PATTERN = /<!--\s*agentSpaceMove\s+(\{.*\})\s*-->/s;
+/**
+ * The data block after the readable line: `<!-- agentSpaceMove {"from":{…},"to":{…}} -->` (backend
+ * `AgentSpaceMoveLine::DATA_BLOCK_PATTERN`). Its JSON is one line with `<` and `>` escaped, so the object holds
+ * neither and a match never runs across another comment or into the readable line; the LAST block is the line's own.
+ */
+const SPACE_MOVE_DATA_BLOCK_PATTERN = /<!--[ \t]*agentSpaceMove[ \t]+(\{[^<>\r\n]*\})[ \t]*-->/g;
 
 const readSpaceMoveLineSpace = (sideData: unknown): SpaceMoveLineSpace | null => {
   if (typeof sideData !== "object" || sideData === null) return null;
@@ -62,8 +66,8 @@ const readSpaceMoveLineSpace = (sideData: unknown): SpaceMoveLineSpace | null =>
 
 /** Both spaces of the line's data block; null for a text without a readable block (a line written before it existed). */
 export const parseSpaceMoveDataBlock = (messageText: string | null | undefined): { fromSpace: SpaceMoveLineSpace; toSpace: SpaceMoveLineSpace } | null => {
-  const match = SPACE_MOVE_DATA_BLOCK_PATTERN.exec(messageText ?? "");
-  if (match === null) return null;
+  const match = [...(messageText ?? "").matchAll(SPACE_MOVE_DATA_BLOCK_PATTERN)].at(-1);
+  if (match === undefined) return null;
   try {
     const lineData: unknown = JSON.parse(match[1]);
     if (typeof lineData !== "object" || lineData === null) return null;

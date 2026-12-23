@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Messages;
 
+use DDD\Domain\AI\Entities\AgentSpaces\AgentSpaceMoveLine;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalBackgroundWorkEndRole;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSource;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSources;
@@ -313,12 +314,16 @@ class AIConversationMessage extends Entity
      *  2. the `{preCallMessage}` progress-announcement marker is stripped ({@see stripPreCallMessageMarker});
      *  3. Markdown formatting (bold/italic/headers/links/inline-code/list & quote markers/table pipes) is reduced to
      *     plain text — the WORDS are kept, the FORMATTING dropped.
+     *  4. the data block of a space move's line (`<!-- agentSpaceMove {…} -->`,
+     *     {@see AgentSpaceMoveLine::removeDataBlockFromTimelineLineText()}) is removed — no other HTML comment.
      * Then whitespace is collapsed. Pure; used by {@see \DDD\Domain\AI\Services\Conversations\SemanticSearchService}.
      * NOTE: search MATCHING still runs over the raw stored `message` (embedding + FULLTEXT) — this only shapes what the
      * user SEES and what the reranker scores, so no re-index/backfill is needed.
      */
     public static function toSearchableText(string $text): string
     {
+        // 0. The data block of a space move's line (machine data a markdown renderer hides, never prose).
+        $text = AgentSpaceMoveLine::removeDataBlockFromTimelineLineText($text);
         // 1. Drop the widget blocks entirely (payload JSON is a rendered directive, not prose) — WidgetBlocks.
         $text = WidgetBlocks::fromMarkdown($text)->buildMarkdownWithoutBlocks();
         // 1b. Any OTHER fenced code block: drop the fence MARKERS, keep the inner text (rare in chat, never a widget).

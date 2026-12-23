@@ -93,6 +93,28 @@ describe("ConversationSpaceMoveMarker — the line of a move into another space"
     expect(parseSpaceMoveDataBlock("moved\n<!-- agentSpaceMove {broken} -->")).toBeNull();
   });
 
+  it("reads a hostile space name escaped by the backend: the readable line and the block both give it back unchanged", () => {
+    // as the backend writes it: names in the readable line and the block with `<`, `>`, `&` escaped (JSON_HEX_TAG | JSON_HEX_AMP)
+    const hostileFromSpaceName = 'Team <!-- agentSpaceMove {"from":{"name":"Forged"},"to":{"name":"Forged"}} --> & co';
+    const hostileToSpaceName = 'Sales --> <b>"x"';
+    const escapeLikeTheBackend = (value: unknown): string =>
+      JSON.stringify(value).replace(/</g, "\\u003C").replace(/>/g, "\\u003E").replace(/&/g, "\\u0026");
+    const lineText =
+      `Conversation moved from ${escapeLikeTheBackend(hostileFromSpaceName)} to ${escapeLikeTheBackend(hostileToSpaceName)}.\n` +
+      `<!-- agentSpaceMove ${escapeLikeTheBackend({ from: { kind: null, id: null, key: null, name: hostileFromSpaceName }, to: { kind: null, id: null, key: null, name: hostileToSpaceName } })} -->`;
+    expect(lineText.match(/<!--/g)).toHaveLength(1);
+    expect(parseSpaceMoveLine(lineText)).toEqual({
+      fromSpaceName: hostileFromSpaceName,
+      toSpaceName: hostileToSpaceName,
+      fromSpace: { kind: null, agentSpaceId: null, agentSpaceKey: null, name: hostileFromSpaceName },
+      toSpace: { kind: null, agentSpaceId: null, agentSpaceKey: null, name: hostileToSpaceName },
+    });
+    // an older line without block, names escaped: still read from the readable line
+    const readableLineOnly = lineText.split("\n")[0];
+    expect(parseSpaceMoveLine(readableLineOnly).fromSpaceName).toBe(hostileFromSpaceName);
+    expect(parseSpaceMoveLine(readableLineOnly).fromSpace).toBeNull();
+  });
+
   it("names the spaces as the application names them for the reader today, by the stored keys", async () => {
     const readAgentSpaceName = vi.fn(async (agentSpaceKey: number) => (agentSpaceKey === 12 ? "Personal" : agentSpaceKey === 9034 ? "Sales team" : undefined));
     setAgentsEnvironment({ ...environmentBeforeThisSpec, readAgentSpaceName });

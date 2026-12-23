@@ -17,6 +17,13 @@
   Lines written before keep rendering from their text. Hosts: update the web package together with the backend — an
   older web shows a new line as "Moved to another space"; a host reading the row text itself takes the readable line
   from the text's first line (`AgentSpaceMoveLine::removeDataBlockFromTimelineLineText()`).
+  The block stays out of the search hit excerpts, the reranker input and the web results list
+  (`AIConversationMessage::toSearchableText()`) and out of the compaction input (`AIConversation::buildLeafCompactionInput()`);
+  other HTML comments are kept. The names in the readable line are written with `<`, `>`, `&` escaped (`\u003C` …; a
+  JSON reader, the web marker included, decodes them unchanged), and `AgentSpaceMoveLine::DATA_BLOCK_PATTERN` (web the
+  same) matches only a one-line JSON object without `<` / `>` and reads the last block: a space name containing
+  `<!-- agentSpaceMove {` no longer breaks the line or forges its spaces. `removeDataBlockFromTimelineLineText()` returns
+  a text without a block unchanged.
 
 ## 3.22.3 (2026-12-23)
 

@@ -59,6 +59,15 @@ class AgentSpaceMoveLineTest extends UnitTestCase
         self::assertSame('Conversation moved.', AgentSpaceMoveLine::removeDataBlockFromTimelineLineText('Conversation moved.'));
     }
 
+    public function testTheLastBlockIsReadAndATextWithoutBlockStaysByteForByte(): void
+    {
+        $forgedBlock = '<!-- agentSpaceMove {"from":{"name":"Forged"},"to":{"name":"Forged"}} -->';
+        $storedText = $this->buildMoveLine()->appendDataBlockToTimelineLineText('moved ' . $forgedBlock . ' on');
+
+        self::assertSame('Personal', AgentSpaceMoveLine::fromTimelineLineText($storedText)?->fromSpace->name);
+        self::assertSame("  a text\n<!-- a note -->\n", AgentSpaceMoveLine::removeDataBlockFromTimelineLineText("  a text\n<!-- a note -->\n"));
+    }
+
     protected function buildMoveLine(): AgentSpaceMoveLine
     {
         $fromSpace = new AgentSpaceMoveLineSpace();
