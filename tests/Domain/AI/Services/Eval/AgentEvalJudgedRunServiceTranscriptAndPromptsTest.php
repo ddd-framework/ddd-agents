@@ -317,7 +317,7 @@ class AgentEvalJudgedRunServiceTranscriptAndPromptsTest extends IntegrationTestC
         $verdictPromptText = $agentEvalJudgedRunService->modelCalls[3]['promptText'];
         self::assertStringContainsString("── after turn 1 ──\n(tree empty — nothing compacted yet)\n\n── after turn 2 ──", $verdictPromptText);
         self::assertStringContainsString("SUCCESS RUBRIC:\nThe tree is GOOD when all criteria below hold.", $verdictPromptText, 'the default rubric of a case without one');
-        self::assertSame('eval start — driving up to 5 turns (agent=agent-model, driver=ANTHROPIC.CLAUDE_SONNET_5, judge=ANTHROPIC.CLAUDE_OPUS_5_5)', $progressLinesRecorder->progressLines[0]);
+        self::assertSame('eval start — driving up to 5 turns (agent=agent-model, driver=ANTHROPIC.CLAUDE_SONNET_5, judge=ANTHROPIC.CLAUDE_OPUS_5_6)', $progressLinesRecorder->progressLines[0]);
         self::assertSame('turn 1/5: driving agent…', $progressLinesRecorder->progressLines[1]);
         self::assertMatchesRegularExpression('/^turn 1: agent done \(\d+\.\ds\), tree=0 nodes — calling driver…$/', $progressLinesRecorder->progressLines[2]);
         self::assertMatchesRegularExpression('/^turn 1: driver done \(\d+\.\ds\) → ""$/', $progressLinesRecorder->progressLines[3]);

@@ -109,7 +109,7 @@ class AgentEvalJudgedRunServiceHarnessModelCallTest extends IntegrationTestCase
             $configValues = $configValuesBefore;
             $configValues['AI']['evalSuite'] = ['judgeModelName' => '  ', 'driverModelName' => null];
             $configTree->setValue(null, $configValues);
-            self::assertSame(AIModel::MODEL_ANTHROPIC_CLAUDE_OPUS_5_5, $agentEvalJudgedRunService->getDefaultJudgeModelName(), 'an empty name: the package default');
+            self::assertSame(AIModel::MODEL_ANTHROPIC_CLAUDE_OPUS_5_6, $agentEvalJudgedRunService->getDefaultJudgeModelName(), 'an empty name: the package default');
             self::assertSame(AIModel::MODEL_ANTHROPIC_CLAUDE_SONNET_5, $agentEvalJudgedRunService->getDefaultDriverModelName());
 
             $configValues['AI']['evalSuite'] = ['judgeModelName' => ' ' . self::JUDGE_MODEL_NAME . ' ', 'driverModelName' => self::DRIVER_MODEL_NAME];

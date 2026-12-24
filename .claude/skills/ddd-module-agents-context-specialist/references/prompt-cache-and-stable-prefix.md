@@ -197,7 +197,7 @@ egress only, where `reasoning_details` reach the provider), else the per-API def
 Messages, `off` on Chat Completions; always `off` on the server-state arm. Catalog values: Kimi K3.1 Pro `currentTurn`
 (it keeps its verdicts — what it saw on pictures — in its reasoning, so without its own items it re-read the same
 pictures until the repeat guard stopped it); GPT-6 Luna and GPT-6.2 Sol `capped` at 1,000 (the more of its own earlier
-reasoning Luna sees, the more it reasons per call and the slower it answers); Claude Opus 5.5 `all` (with its thinking
+reasoning Luna sees, the more it reasons per call and the slower it answers); Claude Opus 5.5 `all` (Opus 5.6 takes the same value, not measured yet; with its thinking
 replayed it thinks less per call, the replay is read from the cache, and a cut rewrites the cache from the first removed
 step).
 

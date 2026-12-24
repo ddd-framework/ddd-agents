@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **The default judge of judged eval cases is Claude Opus 5.6** (`AgentEvalJudgedRunService::getDefaultJudgeModelName()`,
+  used when `AI.evalSuite.judgeModelName` is null or empty and the run names no `--judge-model`), was Opus 5.5. Verdicts
+  of two judges are not comparable: a host on the package default starts its judged baselines anew, or keeps the old
+  judge with `'judgeModelName' => 'ANTHROPIC.CLAUDE_OPUS_5_5'` in its `config/app/AI/evalSuite.php`. Requires
+  `mgamadeus/ddd-ai` 4.8.0 (the Opus 5.6 catalog entry); the floor is `^4.8`. A conversation, a schedule or a setting
+  that stores Opus 5.5 keeps it: nothing moves to 5.6 by itself.
+
 ## 3.24.2 (2026-12-24)
 
 ### Fixed

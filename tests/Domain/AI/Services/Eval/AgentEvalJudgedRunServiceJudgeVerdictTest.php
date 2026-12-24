@@ -235,7 +235,7 @@ class AgentEvalJudgedRunServiceJudgeVerdictTest extends IntegrationTestCase
         $agentEvalJudgedRunService = DDDService::instance()->getService(AgentEvalJudgedRunService::class);
 
         self::assertInstanceOf(AgentEvalJudgedRunService::class, $agentEvalJudgedRunService);
-        self::assertSame(AIModel::MODEL_ANTHROPIC_CLAUDE_OPUS_5_5, $agentEvalJudgedRunService->getDefaultJudgeModelName());
+        self::assertSame(AIModel::MODEL_ANTHROPIC_CLAUDE_OPUS_5_6, $agentEvalJudgedRunService->getDefaultJudgeModelName());
         self::assertSame(AIModel::MODEL_ANTHROPIC_CLAUDE_SONNET_5, $agentEvalJudgedRunService->getDefaultDriverModelName());
     }
 }

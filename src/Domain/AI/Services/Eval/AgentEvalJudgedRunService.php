@@ -226,7 +226,7 @@ class AgentEvalJudgedRunService extends AgentEvalRunnerService
      */
     public function getDefaultJudgeModelName(): string
     {
-        return $this->readConfiguredModelName(static::CONFIG_KEY_JUDGE_MODEL_NAME) ?? AIModel::MODEL_ANTHROPIC_CLAUDE_OPUS_5_5;
+        return $this->readConfiguredModelName(static::CONFIG_KEY_JUDGE_MODEL_NAME) ?? AIModel::MODEL_ANTHROPIC_CLAUDE_OPUS_5_6;
     }
 
     /**
