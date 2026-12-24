@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Services\Conversations\Agent;
 
-use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentAdminOperatedOwnerInputService;
 use DDD\Domain\Common\Entities\Accounts\Account;
 
-/** The stamp service with a request switch, admins by account id and a recorded slice write instead of the database. */
+/** The stamp service with a request switch, admins by account id and an in-memory map in place of the shared cache. */
 class AgentAdminOperatedOwnerInputServiceDouble extends AgentAdminOperatedOwnerInputService
 {
     public bool $handlesHttpRequest = true;
@@ -16,8 +15,8 @@ class AgentAdminOperatedOwnerInputServiceDouble extends AgentAdminOperatedOwnerI
     /** @var int[] the account ids that count as verified admins */
     public array $verifiedAdminAccountIds = [];
 
-    /** @var int[] the ids of the conversations whose slice was written */
-    public array $persistedConversationIds = [];
+    /** @var array<int, array<int, array{messageId: int, adminAccountId: int}>> the shared cache: conversation id => its stamps */
+    public array $cachedStampsByConversationId = [];
 
     protected function isHandlingAnHttpRequest(): bool
     {
@@ -29,8 +28,17 @@ class AgentAdminOperatedOwnerInputServiceDouble extends AgentAdminOperatedOwnerI
         return in_array((int)($account->id ?? 0), $this->verifiedAdminAccountIds, true);
     }
 
-    protected function persistAdminOperatedOwnerMessagesSlice(AIConversation $conversation): void
+    protected function readStampsFromCache(int $conversationId): array
     {
-        $this->persistedConversationIds[] = (int)$conversation->id;
+        return $this->cachedStampsByConversationId[$conversationId] ?? [];
+    }
+
+    protected function writeStampsToCache(int $conversationId, array $stamps): void
+    {
+        if ($stamps === []) {
+            unset($this->cachedStampsByConversationId[$conversationId]);
+            return;
+        }
+        $this->cachedStampsByConversationId[$conversationId] = $stamps;
     }
 }

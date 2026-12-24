@@ -19,6 +19,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentTurnClosingDecisio
 use DDD\Domain\AI\Entities\Conversations\Variants\AIConversationVariants;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionCoverMarker;
 use DDD\Domain\Base\Entities\ValueObject;
+use DDD\Infrastructure\Traits\Serializer\Attributes\HideProperty;
 
 /**
  * The agent's WORKING-STATE container: ONE JSON merge column on the conversation
@@ -415,39 +416,36 @@ class AgentWorkingState extends ValueObject
     }
 
     /**
-     * @var int[] The conversation indexes of the owner-role rows another account wrote: the signed-in account was not
-     *      the conversation's own account (an application whose write rule lets a parent account or a colleague write
-     *      into the conversation) and no verified admin operated the session. Such a row is no order of the owner: an
-     *      address in it names no recipient for SEND_BY_RULE
-     *      ({@see \DDD\Domain\AI\Services\Connections\AgentConnectionOperationsService::findAddressesNamedByOwner()})
-     *      and it starts no owner's explicit request. Written at the row's persist, persisted via
-     *      {@see \DDD\Domain\AI\Services\Conversations\AIConversationsService::persistAgentWorkingStateSlice()}.
+     * @deprecated 3.28.0 — an owner row another account typed counts like the owner's own; nothing is marked or stored
+     *      (a stored list of 3.26.0 / 3.27.0 is never read and leaves the column with the next write or
+     *      `app:agent:working-state:remove-retired-keys`). Kept so a caller of the 3.26.0 methods still compiles.
+     * @var int[]
      */
+    #[HideProperty]
     public array $otherAccountWrittenOwnerMessageIndexes = [];
 
+    /** @deprecated 3.28.0: marks nothing (an owner row another account typed counts like the owner's own) */
     public function markOwnerMessageWrittenByOtherAccount(int $messageIndex): void
     {
-        if (!in_array($messageIndex, $this->otherAccountWrittenOwnerMessageIndexes, true)) {
-            $this->otherAccountWrittenOwnerMessageIndexes[] = $messageIndex;
-        }
     }
 
-    /** Whether the owner-role row at `$messageIndex` was written by another account than the conversation's ({@see $otherAccountWrittenOwnerMessageIndexes}) */
+    /** @deprecated 3.28.0: always false (an owner row another account typed counts like the owner's own) */
     public function isOwnerMessageWrittenByOtherAccount(?int $messageIndex): bool
     {
-        return $messageIndex !== null && in_array($messageIndex, $this->otherAccountWrittenOwnerMessageIndexes, true);
+        return false;
     }
 
     /**
-     * @var AdminOperatedOwnerMessages|null The owner inputs a verified ADMIN sent while operating the owner's session —
-     *      the admin console, a customer drive under an admin login or impersonation, a widget signal the admin's
-     *      client posted — with the admin's account id, per row index and row id. Written only by the platform when it
-     *      appends the row ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentAdminOperatedOwnerInputService}),
-     *      never from a request field and never by the model; never part of the model input; hidden from the customer
-     *      with the whole working state. Read by {@see AgentToolCallProvenance::getAdminAccountId()}. Persisted via
-     *      {@see \DDD\Domain\AI\Services\Conversations\AIConversationsService::persistAgentWorkingStateSlice()} as a
-     *      map merged key by key. Null = no stamp (also every state written before the stamp existed).
+     * @var AdminOperatedOwnerMessages|null EXECUTION STATE ONLY, never stored: the owner inputs a verified ADMIN sent
+     *      while operating the owner's session in THIS process (the admin console, a customer drive under an admin login
+     *      or impersonation, a widget signal the admin's client posted), with the admin's account id per row index and
+     *      row id. Set by {@see \DDD\Domain\AI\Services\Conversations\Agent\AgentAdminOperatedOwnerInputService} beside
+     *      its short-lived cache entry (the worker's way to the fact); read by
+     *      {@see AgentToolCallProvenance::getAdminAccountId()}. Since 3.28.0 no row and no working state records that an
+     *      admin wrote something: every working-state write sends the key as null (deleting a value stored before) and
+     *      {@see mapFromRepository()} never reads it.
      */
+    #[HideProperty]
     public ?AdminOperatedOwnerMessages $adminOperatedOwnerMessages = null;
 
     public function getAdminOperatedOwnerMessages(): AdminOperatedOwnerMessages
@@ -541,6 +539,13 @@ class AgentWorkingState extends ValueObject
         'compactionCoverMarker',
     ];
 
+    /**
+     * @var string[] Top-level keys a working state stored before 3.28.0 and never stores again: the admin stamps and the
+     *      list of owner rows another account typed. Every slice write sends them as null (deleting them);
+     *      `app:agent:working-state:remove-retired-keys` removes them from every conversation.
+     */
+    public const array RETIRED_REPOSITORY_KEYS = ['adminOperatedOwnerMessages', 'otherAccountWrittenOwnerMessageIndexes'];
+
     /** @return array<string, mixed> */
     public function mapToRepository(): mixed
     {
@@ -584,8 +589,10 @@ class AgentWorkingState extends ValueObject
                 'securityFilteredOwnerMessageIndexes' => $this->securityFilteredOwnerMessageIndexes,
                 'platformWrittenOwnerMessageIndexes' => $this->platformWrittenOwnerMessageIndexes,
                 'voiceTranscriptOwnerMessageIndexes' => $this->voiceTranscriptOwnerMessageIndexes,
-                'otherAccountWrittenOwnerMessageIndexes' => $this->otherAccountWrittenOwnerMessageIndexes,
-                'adminOperatedOwnerMessages' => $this->getAdminOperatedOwnerMessages()->toRepositoryObject(),
+                // never stored (3.28.0): null deletes a list of 3.26.0 / 3.27.0
+                'otherAccountWrittenOwnerMessageIndexes' => null,
+                // never stored (execution state, 3.28.0): null deletes a value a slice wrote before
+                'adminOperatedOwnerMessages' => null,
                 'coldCapabilityDrops' => $this->getColdCapabilityDrops()->toRepositoryList(),
                 'compactionCoverMarker' => $this->compactionCoverMarker?->toRepositoryArray(),
                 default => throw new \InvalidArgumentException('Not a top-level key of the agent working state: ' . $key),
@@ -697,13 +704,8 @@ class AgentWorkingState extends ValueObject
             'intval',
             array_filter((array)($repoArray['voiceTranscriptOwnerMessageIndexes'] ?? []), 'is_numeric')
         ));
-        $this->otherAccountWrittenOwnerMessageIndexes = array_values(array_map(
-            'intval',
-            array_filter((array)($repoArray['otherAccountWrittenOwnerMessageIndexes'] ?? []), 'is_numeric')
-        ));
-        $this->adminOperatedOwnerMessages = is_array($repoArray['adminOperatedOwnerMessages'] ?? null) && $repoArray['adminOperatedOwnerMessages'] !== []
-            ? AdminOperatedOwnerMessages::fromRepositoryMap($repoArray['adminOperatedOwnerMessages'])
-            : null;
+        // a stored `otherAccountWrittenOwnerMessageIndexes` (3.26.0 / 3.27.0) is never read
+        // a stored `adminOperatedOwnerMessages` (written before 3.28.0) is never read: no stored record says an admin wrote
         $this->coldCapabilityDrops = AgentColdCapabilityDrops::fromRepositoryList(
             is_array($repoArray['coldCapabilityDrops'] ?? null) ? $repoArray['coldCapabilityDrops'] : []
         );

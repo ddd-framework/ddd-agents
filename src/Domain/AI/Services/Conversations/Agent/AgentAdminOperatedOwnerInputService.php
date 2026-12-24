@@ -9,8 +9,8 @@ use DDD\Domain\AI\Entities\Conversations\Agent\AgentWorkingState;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\OwnerDevice;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSources;
-use DDD\Domain\AI\Services\Conversations\AIConversationsService;
 use DDD\Domain\Common\Entities\Accounts\Account;
+use DDD\Infrastructure\Cache\Cache;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Infrastructure\Services\Service;
@@ -27,12 +27,22 @@ use DDD\Infrastructure\Services\Service;
  *
  * Override points (a same-path subclass): {@see findVerifiedAdminAccountOperatingCurrentRequest()} (an application
  * that recognises its operating admin otherwise), {@see isAdminAccountVerified()} (a narrower or wider admin rule),
- * {@see isHandlingAnHttpRequest()}, {@see isOwnerDeviceAdminOperable()}, {@see persistAdminOperatedOwnerMessagesSlice()}.
+ * {@see isHandlingAnHttpRequest()}, {@see isOwnerDeviceAdminOperable()}, {@see findStampsCache()}.
  */
 class AgentAdminOperatedOwnerInputService extends Service
 {
-    /** @var string The working-state slice the stamps are written to */
+    /** @var string The working-state key the stamps of this process live under (never stored since 3.28.0) */
     public const string WORKING_STATE_SLICE_KEY = 'adminOperatedOwnerMessages';
+
+    /** @var string The prefix of the cache key that carries a conversation's stamps to the worker (+ the conversation id) */
+    public const string CACHE_KEY_PREFIX = 'agents.adminOperatedOwnerInput.';
+
+    /**
+     * @var int The safety-net lifetime of a cache entry: the turn that answers a stamped row deletes its stamp
+     *      ({@see forgetStampsAnsweredByTurn()}); an entry nobody deletes (a crashed worker, a turn that parks for
+     *      background work) expires after this. Execution state, not a record.
+     */
+    public const int CACHE_TTL_SECONDS = 7200;
 
     /**
      * @var string[] The devices of rows the platform relays from another channel (a phone call, a chat connection, an
@@ -99,9 +109,10 @@ class AgentAdminOperatedOwnerInputService extends Service
     }
 
     /**
-     * Stamps the owner input `$ownerInputMessage` of `$conversation` as sent by the admin `$adminAccountId` and writes
-     * the slice. Nothing happens for a row without an index or id (not persisted, an ephemeral conversation) or a
-     * conversation without an id.
+     * Stamps the owner input `$ownerInputMessage` of `$conversation` as sent by the admin `$adminAccountId`: in this
+     * process on the conversation's working state, and for a worker in the shared cache for the life of the turn
+     * ({@see writeStampToCache()}). Nothing is stored in the database. Nothing happens for a row without an index or id
+     * (not persisted, an ephemeral conversation) or a conversation without an id.
      */
     public function stampOwnerInputOperatedByAdmin(AIConversation $conversation, AIConversationMessage $ownerInputMessage, int $adminAccountId): void
     {
@@ -113,15 +124,111 @@ class AgentAdminOperatedOwnerInputService extends Service
             (int)$ownerInputMessage->id,
             $adminAccountId
         );
-        $this->persistAdminOperatedOwnerMessagesSlice($conversation);
+        $this->writeStampToCache((int)$conversation->id, (int)$ownerInputMessage->indexInConversation, (int)$ownerInputMessage->id, $adminAccountId);
     }
 
-    /** Writes the stamps' working-state slice of `$conversation` (merged key by key onto the stored map). */
-    protected function persistAdminOperatedOwnerMessagesSlice(AIConversation $conversation): void
+    /**
+     * The admin account id stamped on the owner input at `$messageIndex` (id `$messageId`) of `$conversation`: this
+     * process's stamp, else the cache entry a dispatching process wrote. Null without a stamp — fail closed: an expired
+     * or deleted entry, a cache that is down or not shared with the worker, a recovered turn.
+     */
+    public function findAdminAccountIdOfOwnerInput(AIConversation $conversation, int $messageIndex, int $messageId): ?int
     {
-        /** @var AIConversationsService $aIConversationsService */
-        $aIConversationsService = DDDService::instance()->getService(AIConversationsService::class);
-        $aIConversationsService->persistAgentWorkingStateSlice($conversation, static::WORKING_STATE_SLICE_KEY);
+        $adminAccountId = $conversation->getAgentWorkingState()?->findAdminAccountIdOfOwnerMessage($messageIndex, $messageId);
+        if ($adminAccountId !== null || !isset($conversation->id)) {
+            return $adminAccountId;
+        }
+        $stamp = $this->readStampsFromCache((int)$conversation->id)[$messageIndex] ?? null;
+        return is_array($stamp) && (int)($stamp['messageId'] ?? 0) === $messageId && (int)($stamp['adminAccountId'] ?? 0) > 0
+            ? (int)$stamp['adminAccountId']
+            : null;
+    }
+
+    /**
+     * Deletes the stamps of the rows a finished turn answered (index at or below `$answeredUpToMessageIndex`) from the
+     * cache and from this process: execution state ends with the turn. A stamp of a newer row stays for its own turn.
+     */
+    public function forgetStampsAnsweredByTurn(AIConversation $conversation, int $answeredUpToMessageIndex): void
+    {
+        $agentWorkingState = $conversation->getAgentWorkingState();
+        if ($agentWorkingState?->adminOperatedOwnerMessages !== null) {
+            foreach ($agentWorkingState->adminOperatedOwnerMessages->getElements() as $adminOperatedOwnerMessage) {
+                if ($adminOperatedOwnerMessage->messageIndex <= $answeredUpToMessageIndex) {
+                    $agentWorkingState->adminOperatedOwnerMessages->remove($adminOperatedOwnerMessage);
+                }
+            }
+        }
+        if (!isset($conversation->id)) {
+            return;
+        }
+        $stamps = $this->readStampsFromCache((int)$conversation->id);
+        if ($stamps === []) {
+            return;
+        }
+        $remainingStamps = array_filter($stamps, static fn (int $messageIndex): bool => $messageIndex > $answeredUpToMessageIndex, ARRAY_FILTER_USE_KEY);
+        if (count($remainingStamps) !== count($stamps)) {
+            $this->writeStampsToCache((int)$conversation->id, $remainingStamps);
+        }
+    }
+
+    /** Adds one stamp to the conversation's cache entry (read, add, write; the TTL restarts) */
+    protected function writeStampToCache(int $conversationId, int $messageIndex, int $messageId, int $adminAccountId): void
+    {
+        $stamps = $this->readStampsFromCache($conversationId);
+        $stamps[$messageIndex] = ['messageId' => $messageId, 'adminAccountId' => $adminAccountId];
+        $this->writeStampsToCache($conversationId, $stamps);
+    }
+
+    /**
+     * The conversation's stamps in the cache, message index => [messageId, adminAccountId]; empty on a miss or a cache
+     * error (fail closed).
+     *
+     * @return array<int, array{messageId: int, adminAccountId: int}>
+     */
+    protected function readStampsFromCache(int $conversationId): array
+    {
+        $stampsCache = $this->findStampsCache();
+        if ($stampsCache === null) {
+            return [];
+        }
+        try {
+            $stamps = $stampsCache->get(static::CACHE_KEY_PREFIX . $conversationId);
+        } catch (\Throwable) {
+            return [];
+        }
+        return is_array($stamps) ? $stamps : [];
+    }
+
+    /**
+     * Writes the conversation's stamps (empty = deletes the entry). A cache error is swallowed: the fact is lost and
+     * reads as "no admin".
+     *
+     * @param array<int, array{messageId: int, adminAccountId: int}> $stamps
+     */
+    protected function writeStampsToCache(int $conversationId, array $stamps): void
+    {
+        $stampsCache = $this->findStampsCache();
+        if ($stampsCache === null) {
+            return;
+        }
+        try {
+            if ($stamps === []) {
+                $stampsCache->delete(static::CACHE_KEY_PREFIX . $conversationId);
+                return;
+            }
+            $stampsCache->set(static::CACHE_KEY_PREFIX . $conversationId, $stamps, static::CACHE_TTL_SECONDS);
+        } catch (\Throwable) {
+        }
+    }
+
+    /**
+     * The cache the stamps travel in: the `redis` group, shared by the web processes and the workers. Null without that
+     * group — never another group, which may write to disk: the stamp then lives in this process only and a worker
+     * reads "no admin".
+     */
+    protected function findStampsCache(): ?Cache
+    {
+        return Cache::isGroupConfigured(Cache::CACHE_GROUP_REDIS) ? Cache::instance(Cache::CACHE_GROUP_REDIS) : null;
     }
 
     /**

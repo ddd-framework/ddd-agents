@@ -55,12 +55,23 @@ if ($agentToolCallProvenance->isCausedByAdmin()) {
   (`AIConversationAgentService::driveConversation()`: the admin console, a customer drive under an admin login or an
   impersonation), the start signal of a signal-only drive, a signal the client posts
   (`AIConversationTurnSignalsService::injectSignal()`, a widget click; a source with `isPostedByTheClient()`). The
-  stamp is `AgentWorkingState::$adminOperatedOwnerMessages` (`AdminOperatedOwnerMessages` of
-  `AdminOperatedOwnerMessage`: row index, row id, admin account id; `AgentWorkingState::getAdminOperatedOwnerMessages()`
-  gives the set, empty when none), its own working-state slice
-  (`AgentAdminOperatedOwnerInputService::WORKING_STATE_SLICE_KEY`), stored as a map keyed by the index and merged key
-  by key. `AgentWorkingState::markOwnerMessageOperatedByAdmin()` / `AgentWorkingState::findAdminAccountIdOfOwnerMessage()` write and read
-  it; only `AgentAdminOperatedOwnerInputService::stampOwnerInputOperatedByAdmin()` stamps.
+  stamp is EXECUTION STATE, never stored (3.28.0): `AgentWorkingState::$adminOperatedOwnerMessages`
+  (`AdminOperatedOwnerMessages` of `AdminOperatedOwnerMessage`: row index, row id, admin account id;
+  `AgentWorkingState::getAdminOperatedOwnerMessages()`) holds it in the process that appended the row, and the shared
+  cache carries it to the worker for the life of the turn: one entry per conversation in the `redis` cache group
+  (`AgentAdminOperatedOwnerInputService::CACHE_KEY_PREFIX` + the conversation id, a safety-net TTL of
+  `AgentAdminOperatedOwnerInputService::CACHE_TTL_SECONDS`, 2 h), deleted for the rows a finished turn answered
+  (`AgentAdminOperatedOwnerInputService::forgetStampsAnsweredByTurn()`, called at the turn end of the release; a turn
+  that waits for its sub-agents keeps it). `AgentAdminOperatedOwnerInputService::findAdminAccountIdOfOwnerInput()` reads
+  this process's copy, then the cache. Fail closed: no `redis` group (no other group is used, it may write to disk), a
+  cache error, an expired or deleted entry, a turn recovered after a crash, a message the running turn absorbed after the
+  entry was deleted — all read "no admin". `AgentWorkingState::markOwnerMessageOperatedByAdmin()` /
+  `AgentWorkingState::findAdminAccountIdOfOwnerMessage()` write and read the process copy; only
+  `AgentAdminOperatedOwnerInputService::stampOwnerInputOperatedByAdmin()` stamps. Nothing in the package restricts on
+  the stamp: a message an admin typed has the effect of the customer's own (orders, consents, names SEND_BY_RULE
+  recipients); `isCausedByAdmin()` is a hook for applications. The way the message came stays on the row
+  (`OwnerDevice`, e.g. the admin console) — which admin typed it does not. A working state stored before 3.28.0 that
+  still holds the key is never read; `app:agent:working-state:remove-retired-keys` removes it.
 - **Who counts as the admin.** `AgentAdminOperatedOwnerInputService::findAdminAccountIdOperatingCurrentRequest()`: in
   an HTTP request, the impersonating admin (`AuthService::getAdminAccountOrNull()`), else the authenticated account when
   it is itself an admin, both only with `isAdminWithAccessToAllResources()`. An admin in a conversation of their own account

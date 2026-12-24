@@ -496,11 +496,13 @@ class AgentToolCallProvenance extends ValueObject implements MCPServerProvidedIn
      *
      * - The click on a stored step: the admin recorded for the click ({@see recordOwnerClickByAdmin()}), else null.
      * - A call of the agent: the owner input that caused the call ({@see findOwnerInputCausingCall()}) — the turn's
-     *   owner message, or a newer owner or platform signal before the call — and its stamp in the conversation's
-     *   working state ({@see AgentWorkingState::findAdminAccountIdOfOwnerMessage()}), matched by index AND row id.
+     *   owner message, or a newer owner or platform signal before the call — and its stamp, matched by index AND row id:
+     *   this process's stamp on the working state, else the short-lived cache entry of the turn
+     *   ({@see AgentAdminOperatedOwnerInputService::findAdminAccountIdOfOwnerInput()}; nothing of it is stored).
      * - Null: an eval-harness call, a direct call without the agent, a call in a sub-agent, a scheduled run, a row
      *   relayed from a phone call, a chat connection or an external agent, a conversation or row without a stamp (also
-     *   every row written before the stamp existed), a later owner message nobody stamped, a call without a source.
+     *   every row written before the stamp existed), a later owner message nobody stamped, a call without a source, a
+     *   stamp the finished turn deleted or that expired, a turn recovered after a crash (fail closed).
      */
     public function getAdminAccountId(): ?int
     {
@@ -524,7 +526,10 @@ class AgentToolCallProvenance extends ValueObject implements MCPServerProvidedIn
         ) {
             return null;
         }
-        return $conversation->getAgentWorkingState()?->findAdminAccountIdOfOwnerMessage(
+        /** @var AgentAdminOperatedOwnerInputService $agentAdminOperatedOwnerInputService */
+        $agentAdminOperatedOwnerInputService = DDDService::instance()->getService(AgentAdminOperatedOwnerInputService::class);
+        return $agentAdminOperatedOwnerInputService->findAdminAccountIdOfOwnerInput(
+            $conversation,
             (int)$ownerInputMessage->indexInConversation,
             (int)$ownerInputMessage->id
         );

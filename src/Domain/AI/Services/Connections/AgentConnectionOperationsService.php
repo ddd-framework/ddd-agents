@@ -1503,9 +1503,9 @@ class AgentConnectionOperationsService
 
     /**
      * The mail addresses (lower case) in the owner's own text rows up to the turn's owner message — never a row the
-     * platform wrote for the owner, one the injection check blocked or one another account typed
-     * ({@see \DDD\Domain\AI\Entities\Conversations\Agent\AgentWorkingState::$otherAccountWrittenOwnerMessageIndexes}).
-     * A row a verified admin typed while operating the session counts like the owner's own.
+     * platform wrote for the owner or one the injection check blocked. A row any account that may write in the
+     * conversation typed (a colleague the application's write rule lets in, an admin operating the session) counts like
+     * the owner's own.
      *
      * @return string[]
      */
@@ -1525,12 +1525,10 @@ class AgentConnectionOperationsService
             if ($rowIndex === null || $rowIndex > (int)$ownerMessageIndex || !$row->isOwnerText()) {
                 continue;
             }
-            // a row the platform wrote, one the injection check blocked or one another account typed: no address the
-            // owner wrote. A row a verified admin typed while operating the session (impersonation, the admin's own
-            // conversation) counts like the owner's own: the admin stamp only records who typed
+            // a row the platform wrote or one the injection check blocked: no address of an order. A row any account
+            // that may write in the conversation typed (the owner, a colleague, an admin) names its recipient
             if ($agentWorkingState !== null
-                && (in_array($rowIndex, $agentWorkingState->platformWrittenOwnerMessageIndexes, true) || $agentWorkingState->isOwnerMessageSecurityFiltered($rowIndex)
-                    || $agentWorkingState->isOwnerMessageWrittenByOtherAccount($rowIndex))
+                && (in_array($rowIndex, $agentWorkingState->platformWrittenOwnerMessageIndexes, true) || $agentWorkingState->isOwnerMessageSecurityFiltered($rowIndex))
             ) {
                 continue;
             }

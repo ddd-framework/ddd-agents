@@ -11,7 +11,7 @@ use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
  * The stamp "a verified admin sent this owner input" on the working state: one entry per row index with the row's id
- * and the admin's account id, stored as a map merged key by key, read only for the row it names.
+ * and the admin's account id, read only for the row it names — execution state of this process, never stored (3.28.0).
  */
 class AgentWorkingStateAdminOperatedOwnerMessagesTest extends UnitTestCase
 {
@@ -35,52 +35,19 @@ class AgentWorkingStateAdminOperatedOwnerMessagesTest extends UnitTestCase
         self::assertSame(11, $agentWorkingState->findAdminAccountIdOfOwnerMessage(4, 104));
     }
 
-    public function testTheStampRoundTripsAsAMapKeyedByTheRowIndex(): void
+    public function testTheStampIsNeverWrittenAndAStoredOneIsNeverRead(): void
     {
         $agentWorkingState = new AgentWorkingState();
         $agentWorkingState->markOwnerMessageOperatedByAdmin(0, 100, 9);
-        $agentWorkingState->markOwnerMessageOperatedByAdmin(7, 107, 9);
 
-        $sliceJson = (string)json_encode($agentWorkingState->buildSlice(AgentAdminOperatedOwnerInputService::WORKING_STATE_SLICE_KEY));
-        self::assertSame(
-            '{"adminOperatedOwnerMessages":{"0":{"messageId":100,"adminAccountId":9},"7":{"messageId":107,"adminAccountId":9}}}',
-            $sliceJson,
-            'an object keyed by the index, also for index 0: the merge patch adds keys instead of replacing a list'
-        );
+        // execution state only: the repository shape carries the key as null, which deletes a value stored before
+        self::assertSame(['adminOperatedOwnerMessages' => null], $agentWorkingState->buildSlice(AgentAdminOperatedOwnerInputService::WORKING_STATE_SLICE_KEY));
+        self::assertNull($agentWorkingState->mapToRepository()['adminOperatedOwnerMessages']);
 
         $rehydratedWorkingState = new AgentWorkingState();
-        $rehydratedWorkingState->mapFromRepository(json_decode((string)json_encode($agentWorkingState->mapToRepository()), true));
-        self::assertSame(9, $rehydratedWorkingState->findAdminAccountIdOfOwnerMessage(0, 100));
-        self::assertSame(9, $rehydratedWorkingState->findAdminAccountIdOfOwnerMessage(7, 107));
-    }
-
-    public function testAnEmptySetIsWrittenAsAnEmptyObjectThatChangesNothing(): void
-    {
-        $sliceJson = (string)json_encode((new AgentWorkingState())->buildSlice(AgentAdminOperatedOwnerInputService::WORKING_STATE_SLICE_KEY));
-        self::assertSame('{"adminOperatedOwnerMessages":{}}', $sliceJson);
-    }
-
-    public function testAStateWithoutTheSliceOrWithBrokenEntriesReadsAsNoStamp(): void
-    {
-        $agentWorkingState = new AgentWorkingState();
-        $agentWorkingState->mapFromRepository(['platformWrittenOwnerMessageIndexes' => [4]]);
-        self::assertNull($agentWorkingState->adminOperatedOwnerMessages, 'a state persisted before the stamp existed');
-        self::assertNull($agentWorkingState->findAdminAccountIdOfOwnerMessage(4, 104));
-
-        $agentWorkingState->mapFromRepository(null);
-        self::assertNull($agentWorkingState->findAdminAccountIdOfOwnerMessage(4, 104));
-
-        $agentWorkingState->mapFromRepository(['adminOperatedOwnerMessages' => [
-            '3' => ['messageId' => 103, 'adminAccountId' => 9],
-            'x' => ['messageId' => 1, 'adminAccountId' => 9],
-            '5' => ['messageId' => 0, 'adminAccountId' => 9],
-            '6' => ['messageId' => 106],
-            '8' => 'broken',
-        ]]);
-        self::assertInstanceOf(AdminOperatedOwnerMessages::class, $agentWorkingState->adminOperatedOwnerMessages);
-        self::assertSame(1, $agentWorkingState->adminOperatedOwnerMessages->count(), 'only a complete entry is a stamp');
-        self::assertSame(9, $agentWorkingState->findAdminAccountIdOfOwnerMessage(3, 103));
-        self::assertNull($agentWorkingState->findAdminAccountIdOfOwnerMessage(6, 106));
+        $rehydratedWorkingState->mapFromRepository(['adminOperatedOwnerMessages' => ['3' => ['messageId' => 103, 'adminAccountId' => 9]]]);
+        self::assertNull($rehydratedWorkingState->adminOperatedOwnerMessages, 'a stamp stored before 3.28.0 is ignored');
+        self::assertNull($rehydratedWorkingState->findAdminAccountIdOfOwnerMessage(3, 103));
     }
 
     public function testTheStampIsAWorkingStateSliceOfItsOwn(): void
@@ -90,5 +57,6 @@ class AgentWorkingStateAdminOperatedOwnerMessagesTest extends UnitTestCase
         $agentWorkingState->markOwnerMessageOperatedByAdmin(4, 104, 9);
         $agentWorkingState->markOwnerMessageWrittenByPlatform(4);
         self::assertSame(['platformWrittenOwnerMessageIndexes' => [4]], $agentWorkingState->buildSlice('platformWrittenOwnerMessageIndexes'), 'the platform-written marker is another slice');
+        self::assertNotContains('adminOperatedOwnerMessages', array_keys(array_filter($agentWorkingState->mapToRepository(), static fn (mixed $value): bool => $value !== null)));
     }
 }

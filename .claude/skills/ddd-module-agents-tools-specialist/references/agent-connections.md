@@ -128,17 +128,15 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   `AgentConnectionOperationsService::SEND_BY_RULE_NOT_COVERED_UNTRUSTED_READ`), so the agent can tell the owner why and
   what lets the next send run (typing the address). Up to 3.25.0 a conversation others read never covered an outside
   recipient (`isReadByOthers()`, kept but no longer read by the rule; an application's override of it no longer
-  changes the rule). Rows that are no order of the owner never count: a row the platform wrote, one the injection check
-  blocked, and one ANOTHER ACCOUNT typed — an application whose
-  owner rule lets a parent account or a colleague write into a conversation (`AgentAccountRightsService::applyAccountReadRightsOfReader()`)
-  gets such rows marked at the customer drive when the signed-in account is not the conversation's
-  (`AIConversationAgentService::isOwnerRowWrittenByOtherAccount()`, `AgentWorkingState::$otherAccountWrittenOwnerMessageIndexes`,
-  `AgentWorkingState::markOwnerMessageWrittenByOtherAccount()`, `AgentWorkingState::isOwnerMessageWrittenByOtherAccount()`);
-  such a row also starts no owner's explicit request (`AgentConnectionOperation::isOwnerRequestCandidate()`). Rows
-  written before 3.26.0 carry no mark. A row a verified admin typed while operating the session (impersonation, an
-  admin login on the owner's session, the admin's own conversation, since 3.27.0 the admin console) counts like the owner's own: the admin stamp
-  (`AgentWorkingState::findAdminAccountIdOfOwnerMessage()`) only records who typed, and such a row never carries the other-account mark (3.26.2; 3.26.0 skipped every stamped row, 3.26.1 those of an admin who is not the conversation's account). An application with a write path outside the customer drive overrides
-  `findReasonSendByRuleDoesNotCover()`.
+  changes the rule). Rows that are no order never count: a row the platform wrote and one the injection check
+  blocked. A row any account that may write in the conversation typed counts like the owner's own — a colleague or a
+  parent account an application's write rule lets in (`AgentAccountRightsService::applyAccountReadRightsOfReader()`),
+  an admin operating the session (impersonation, an admin login, the admin console since 3.27.0). History: 3.26.0
+  marked rows another account typed and 3.26.0 / 3.26.1 skipped admin rows; since 3.28.0 nothing is marked
+  (`AgentWorkingState::markOwnerMessageWrittenByOtherAccount()` and `AgentWorkingState::isOwnerMessageWrittenByOtherAccount()`
+  are deprecated no-ops, `AgentWorkingState::$otherAccountWrittenOwnerMessageIndexes` is never stored; the same holds
+  for the owner's explicit request, `AgentConnectionOperation::isOwnerRequestCandidate()`, as before 3.26.0). An
+  application with a write path outside the customer drive overrides `findReasonSendByRuleDoesNotCover()`.
 - **Reach.** The owner of a mode-1 connection; anyone else only through an active release to an agent space the
   application says the account belongs to (`isAccountMemberOfAgentSpace()`, fail closed; the list of usable
   connections and the access of one connection ask the bulk hook `findMemberAgentSpaceIds()` once for every released

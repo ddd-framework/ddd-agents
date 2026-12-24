@@ -3665,6 +3665,46 @@ class AIConversationsService extends EntitiesService
         return EntityManagerFactory::getDialect()->jsonUpdate('`agentWorkingState`')->mergePatch(':slice')->toSql();
     }
 
+    /**
+     * How many conversations with an id from `$fromConversationId` to `$toConversationId` (both included) hold a key of
+     * {@see AgentWorkingState::RETIRED_REPOSITORY_KEYS} in their stored working state.
+     */
+    public function countConversationsHoldingRetiredWorkingStateKeys(int $fromConversationId, int $toConversationId): int
+    {
+        return (int)EntityManagerFactory::getInstance()->getConnection()->fetchOne(
+            'SELECT COUNT(*) FROM `' . DBAIConversationModel::getTableName() . '`'
+            . ' WHERE `id` BETWEEN :fromId AND :toId AND ' . self::buildRetiredWorkingStateKeysHeldSql(),
+            ['fromId' => $fromConversationId, 'toId' => $toConversationId]
+        );
+    }
+
+    /**
+     * Removes the keys of {@see AgentWorkingState::RETIRED_REPOSITORY_KEYS} from the stored working state of every
+     * conversation with an id from `$fromConversationId` to `$toConversationId` (both included) that holds one — ONE
+     * statement, the keys only (a JSON merge patch with null values): the rest of the state is never loaded or written,
+     * so a turn writing its own slices at the same time loses nothing. Returns the number of rows changed. Safe to repeat.
+     */
+    public function removeRetiredWorkingStateKeysInIdWindow(int $fromConversationId, int $toConversationId): int
+    {
+        $retiredKeysPatch = array_fill_keys(AgentWorkingState::RETIRED_REPOSITORY_KEYS, null);
+        return (int)EntityManagerFactory::getInstance()->getConnection()->executeStatement(
+            'UPDATE `' . DBAIConversationModel::getTableName() . '`'
+            . ' SET `agentWorkingState` = ' . self::buildAgentWorkingStateMergePatchSql()
+            . ' WHERE `id` BETWEEN :fromId AND :toId AND ' . self::buildRetiredWorkingStateKeysHeldSql(),
+            ['slice' => (string)json_encode($retiredKeysPatch), 'fromId' => $fromConversationId, 'toId' => $toConversationId]
+        );
+    }
+
+    /** The SQL condition "the stored working state holds at least one key of {@see AgentWorkingState::RETIRED_REPOSITORY_KEYS}" */
+    protected static function buildRetiredWorkingStateKeysHeldSql(): string
+    {
+        $keyHeldConditions = [];
+        foreach (AgentWorkingState::RETIRED_REPOSITORY_KEYS as $retiredKey) {
+            $keyHeldConditions[] = 'NOT (' . self::buildAgentWorkingStateKeyIsUnsetSql($retiredKey) . ')';
+        }
+        return '(' . implode(' OR ', $keyHeldConditions) . ')';
+    }
+
     /** The SQL condition "the working state carries no value under this top-level key": the key is absent or JSON null. */
     protected static function buildAgentWorkingStateKeyIsUnsetSql(string $workingStateKey): string
     {
@@ -3692,6 +3732,13 @@ class AIConversationsService extends EntitiesService
         AgentBackgroundToolCallWriteGuard::assertNoConversationWrite(__FUNCTION__);
         if (!isset($conversation->id)) {
             return;
+        }
+        // the keys a working state carried before 3.28.0 and never stores again leave the column with this write (null
+        // deletes a key): the admin stamps and the list of rows another account typed
+        if ($slice !== []) {
+            foreach (AgentWorkingState::RETIRED_REPOSITORY_KEYS as $retiredKey) {
+                $slice[$retiredKey] ??= null;
+            }
         }
         $parameters = [
             'slice' => (string)json_encode($slice, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),

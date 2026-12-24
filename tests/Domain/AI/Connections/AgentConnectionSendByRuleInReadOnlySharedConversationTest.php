@@ -102,23 +102,19 @@ class AgentConnectionSendByRuleInReadOnlySharedConversationTest extends TestCase
         self::assertSame($refusal, $service->append($refusal, null));
     }
 
-    public function testAnAddressAnotherAccountTypedIntoTheConversationIsNoOwnersAddress(): void
+    public function testAnAddressAnotherAccountTypedIntoTheConversationNamesItsRecipient(): void
     {
-        // an application whose write rule lets a parent account write into the conversation: the row is marked
+        // an application whose write rule lets a colleague or a parent account write here: the row counts like the
+        // owner's own, nothing is marked (3.28.0)
         $agentConnectionOperation = $this->buildSend('an ' . self::ADDRESS);
-        $agentWorkingState = $agentConnectionOperation->callProvenance->conversation->getOrCreateAgentWorkingState();
-        $agentWorkingState->markOwnerMessageWrittenByOtherAccount(1);
-        self::assertSame([], $this->buildService()->findAddressesNamedByOwner($agentConnectionOperation));
-        self::assertSame(
-            AgentConnectionOperationsService::SEND_BY_RULE_NOT_COVERED_RECIPIENT_NOT_TYPED_BY_OWNER,
-            $this->buildService()->findReasonOfRule($agentConnectionOperation)
-        );
+        $agentConnectionOperation->callProvenance->conversation->getOrCreateAgentWorkingState()->markOwnerMessageWrittenByOtherAccount(1);
+        self::assertSame([self::ADDRESS], $this->buildService()->findAddressesNamedByOwner($agentConnectionOperation));
+        self::assertNull($this->buildService()->findReasonOfRule($agentConnectionOperation));
+        self::assertNull($agentConnectionOperation->callProvenance->conversation->getAgentWorkingState()->mapToRepository()['otherAccountWrittenOwnerMessageIndexes'], 'nothing is stored');
 
-        // the mark survives the working state's round trip through the database
         $restoredWorkingState = new AgentWorkingState();
-        $restoredWorkingState->mapFromRepository($agentWorkingState->mapToRepository());
-        self::assertTrue($restoredWorkingState->isOwnerMessageWrittenByOtherAccount(1));
-        self::assertFalse($restoredWorkingState->isOwnerMessageWrittenByOtherAccount(0));
+        $restoredWorkingState->mapFromRepository(['otherAccountWrittenOwnerMessageIndexes' => [1]]);
+        self::assertFalse($restoredWorkingState->isOwnerMessageWrittenByOtherAccount(1), 'a list stored by 3.26.0 is never read');
     }
 
     public function testAnAddressAnImpersonatingAdminTypedIsCoveredLikeTheOwnersOwn(): void

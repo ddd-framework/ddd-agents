@@ -91,7 +91,7 @@ class AgentAdminOperatedOwnerInputServiceTest extends UnitTestCase
         self::assertNull($agentAdminOperatedOwnerInputService->findAdminAccountIdOfInjectedSignal('NO_SUCH_SOURCE', null), 'an unknown source');
     }
 
-    public function testTheStampNamesThePersistedRowAndWritesTheSlice(): void
+    public function testTheStampLivesInThisProcessAndInTheCacheNeverInTheStoredWorkingState(): void
     {
         $agentAdminOperatedOwnerInputService = $this->buildService();
         $conversation = new AIConversation();
@@ -101,14 +101,48 @@ class AgentAdminOperatedOwnerInputServiceTest extends UnitTestCase
         $ownerRow->id = 104;
 
         $agentAdminOperatedOwnerInputService->stampOwnerInputOperatedByAdmin($conversation, $ownerRow, self::ADMIN_ACCOUNT_ID);
-        self::assertSame(self::ADMIN_ACCOUNT_ID, $conversation->getAgentWorkingState()?->findAdminAccountIdOfOwnerMessage(4, 104));
-        self::assertSame([70], $agentAdminOperatedOwnerInputService->persistedConversationIds);
+        self::assertSame(self::ADMIN_ACCOUNT_ID, $agentAdminOperatedOwnerInputService->findAdminAccountIdOfOwnerInput($conversation, 4, 104));
+        self::assertSame([4 => ['messageId' => 104, 'adminAccountId' => self::ADMIN_ACCOUNT_ID]], $agentAdminOperatedOwnerInputService->cachedStampsByConversationId[70]);
+        self::assertSame(['adminOperatedOwnerMessages' => null], $conversation->getAgentWorkingState()->buildSlice('adminOperatedOwnerMessages'), 'nothing about an admin is stored');
+        self::assertArrayNotHasKey('adminOperatedOwnerMessages', array_filter($conversation->getAgentWorkingState()->mapToRepository(), static fn (mixed $value): bool => $value !== null));
 
         $unpersistedRow = AIConversationMessage::newInstance();
         $unpersistedRow->indexInConversation = 5;
         $agentAdminOperatedOwnerInputService->stampOwnerInputOperatedByAdmin($conversation, $unpersistedRow, self::ADMIN_ACCOUNT_ID);
-        self::assertSame([70], $agentAdminOperatedOwnerInputService->persistedConversationIds, 'a row without an id is not stamped');
-        self::assertSame(1, $conversation->getAgentWorkingState()?->getAdminOperatedOwnerMessages()->count());
+        self::assertCount(1, $agentAdminOperatedOwnerInputService->cachedStampsByConversationId[70], 'a row without an id is not stamped');
+    }
+
+    public function testAWorkerFindsTheStampInTheCacheAndTheFinishedTurnDeletesIt(): void
+    {
+        $agentAdminOperatedOwnerInputService = $this->buildService();
+        $dispatchingConversation = new AIConversation();
+        $dispatchingConversation->id = 70;
+        foreach ([[4, 104], [9, 109]] as [$messageIndex, $messageId]) {
+            $ownerRow = AIConversationMessage::newInstance();
+            $ownerRow->indexInConversation = $messageIndex;
+            $ownerRow->id = $messageId;
+            $agentAdminOperatedOwnerInputService->stampOwnerInputOperatedByAdmin($dispatchingConversation, $ownerRow, self::ADMIN_ACCOUNT_ID);
+        }
+
+        // the worker loads the conversation fresh: no stamp on its working state, the cache carries it
+        $workerConversation = new AIConversation();
+        $workerConversation->id = 70;
+        self::assertSame(self::ADMIN_ACCOUNT_ID, $agentAdminOperatedOwnerInputService->findAdminAccountIdOfOwnerInput($workerConversation, 4, 104));
+        self::assertNull($agentAdminOperatedOwnerInputService->findAdminAccountIdOfOwnerInput($workerConversation, 4, 999), 'another row at the index');
+
+        $agentAdminOperatedOwnerInputService->forgetStampsAnsweredByTurn($workerConversation, 4);
+        self::assertNull($agentAdminOperatedOwnerInputService->findAdminAccountIdOfOwnerInput($workerConversation, 4, 104), 'the answered row: execution state ended');
+        self::assertSame(self::ADMIN_ACCOUNT_ID, $agentAdminOperatedOwnerInputService->findAdminAccountIdOfOwnerInput($workerConversation, 9, 109), 'a newer row waits for its own turn');
+
+        $agentAdminOperatedOwnerInputService->forgetStampsAnsweredByTurn($workerConversation, 9);
+        self::assertArrayNotHasKey(70, $agentAdminOperatedOwnerInputService->cachedStampsByConversationId, 'the entry is deleted');
+    }
+
+    public function testAMissIsNoAdmin(): void
+    {
+        $conversation = new AIConversation();
+        $conversation->id = 71;
+        self::assertNull($this->buildService()->findAdminAccountIdOfOwnerInput($conversation, 4, 104));
     }
 
     protected function buildService(): AgentAdminOperatedOwnerInputServiceDouble

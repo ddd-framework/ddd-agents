@@ -65,7 +65,8 @@ own root customer dialog with the same key, no purpose, no initiator, not closed
    then `recordInboundMessageActivity()` stamps `lastInboundMessageAt`. When a verified admin operates the session of
    the request (`AgentAdminOperatedOwnerInputService::findAdminAccountIdOfDriveOwnerInput()`, decided before the admin
    scope switches to the owner), the owner's row — on a signal-only start the start signal — is stamped with the
-   admin's account id (`AgentWorkingState::$adminOperatedOwnerMessages`), read by a tool as
+   admin's account id for the life of the turn (execution state in this process and the shared cache, never stored;
+   `AgentWorkingState::$adminOperatedOwnerMessages`), read by a tool as
    `AgentToolCallProvenance::isCausedByAdmin()` (`ddd-module-agents-tools-specialist` ›
    call-context-and-agent-space-defaults.md).
 5a. The host's hook `beforeTurnOfDriveIsDispatched($conversation, $driveRequest, $isNewConversation)` (a same-path

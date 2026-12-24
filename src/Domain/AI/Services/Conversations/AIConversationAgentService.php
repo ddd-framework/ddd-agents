@@ -1963,15 +1963,6 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
                     if ($adminAccountIdOfOwnerInput !== null) {
                         $this->agentAdminOperatedOwnerInputService()->stampOwnerInputOperatedByAdmin($conversation, $userMessage, $adminAccountIdOfOwnerInput);
                     }
-                    // the row another account typed (an application's write rule that lets a parent account or a
-                    // colleague write here): no order of the owner — never a recipient for SEND_BY_RULE, never the
-                    // owner's explicit request
-                    if ($this->isOwnerRowWrittenByOtherAccount($conversation, $driveRequest->isAdmin, $messageWrittenByPlatform, $adminAccountIdOfOwnerInput)
-                        && isset($userMessage->indexInConversation)
-                    ) {
-                        $conversation->getOrCreateAgentWorkingState()->markOwnerMessageWrittenByOtherAccount((int)$userMessage->indexInConversation);
-                        $aIConversationsService->persistAgentWorkingStateSlice($conversation, 'otherAccountWrittenOwnerMessageIndexes');
-                    }
                     // An EXPLICIT continuation of a finished delegation child (admin
                     // Continue / Edit, a customer drive of the child) opens the sub-agent's next run right after its
                     // message landed — the run on the record, its deadline row, the child re-armed (the machine claim
@@ -2088,21 +2079,6 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
     }
 
     /**
-     * Whether the owner-role row of a customer drive was typed by another account than the conversation's own: the
-     * signed-in account is not the conversation's account (an application whose write rule lets a parent account or a
-     * colleague write here). An admin drive (impersonation), a row the platform wrote and a row a verified admin typed
-     * are marked their own way.
-     */
-    protected function isOwnerRowWrittenByOtherAccount(AIConversation $conversation, bool $isAdminDrive, bool $messageWrittenByPlatform, ?int $adminAccountIdOfOwnerInput): bool
-    {
-        if ($isAdminDrive || $messageWrittenByPlatform || $adminAccountIdOfOwnerInput !== null || !isset($conversation->accountId)) {
-            return false;
-        }
-        $signedInAccount = AuthService::instance()->getAccount();
-        return $signedInAccount !== null && isset($signedInAccount->id) && (int)$signedInAccount->id !== (int)$conversation->accountId;
-    }
-
-    /**
      * The admin account id the owner input of a drive is stamped with
      * ({@see AgentAdminOperatedOwnerInputService::findAdminAccountIdOfDriveOwnerInput()}); null when no verified admin
      * operates the drive. Called before the admin scope switches the authenticated account to the owner.
@@ -2167,7 +2143,8 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             maxStepsPerTurn: $maxStepsPerTurn,
             supportOverride: $supportOverride,
             runSettingsOverride: $runSettingsOverride,
-            // the admin console is the platform's own channel — an admin types here, never the owner from a device
+            // the way the message came: the admin console (informs, never restricts — the message counts like the
+            // customer's own); which admin typed it is never stored
             ownerDevice: OwnerDevice::adminConsole(),
             messageWrittenByPlatform: $this->marksAdminConsoleRowsAsWrittenByPlatform()
         );
@@ -3692,6 +3669,8 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             $this->appendStallGiveUpReply($agentRun, $conversation, true);
         }
         if ($runRelease->turnEndOutcome !== null) {
+            // the admin stamps of the rows this turn answered end with it (execution state, never a record)
+            $this->forgetAdminStampsAnsweredByTurn($conversation, $runRelease);
             $aIConversationTurnEventsService->recordTurnEndEventOfRun($agentRun, $conversation, $runToken, $runRelease->turnEndOutcome, $runRelease->turnEndRecordedLate);
             // the outcome of an applied skill preload: did the turn call a tool of a preloaded skill (decision-stats "Preload outcomes (on)")
             DDDService::instance()->getService(AgentPreloadOutcomeRecorderService::class)->recordPreloadOutcomeOfCurrentTurn($conversation, $runToken);
@@ -3726,6 +3705,29 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             $aIConversationDelegationSpawnService->promoteQueuedDelegations($conversation->getTreeRootConversationId());
         }
         return $reFired;
+    }
+
+    /**
+     * Deletes the admin stamps of the owner inputs a finished turn answered: every stamped row up to the probe's index
+     * of the release (rows above it wait for the next turn), else up to the newest owner input the turn loaded. Never
+     * fails the release.
+     */
+    protected function forgetAdminStampsAnsweredByTurn(AIConversation $conversation, AgentRunRelease $runRelease): void
+    {
+        // a turn that waits for its sub-agents is not answered yet: the fold that continues it keeps the stamp (TTL)
+        if ($runRelease->turnEndOutcome === AIConversationTurnEvent::OUTCOME_WAITING_FOR_SUB_AGENTS) {
+            return;
+        }
+        $answeredUpToMessageIndex = $runRelease->waitingSignalProbeAboveIndex
+            ?? (isset($conversation->messages) && $conversation->messages instanceof AIConversationMessages ? $conversation->messages->getNewestInitiatorMessageIndex() : null);
+        if ($answeredUpToMessageIndex === null) {
+            return;
+        }
+        try {
+            $this->agentAdminOperatedOwnerInputService()->forgetStampsAnsweredByTurn($conversation, (int)$answeredUpToMessageIndex);
+        } catch (Throwable $forgetError) {
+            $this->aiTrace('turn.adminStamps.forgetFailed', ['conversationId' => $conversation->id ?? null, 'error' => $forgetError->getMessage()]);
+        }
     }
 
     /** The lost-wakeup probe of a release: a signal injected while the claim was held (no resume dispatched) still waits. */
