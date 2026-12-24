@@ -9,7 +9,7 @@ use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
  * The admin-written marker on the conversation's working state:
- * the owner-role rows an admin typed through the admin console are recorded by index, persisted in the
+ * the owner-role rows the platform wrote (a voice relay, an application's system message) are recorded by index, persisted in the
  * working-state JSON beside the security-filtered indexes, and never feed a website build. Beside them the
  * voice-transcript marker: the owner rows the voice session persisted (spoken, never screened).
  */

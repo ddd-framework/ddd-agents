@@ -74,7 +74,7 @@ The reads are fleet-wide: the trait's access hook refuses by default, the host o
 | model | any agent-eligible model | only the customer-selectable list |
 | truncate / branch | `$truncateFromIndex` | ignored |
 | sync or async | synchronous on an `IDLE` root; forced async when the conversation is not idle or is a sub-agent | always async |
-| owner device | `OwnerDevice::adminConsole()`, the message marked as written by the platform | the owner's device |
+| owner device | `OwnerDevice::adminConsole()` and the admin stamp; since 3.27.0 NOT marked as written by the platform (`AIConversationAgentService::marksAdminConsoleRowsAsWrittenByPlatform()`, false): the message orders and consents, names SEND_BY_RULE recipients and confirms a waiting step by a typed yes like the customer's own | the owner's device |
 
 The synchronous admin turn opens its own `ENVELOPE_AI_CONVERSATION_TURN` envelope and dispatches compaction instead
 of running it inline. `$compactionSettings` and `$contextRetentionSettings` let an admin start force low thresholds or

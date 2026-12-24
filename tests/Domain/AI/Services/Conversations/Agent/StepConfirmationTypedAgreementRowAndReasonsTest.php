@@ -99,6 +99,16 @@ class StepConfirmationTypedAgreementRowAndReasonsTest extends UnitTestCase
     }
 
     /** A compacted conversation's turn: only the owner's message (row 9) above the cover edge is loaded */
+    public function testAYesAnAdminTypedInTheAdminConsoleIsATypedAgreement(): void
+    {
+        $conversation = $this->buildConversation('ja');
+        $conversation->messages->getRowsSortedByIndex()[0]->ownerDevice = \DDD\Domain\AI\Entities\Conversations\Messages\OwnerDevice::adminConsole();
+        $agentWorkingState = new AgentWorkingState();
+        $agentWorkingState->markOwnerMessageOperatedByAdmin(9, 900, 99);
+        $conversation->agentWorkingState = $agentWorkingState;
+        self::assertNull(AgentStepConfirmationsService::findTypedAgreementOwnerRowRejection($conversation));
+    }
+
     protected function buildConversation(string $ownerMessage): AIConversation
     {
         $conversation = new AIConversation();

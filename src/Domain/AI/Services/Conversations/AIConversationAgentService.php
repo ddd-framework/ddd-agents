@@ -1949,8 +1949,9 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
                     $ownerRowSavedWallUs = microtime(true); // the turn-start stamps' precise origin (`created` has second precision)
                     // a USER message is turn-owing inbound — stamp activity + re-arm the idle-finalize cycle.
                     $aIConversationsService->recordInboundMessageActivity($conversation);
-                    // An owner-role row the PLATFORM wrote — an admin typing through the admin console, the voice model
-                    // relaying a caller's task — is marked as such:
+                    // An owner-role row the PLATFORM wrote — the voice model relaying a caller's task, an application's
+                    // own system message (an admin typing in the admin console only when the application asks for it,
+                    // marksAdminConsoleRowsAsWrittenByPlatform()) — is marked as such:
                     // a purpose that reads the owner's own words never takes it for them. The marker is per message and
                     // persisted — the drive scope is not stored anywhere.
                     if ($messageWrittenByPlatform && isset($userMessage->indexInConversation)) {
@@ -2168,8 +2169,20 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             runSettingsOverride: $runSettingsOverride,
             // the admin console is the platform's own channel — an admin types here, never the owner from a device
             ownerDevice: OwnerDevice::adminConsole(),
-            messageWrittenByPlatform: true
+            messageWrittenByPlatform: $this->marksAdminConsoleRowsAsWrittenByPlatform()
         );
+    }
+
+    /**
+     * Whether an owner row an admin types in the admin console is marked as written by the platform
+     * ({@see \DDD\Domain\AI\Entities\Conversations\Agent\AgentWorkingState::$platformWrittenOwnerMessageIndexes}). False:
+     * a message typed there has the effect of one the customer types — it orders and consents, names SEND_BY_RULE
+     * recipients and confirms a waiting step by a typed yes; the row keeps the admin-console device and the admin stamp
+     * as the record of who typed. An application that wants console rows kept out of the owner's orders returns true.
+     */
+    protected function marksAdminConsoleRowsAsWrittenByPlatform(): bool
+    {
+        return false;
     }
 
     /**

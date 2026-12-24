@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **A message an admin types in the admin console has the effect of one the customer types.** The admin console drive
+  (`AIConversationAgentService::driveAdminConversation()`) no longer marks its owner row as written by the platform
+  (`AgentWorkingState::$platformWrittenOwnerMessageIndexes`), so such a message now: names SEND_BY_RULE recipients
+  (`AgentConnectionOperationsService::findAddressesNamedByOwner()`), counts as the owner's order or consent of a step
+  (`OwnerConsentsService`, no `OWNER_ORDER_SKIP_WRITTEN_BY_PLATFORM`), is part of the consent dialogue
+  (`OwnerConsentsService::buildOwnerConsentDialogue()`) and confirms a waiting step by a typed yes
+  (`AgentStepConfirmationsService`, no `TYPED_AGREEMENT_SKIP_WRITTEN_BY_PLATFORM`). The row keeps the admin-console
+  device and the admin stamp as the record of who typed; nothing in the package restricts on the stamp. Rows the
+  platform itself writes (marked by an application, e.g. a voice relay or a system message) stay excluded. Override
+  point `AIConversationAgentService::marksAdminConsoleRowsAsWrittenByPlatform()` (true = the old behaviour). Rows
+  written before this version keep their mark.
+
 ## 3.26.2 (2026-12-24)
 
 ### Fixed

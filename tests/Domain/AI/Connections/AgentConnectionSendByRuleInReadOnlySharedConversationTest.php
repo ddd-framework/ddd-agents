@@ -141,6 +141,18 @@ class AgentConnectionSendByRuleInReadOnlySharedConversationTest extends TestCase
         self::assertNull($this->buildService()->findReasonOfRule($agentConnectionOperation));
     }
 
+    public function testAnAddressAnAdminTypedInTheAdminConsoleIsCoveredAndAPlatformRowIsNot(): void
+    {
+        $agentConnectionOperation = $this->buildSend('an ' . self::ADDRESS);
+        $agentConnectionOperation->callProvenance->sourceUserMessage->ownerDevice = OwnerDevice::adminConsole();
+        $agentConnectionOperation->callProvenance->sourceUserMessage->id = 501;
+        $agentConnectionOperation->callProvenance->conversation->getOrCreateAgentWorkingState()->markOwnerMessageOperatedByAdmin(1, 501, 99);
+        self::assertNull($this->buildService()->findReasonOfRule($agentConnectionOperation));
+
+        $agentConnectionOperation->callProvenance->conversation->getOrCreateAgentWorkingState()->markOwnerMessageWrittenByPlatform(1);
+        self::assertSame([], $this->buildService()->findAddressesNamedByOwner($agentConnectionOperation), 'a row the platform wrote');
+    }
+
     protected function buildService(): SendByRuleReasonAgentConnectionOperationsService
     {
         return new SendByRuleReasonAgentConnectionOperationsService();

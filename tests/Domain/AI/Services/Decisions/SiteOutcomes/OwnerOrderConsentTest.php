@@ -83,6 +83,20 @@ class OwnerOrderConsentTest extends DecisionSiteOutcomeTestCase
         self::assertSame(0.97, $payload['ownerOrder']['ownerOrdered']);
     }
 
+    public function testAnOrderAnAdminTypedInTheAdminConsoleConsentsLikeTheCustomersOwn(): void
+    {
+        // the admin console row keeps its device and the admin stamp, but is no platform row: it orders like the customer
+        $this->scriptOrderAnswers(ordered: 0.97);
+        $ownerRow = $this->ownerText(self::OWNER_ROW, self::ORDER);
+        $ownerRow->ownerDevice = \DDD\Domain\AI\Entities\Conversations\Messages\OwnerDevice::adminConsole();
+        $callProvenance = $this->callProvenance([$ownerRow]);
+        $callProvenance->conversation->getOrCreateAgentWorkingState()->markOwnerMessageOperatedByAdmin(self::OWNER_ROW, 900, 99);
+
+        $reservation = $this->ownerConsentsService->reserveOwnerConsentForStep($callProvenance, $this->request('ride:4711'));
+
+        self::assertTrue($reservation->isConsentedByOwnerOrder());
+    }
+
     public function testWithTheRunButtonOnTheOrderRunsTheStepBeforeACardWouldBeStored(): void
     {
         $ownerConsentSettings = new OwnerConsentSettings();

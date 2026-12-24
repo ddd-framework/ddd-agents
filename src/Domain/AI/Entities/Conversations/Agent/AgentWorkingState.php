@@ -396,10 +396,11 @@ class AgentWorkingState extends ValueObject
     }
 
     /**
-     * @var int[] The conversation indexes of the owner-role rows the PLATFORM wrote — an admin typing through the admin
-     *      console ({@see \DDD\Domain\AI\Services\Conversations\AIConversationAgentService::driveAdminConversation()}), the
-     *      voice model relaying a caller's task
-     *      — not the owner's own words. Read by an application's intake of owner input
+     * @var int[] The conversation indexes of the owner-role rows the PLATFORM wrote — the voice model relaying a caller's
+     *      task, an application's own system message — not the owner's own words. An admin typing in the admin console
+     *      ({@see \DDD\Domain\AI\Services\Conversations\AIConversationAgentService::driveAdminConversation()}) is not
+     *      marked since 3.27.0 (its message has the effect of one the customer types) unless the application's
+     *      `marksAdminConsoleRowsAsWrittenByPlatform()` says so. Read by an application's intake of owner input
      *      (such rows never count as the owner's instruction; the caller's own
      *      transcript rows do); written at the row's persist, persisted via
      *      {@see \DDD\Domain\AI\Services\Conversations\AIConversationsService::persistAgentWorkingStateSlice()}.
