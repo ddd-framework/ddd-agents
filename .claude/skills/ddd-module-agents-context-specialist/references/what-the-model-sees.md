@@ -90,7 +90,8 @@ picture without a store of its own (a browser viewport) is stored when its call 
 package's picture store (`AgentToolCallImageStoreService`, `AI.toolCallImageStore`: L1 process cache → one L2 batch →
 L3 object store in parallel; checked again by hash and header on every read); only when no tier kept it is it gone once
 its invocation ended. With the retention on (default), the picture results of earlier turns beyond the newest four leave
-the context at a turn change and carry one placeholder line per picture; the cap then is `maxPicturesOnWire` (20)
+the context at a turn change and carry one placeholder line per picture; the cap then is `maxPicturesOnWire` (20),
+and above it the oldest results leave until `picturesAfterCut` (10) remain
 ([tool-picture-store.md](tool-picture-store.md)). Without it the cap counts pictures, not results
 (`ContextRetentionSettings::getMaxToolCallImagesOnWire()`, default 2, a purpose's `contextRetention:` map can raise
 it): newest results first and whole, the newest result always rides, truncated to the cap

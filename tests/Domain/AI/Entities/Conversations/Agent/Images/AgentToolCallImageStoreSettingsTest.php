@@ -34,6 +34,7 @@ class AgentToolCallImageStoreSettingsTest extends UnitTestCase
         self::assertSame([1568, 1_150_000, 'jpeg', 100], [$settings->wireMaxEdgePixels, $settings->getWireMaxPixels(), $settings->wireFormat, $settings->wireQuality]);
         self::assertSame('image/jpeg', $settings->getWireMimeType());
         self::assertSame([false, 0, 8], [$settings->retentionEnabled, $settings->retentionNewestImageResults, $settings->retentionMaxPicturesOnWire]);
+        self::assertSame(8, $settings->retentionPicturesAfterCut, 'the after-cut size never exceeds the ceiling');
     }
 
     public function testInvalidValuesKeepTheirDefaults(): void

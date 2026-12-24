@@ -87,8 +87,15 @@ class AgentToolCallImageStoreSettings extends ValueObject
     /** @var int The picture-bearing results of earlier turns that keep their pictures (the newest ones) */
     public int $retentionNewestImageResults = 4;
 
-    /** @var int The most pictures on one model call while the retention is on (the oldest results leave first) */
+    /** @var int The most pictures on one model call while the retention is on: crossing it moves the cut (the oldest results leave first) */
     public int $retentionMaxPicturesOnWire = 20;
+
+    /**
+     * @var int The most pictures kept right after the cut moved (clamped to 1 … {@see $retentionMaxPicturesOnWire}):
+     * pictures leave in steps of about the difference, so a new picture does not move the cut on every call.
+     * Equal to the ceiling = one result leaves per crossing.
+     */
+    public int $retentionPicturesAfterCut = 10;
 
     /**
      * The settings of a config node (`AI.toolCallImageStore`); a missing key keeps its default.
@@ -129,6 +136,10 @@ class AgentToolCallImageStoreSettings extends ValueObject
         $settings->retentionNewestImageResults = is_int($retention['newestImageResults'] ?? null) && $retention['newestImageResults'] >= 0
             ? $retention['newestImageResults'] : $settings->retentionNewestImageResults;
         $settings->retentionMaxPicturesOnWire = static::readPositiveInt($retention, 'maxPicturesOnWire', $settings->retentionMaxPicturesOnWire);
+        $settings->retentionPicturesAfterCut = min(
+            $settings->retentionMaxPicturesOnWire,
+            static::readPositiveInt($retention, 'picturesAfterCut', $settings->retentionPicturesAfterCut)
+        );
         return $settings;
     }
 

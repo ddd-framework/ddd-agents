@@ -35,8 +35,11 @@ declare(strict_types=1);
  *
  * `retention`: at a turn change the picture-bearing results of earlier turns beyond the newest `newestImageResults`
  * leave the context — each picture becomes a one-line placeholder naming `viewEarlierToolImage` (skill Agent.Images);
- * the current turn keeps all its pictures, at most `maxPicturesOnWire` per call (the oldest leave first). The cut
- * moves only at a turn change, so the prompt cache keeps its prefix within a turn.
+ * the current turn keeps all its pictures, at most `maxPicturesOnWire` per call. A picture that leaves rewrites the
+ * prompt cache from its place on, so pictures leave in steps: once a call would carry more than `maxPicturesOnWire`,
+ * the oldest results leave until at most `picturesAfterCut` remain. The turn cut moves only at a turn change, so the
+ * prompt cache keeps its prefix within a turn. A picture the store cannot deliver any more also leaves (its result
+ * carries the marker) and rewrites the cache from there: a run that must keep its pictures needs the object store.
  */
 return [
     'enabled' => true,
@@ -68,5 +71,6 @@ return [
         'enabled' => true,
         'newestImageResults' => 4,
         'maxPicturesOnWire' => 20,
+        'picturesAfterCut' => 10,
     ],
 ];

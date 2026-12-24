@@ -58,4 +58,49 @@ class ToolCallImageWireSelectionTest extends UnitTestCase
         self::assertSame(['a', 'b'], array_keys($selection->imagesOnWireByToolCallId));
         self::assertSame([], $selection->droppedToolCallIds);
     }
+
+    /**
+     * Pictures leave in steps: below the ceiling nothing leaves, crossing it cuts down to the after-cut size, and the
+     * following calls keep that cut until the ceiling is crossed again.
+     */
+    public function testCuttingInStepsMovesTheCutOnlyWhenTheCeilingIsCrossed(): void
+    {
+        $results = [];
+        $droppedPerCall = [];
+        for ($call = 1; $call <= 12; $call++) {
+            $results = ["call$call" => $this->pictures(2, "c$call")] + $results; // newest first
+            $selection = AgentModelInput::selectToolCallImagesForWireCuttingInSteps($results, 10, 4);
+            $droppedPerCall[$call] = $selection->droppedToolCallIds;
+        }
+        // calls 1–5 hold 2…10 pictures; call 6 holds 12 > 10 → cut to 4 (calls 5, 6 stay)
+        self::assertSame([], $droppedPerCall[5]);
+        self::assertSame(['call4', 'call3', 'call2', 'call1'], $droppedPerCall[6], 'dropped newest first, as the plain cap reports them');
+        self::assertSame($droppedPerCall[6], $droppedPerCall[9], 'calls 7–9 (up to 10 pictures) keep the cut of call 6');
+        self::assertSame(['call8', 'call7', 'call6', 'call5', 'call4', 'call3', 'call2', 'call1'], $droppedPerCall[10], 'call 10 crosses again: cut to calls 9, 10');
+        $selection = AgentModelInput::selectToolCallImagesForWireCuttingInSteps($results, 10, 4);
+        self::assertSame(['call9', 'call10', 'call11', 'call12'], array_keys($selection->imagesOnWireByToolCallId), 'chronological order of the kept results');
+    }
+
+    public function testCuttingInStepsKeepsTheNewestResultTruncatedToTheCeiling(): void
+    {
+        $selection = AgentModelInput::selectToolCallImagesForWireCuttingInSteps(
+            ['big' => $this->pictures(9, 'b'), 'small' => $this->pictures(1, 's')],
+            4,
+            2
+        );
+        self::assertSame(['big'], array_keys($selection->imagesOnWireByToolCallId));
+        self::assertCount(4, $selection->imagesOnWireByToolCallId['big']);
+        self::assertSame(['small'], $selection->droppedToolCallIds);
+    }
+
+    public function testCuttingInStepsWithTheAfterCutSizeAtTheCeilingDropsOneResultPerCrossing(): void
+    {
+        $selection = AgentModelInput::selectToolCallImagesForWireCuttingInSteps(
+            ['c' => $this->pictures(2, 'c'), 'b' => $this->pictures(2, 'b'), 'a' => $this->pictures(2, 'a')],
+            4,
+            99
+        );
+        self::assertSame(['b', 'c'], array_keys($selection->imagesOnWireByToolCallId));
+        self::assertSame(['a'], $selection->droppedToolCallIds);
+    }
 }

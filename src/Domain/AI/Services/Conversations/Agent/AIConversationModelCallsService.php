@@ -734,7 +734,9 @@ class AIConversationModelCallsService extends Service
      * picture results of earlier turns ride; the older ones are retired at a turn change, their results carry one
      * placeholder per picture ({@see AgentModelInput::findImageRetentionCutMessageIndex()}) — the cut moves only at a
      * turn change, so every call of a turn renders the same history and a resume reads only the pictures still in the
-     * context. While the retention is on its picture ceiling replaces the cap.
+     * context. While the retention is on its picture ceiling replaces the cap, and pictures leave in steps
+     * ({@see AgentModelInput::selectToolCallImagesForWireCuttingInSteps()}: above `maxPicturesOnWire` the oldest results
+     * leave until `picturesAfterCut` remain), so a new picture does not rewrite the prompt cache on every call.
      *
      * The wire cap counts PICTURES (`maxToolCallImagesOnWire`): newest results first, whole, until the cap is reached;
      * the newest result always rides (truncated to the cap). Every candidate that does NOT ride gets the dropped marker
@@ -800,17 +802,20 @@ class AIConversationModelCallsService extends Service
             $agentContext->blindCapturedToolCallIds = array_keys($candidateCallsNewestFirst);
             return;
         }
+        $candidatePictureSlots = array_map(static fn (int $count): array => array_fill(0, $count, true), $candidatePictureCounts);
         if ($imageStoreSettings->retentionEnabled) {
-            $maxImagesOnWire = $imageStoreSettings->retentionMaxPicturesOnWire;
+            // pictures leave in steps (most / after the cut): one cache rewrite per step, not one per new picture
+            $toolCallImageWireSelection = AgentModelInput::selectToolCallImagesForWireCuttingInSteps(
+                $candidatePictureSlots,
+                $imageStoreSettings->retentionMaxPicturesOnWire,
+                $imageStoreSettings->retentionPicturesAfterCut
+            );
         } else {
             $maxImagesOnWire = isset($conversation->contextRetentionSettings)
                 ? $conversation->contextRetentionSettings->getMaxToolCallImagesOnWire()
                 : ContextRetentionSettings::DEFAULT_MAX_TOOL_CALL_IMAGES_ON_WIRE;
+            $toolCallImageWireSelection = AgentModelInput::selectToolCallImagesForWire($candidatePictureSlots, $maxImagesOnWire);
         }
-        $toolCallImageWireSelection = AgentModelInput::selectToolCallImagesForWire(
-            array_map(static fn (int $count): array => array_fill(0, $count, true), $candidatePictureCounts),
-            $maxImagesOnWire
-        );
         $selectedCounts = $toolCallImageWireSelection->imagesOnWireByToolCallId;
         $dropped = $toolCallImageWireSelection->droppedToolCallIds;
         // Pass 2 — bytes for the selected results only: the carry, else the package's picture store in ONE batch read

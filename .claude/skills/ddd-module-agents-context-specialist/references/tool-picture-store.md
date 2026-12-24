@@ -39,7 +39,13 @@ The key of 0.3.7–0.3.11, `AI.toolCallImageSpool`, is still read and mapped (`c
 3. **Retention** (`retention`): at a turn change the picture results of EARLIER turns keep their pictures only for the
    newest `newestImageResults` (4); older ones leave the context and each picture becomes one line:
    `[image <id12>, WxH — no longer attached; to see it again call viewEarlierToolImage with imageId "<id12>" (skill Agent.Images)]`.
-   The current turn keeps all its pictures, at most `maxPicturesOnWire` (20) per call (oldest results leave first).
+   The current turn keeps all its pictures, at most `maxPicturesOnWire` (20) per call. Pictures leave in steps: once
+   a call would carry more than `maxPicturesOnWire`, the oldest results leave until at most `picturesAfterCut` (10)
+   remain (`AgentToolCallImageStoreSettings::$retentionPicturesAfterCut`,
+   `AgentModelInput::selectToolCallImagesForWireCuttingInSteps()`; results stay whole, the newest always rides). A
+   picture that leaves rewrites the prompt cache from its place on; leaving one by one rewrote it on nearly every
+   call after the 20th picture, the steps rewrite it once per step. The cut follows from the candidates alone, so
+   every worker finds the same one. `picturesAfterCut` equal to `maxPicturesOnWire` is the one-by-one behaviour.
    The cut moves only at a turn change, so every call of a turn renders the same history; the call that moves it
    puts its cache marker on the last text entry before the first newly retired result (instead of the previous
    call's entry, which lies behind the change). Only the pictures still in context are read on a resume.
@@ -47,7 +53,15 @@ The key of 0.3.7–0.3.11, `AI.toolCallImageSpool`, is still read and mapped (`c
    the same reference and the trust of the call that produced it; it never re-runs the original tool.
 
 Nothing in the store throws into a tool call or a model call: a missing picture is a miss (the result carries the
-"no longer on the wire" marker), a failing tier is skipped.
+"no longer on the wire" marker), a failing tier is skipped. A failing object-store read is tried once more
+(`AgentToolCallImageStoreService::OBJECT_STORE_READ_ATTEMPTS`, 2) before its keys count as missed.
+
+**A miss costs the prompt cache.** A picture that rode on earlier calls and is missed now changes the history before
+everything after it: the provider writes the whole prompt into its cache again (and, on the Messages API, drops the
+later thinking blocks), and once more when the picture is found again. L2 alone is not durable: a shared cache that
+evicts (Valkey or Redis with an LRU policy) or a TTL shorter than the run loses pictures in the middle of a long run,
+and a fresh worker has no L1. A run that must keep its pictures needs L3 (the object store); `app:agent:cache-diff`
+shows the tiers a conversation's pictures came from and its misses.
 
 ## 2. Host setup
 

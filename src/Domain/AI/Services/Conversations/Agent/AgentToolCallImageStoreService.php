@@ -47,6 +47,9 @@ use Throwable;
  */
 class AgentToolCallImageStoreService extends Service
 {
+    /** @var int How often a failing object-store read is tried before its keys count as missed */
+    public const int OBJECT_STORE_READ_ATTEMPTS = 2;
+
     public const string CONFIG_KEY = 'AI.toolCallImageStore';
 
     /** @var string The key of 0.3.7–0.3.11, read when a host still ships it */
@@ -614,25 +617,33 @@ class AgentToolCallImageStoreService extends Service
 
     /**
      * Several objects of L3 at once (parallel when the store offers it), object key => the object's content (raw
-     * bytes, or base64 text written before 0.5.0) or null; a failed read is a miss of every key and an issues-log entry.
+     * bytes, or base64 text written before 0.5.0) or null; a read that fails {@see OBJECT_STORE_READ_ATTEMPTS} times is a miss of
+     * every key and an issues-log entry.
      *
      * @param string[] $objectKeys
      * @return array<string, string|null>
      */
     protected function readFromObjectStorage(BasicObjectStorage $objectStorage, array $objectKeys): array
     {
-        try {
-            if ($objectStorage instanceof ParallelReadableObjectStorage) {
-                return $objectStorage->getObjectContents($objectKeys);
+        // a failed read is tried once more: a picture missing from a call that carried it before rewrites the prompt
+        // cache from its place on (now without it, at the next call with it again)
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                if ($objectStorage instanceof ParallelReadableObjectStorage) {
+                    return $objectStorage->getObjectContents($objectKeys);
+                }
+                $contentsByObjectKey = [];
+                foreach ($objectKeys as $objectKey) {
+                    $contentsByObjectKey[$objectKey] = $objectStorage->getObjectContent($objectKey);
+                }
+                return $contentsByObjectKey;
+            } catch (Throwable $objectStoreFailure) {
+                if ($attempt < static::OBJECT_STORE_READ_ATTEMPTS) {
+                    continue;
+                }
+                $this->logStoreFailure($objectStoreFailure, 'read', implode(', ', $objectKeys));
+                return [];
             }
-            $contentsByObjectKey = [];
-            foreach ($objectKeys as $objectKey) {
-                $contentsByObjectKey[$objectKey] = $objectStorage->getObjectContent($objectKey);
-            }
-            return $contentsByObjectKey;
-        } catch (Throwable $objectStoreFailure) {
-            $this->logStoreFailure($objectStoreFailure, 'read', implode(', ', $objectKeys));
-            return [];
         }
     }
 

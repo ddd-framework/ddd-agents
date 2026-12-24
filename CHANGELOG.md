@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Tool pictures leave the wire in steps, not one by one.** With the picture retention on, a call that would carry
+  more than `retention.maxPicturesOnWire` (20) pictures now drops the oldest picture results until at most the new
+  setting `retention.picturesAfterCut` (10) remain (`AgentToolCallImageStoreSettings::$retentionPicturesAfterCut`,
+  `AgentModelInput::selectToolCallImagesForWireCuttingInSteps()`). Before, every new picture past the 20th pushed the
+  oldest one out, and each such change rewrote the provider's prompt cache from its place on — nearly every call.
+  Now the cache is rewritten once per step. Results stay whole, the newest always rides; the cut follows from the
+  candidates alone, so every worker finds the same one. A call now carries between 10 and 20 pictures instead of 20;
+  `picturesAfterCut` equal to `maxPicturesOnWire` keeps the old behaviour. Without the retention nothing changes.
+
+### Fixed
+
+- **A failing object-store read of tool pictures is tried once more** before its pictures count as missed
+  (`AgentToolCallImageStoreService::OBJECT_STORE_READ_ATTEMPTS` = 2). A missed picture that rode before rewrites the
+  prompt cache twice (without it now, with it at the next call). The picture-store reference now says that L2 alone
+  (an evicting Valkey or Redis) is not durable for long runs and that such runs need the object store.
+
 ## 3.28.0 (2026-12-24)
 
 ### Changed

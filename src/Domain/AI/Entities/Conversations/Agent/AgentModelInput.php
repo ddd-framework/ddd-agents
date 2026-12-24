@@ -738,6 +738,53 @@ class AgentModelInput extends ValueObject
     }
 
     /**
+     * The wire selection of the picture retention ({@see \DDD\Domain\AI\Services\Conversations\Agent\AIConversationModelCallsService::resolveToolCallImages()}) — pure. A picture that leaves the
+     * wire changes the history before everything after it, and the provider writes the whole prompt into its cache
+     * again; so pictures leave in steps, not one by one. The picture-bearing results are walked OLDEST first: each one
+     * joins the kept results; when they then hold more than `$mostPicturesOnWire` pictures, the oldest kept results
+     * leave until at most `$picturesAfterCut` remain (the newest result always stays, truncated to
+     * `$mostPicturesOnWire` when it alone holds more). Results are kept whole and form the newest run of results.
+     * The outcome depends on the candidates alone, so every call and every worker that composes the same candidates
+     * finds the same cut, and a new result moves the cut only when the ceiling is crossed.
+     *
+     * @param array<string, array<int, mixed>> $candidatesNewestFirst tool_call_id ⇒ one entry per picture, newest result first
+     * @param int $mostPicturesOnWire The ceiling: crossing it moves the cut
+     * @param int $picturesAfterCut The most pictures kept right after a cut (clamped to 1 … `$mostPicturesOnWire`)
+     * @return AgentToolCallImageWireSelection
+     */
+    public static function selectToolCallImagesForWireCuttingInSteps(array $candidatesNewestFirst, int $mostPicturesOnWire, int $picturesAfterCut): AgentToolCallImageWireSelection
+    {
+        $mostPicturesOnWire = max(1, $mostPicturesOnWire);
+        $picturesAfterCut = max(1, min($picturesAfterCut, $mostPicturesOnWire));
+        /** @var array<string, array<int, mixed>> $keptOldestFirst */
+        $keptOldestFirst = [];
+        $keptPictureCount = 0;
+        $dropped = [];
+        foreach (array_reverse($candidatesNewestFirst, true) as $toolCallId => $toolResultImages) {
+            $toolResultImages = array_values($toolResultImages);
+            if ($toolResultImages === []) {
+                continue;
+            }
+            $keptOldestFirst[(string)$toolCallId] = $toolResultImages;
+            $keptPictureCount += count($toolResultImages);
+            if ($keptPictureCount <= $mostPicturesOnWire) {
+                continue;
+            }
+            while (count($keptOldestFirst) > 1 && $keptPictureCount > $picturesAfterCut) {
+                $oldestToolCallId = (string)array_key_first($keptOldestFirst);
+                $keptPictureCount -= count($keptOldestFirst[$oldestToolCallId]);
+                unset($keptOldestFirst[$oldestToolCallId]);
+                $dropped[] = $oldestToolCallId;
+            }
+        }
+        if (count($keptOldestFirst) === 1) {
+            $onlyToolCallId = (string)array_key_first($keptOldestFirst);
+            $keptOldestFirst[$onlyToolCallId] = array_slice($keptOldestFirst[$onlyToolCallId], 0, $mostPicturesOnWire);
+        }
+        return AgentToolCallImageWireSelection::forImagesOnWireAndDroppedToolCallIds($keptOldestFirst, array_reverse($dropped));
+    }
+
+    /**
      * The context's newest (last) message — the anchor its range ends on — or null on an empty context. The
      * performTurn wire-range guard compares its `indexInConversation` against the conversation's newest index
      * before every send ({@see \DDD\Domain\AI\Services\Conversations\Agent\AIConversationModelCallsService::performModelCall()}).
