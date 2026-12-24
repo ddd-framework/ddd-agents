@@ -7,16 +7,19 @@
 - **No stored record says which admin typed a message.** The admin stamp of an owner input
   (`AgentWorkingState::$adminOperatedOwnerMessages`) is execution state only: the appending process keeps it on the
   conversation's working state, and the `redis` cache group carries it to the worker for the life of the turn
-  (`AgentAdminOperatedOwnerInputService::CACHE_KEY_PREFIX` + conversation id, safety-net TTL
+  (`AgentAdminOperatedOwnerInputService::CACHE_KEY_PREFIX` + conversation id, per database scope; safety-net TTL
   `AgentAdminOperatedOwnerInputService::CACHE_TTL_SECONDS` = 2 h). The turn end of the release deletes the stamps of
   the rows the turn answered (`AgentAdminOperatedOwnerInputService::forgetStampsAnsweredByTurn()`; a turn that waits
-  for its sub-agents keeps them). `AgentToolCallProvenance::isCausedByAdmin()` / `getAdminAccountId()` read this
+  for its sub-agents and a release that re-fires for an owner input that arrived during the turn keep them). `AgentToolCallProvenance::isCausedByAdmin()` / `getAdminAccountId()` read this
   process's copy, then the cache (`AgentAdminOperatedOwnerInputService::findAdminAccountIdOfOwnerInput()`), and fail
   closed: no `redis` group (no other group is used), a cache error, an expired or deleted entry, a recovered turn — no
   admin. Nothing in the package restricts on it. A working state never stores the key again (every slice write sends it
   as null, which deletes a stored value) and a stored one is never read. The way a message came (`OwnerDevice`, e.g. the
   admin console) stays on the row. An application that read the stamp from the stored working state reads
-  `isCausedByAdmin()` instead. The click on a stored step was already runtime-only.
+  `isCausedByAdmin()` instead. The click on a stored step was already runtime-only. The protected override point
+  `AgentAdminOperatedOwnerInputService::persistAdminOperatedOwnerMessagesSlice()` is removed (nothing is persisted; a
+  subclass that overrode it overrides `findStampsCache()` instead); `AgentAdminOperatedOwnerInputService::WORKING_STATE_SLICE_KEY`
+  stays, unused.
 - **An address another account typed into a conversation names its SEND_BY_RULE recipient.** An application whose
   write rule lets a colleague or a parent account write into a conversation: such a row counts like the owner's own,
   also for the owner's explicit request (`AgentConnectionOperation::isOwnerRequestCandidate()`, as before 3.26.0; a

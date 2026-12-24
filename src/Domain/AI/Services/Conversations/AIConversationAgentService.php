@@ -3714,8 +3714,9 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
      */
     protected function forgetAdminStampsAnsweredByTurn(AIConversation $conversation, AgentRunRelease $runRelease): void
     {
-        // a turn that waits for its sub-agents is not answered yet: the fold that continues it keeps the stamp (TTL)
-        if ($runRelease->turnEndOutcome === AIConversationTurnEvent::OUTCOME_WAITING_FOR_SUB_AGENTS) {
+        // a turn that waits for its sub-agents is not answered yet: the fold that continues it keeps the stamp (TTL); a
+        // release that re-fires leaves an owner input that arrived during the turn for the next turn, whose end deletes
+        if ($runRelease->turnEndOutcome === AIConversationTurnEvent::OUTCOME_WAITING_FOR_SUB_AGENTS || $runRelease->reFiresAfterRelease) {
             return;
         }
         $answeredUpToMessageIndex = $runRelease->waitingSignalProbeAboveIndex

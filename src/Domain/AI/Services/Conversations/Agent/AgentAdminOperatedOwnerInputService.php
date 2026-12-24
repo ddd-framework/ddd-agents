@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Services\Conversations\Agent;
 
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\Agent\AdminOperatedOwnerMessage;
+use DDD\Domain\AI\Entities\Conversations\Agent\AdminOperatedOwnerMessages;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentWorkingState;
+use DDD\Domain\AI\Libs\Caches\AgentDatabaseScopeCacheKeys;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\OwnerDevice;
 use DDD\Domain\AI\Entities\Conversations\SignalSources\ConversationSignalSources;
@@ -34,7 +37,7 @@ class AgentAdminOperatedOwnerInputService extends Service
     /** @var string The working-state key the stamps of this process live under (never stored since 3.28.0) */
     public const string WORKING_STATE_SLICE_KEY = 'adminOperatedOwnerMessages';
 
-    /** @var string The prefix of the cache key that carries a conversation's stamps to the worker (+ the conversation id) */
+    /** @var string The prefix of the cache key that carries a conversation's stamps to the worker (+ the conversation id, scoped per database scope) */
     public const string CACHE_KEY_PREFIX = 'agents.adminOperatedOwnerInput.';
 
     /**
@@ -127,21 +130,13 @@ class AgentAdminOperatedOwnerInputService extends Service
         $this->writeStampToCache((int)$conversation->id, (int)$ownerInputMessage->indexInConversation, (int)$ownerInputMessage->id, $adminAccountId);
     }
 
-    /**
-     * The admin account id stamped on the owner input at `$messageIndex` (id `$messageId`) of `$conversation`: this
-     * process's stamp, else the cache entry a dispatching process wrote. Null without a stamp — fail closed: an expired
-     * or deleted entry, a cache that is down or not shared with the worker, a recovered turn.
-     */
     public function findAdminAccountIdOfOwnerInput(AIConversation $conversation, int $messageIndex, int $messageId): ?int
     {
         $adminAccountId = $conversation->getAgentWorkingState()?->findAdminAccountIdOfOwnerMessage($messageIndex, $messageId);
         if ($adminAccountId !== null || !isset($conversation->id)) {
             return $adminAccountId;
         }
-        $stamp = $this->readStampsFromCache((int)$conversation->id)[$messageIndex] ?? null;
-        return is_array($stamp) && (int)($stamp['messageId'] ?? 0) === $messageId && (int)($stamp['adminAccountId'] ?? 0) > 0
-            ? (int)$stamp['adminAccountId']
-            : null;
+        return $this->readStampsFromCache((int)$conversation->id)->findAdminAccountIdOfMessage($messageIndex, $messageId);
     }
 
     /**
@@ -152,73 +147,93 @@ class AgentAdminOperatedOwnerInputService extends Service
     {
         $agentWorkingState = $conversation->getAgentWorkingState();
         if ($agentWorkingState?->adminOperatedOwnerMessages !== null) {
-            foreach ($agentWorkingState->adminOperatedOwnerMessages->getElements() as $adminOperatedOwnerMessage) {
-                if ($adminOperatedOwnerMessage->messageIndex <= $answeredUpToMessageIndex) {
-                    $agentWorkingState->adminOperatedOwnerMessages->remove($adminOperatedOwnerMessage);
-                }
-            }
+            static::removeStampsUpToIndex($agentWorkingState->adminOperatedOwnerMessages, $answeredUpToMessageIndex);
         }
         if (!isset($conversation->id)) {
             return;
         }
-        $stamps = $this->readStampsFromCache((int)$conversation->id);
-        if ($stamps === []) {
+        $cachedStamps = $this->readStampsFromCache((int)$conversation->id);
+        if ($cachedStamps->count() === 0) {
             return;
         }
-        $remainingStamps = array_filter($stamps, static fn (int $messageIndex): bool => $messageIndex > $answeredUpToMessageIndex, ARRAY_FILTER_USE_KEY);
-        if (count($remainingStamps) !== count($stamps)) {
-            $this->writeStampsToCache((int)$conversation->id, $remainingStamps);
+        if (static::removeStampsUpToIndex($cachedStamps, $answeredUpToMessageIndex) > 0) {
+            $this->writeStampsToCache((int)$conversation->id, $cachedStamps);
         }
     }
 
-    /** Adds one stamp to the conversation's cache entry (read, add, write; the TTL restarts) */
+    /** Removes the stamps at or below `$answeredUpToMessageIndex` from `$adminOperatedOwnerMessages`; returns how many */
+    protected static function removeStampsUpToIndex(AdminOperatedOwnerMessages $adminOperatedOwnerMessages, int $answeredUpToMessageIndex): int
+    {
+        $removedCount = 0;
+        foreach ($adminOperatedOwnerMessages->getElements() as $adminOperatedOwnerMessage) {
+            if ($adminOperatedOwnerMessage->messageIndex <= $answeredUpToMessageIndex) {
+                $adminOperatedOwnerMessages->remove($adminOperatedOwnerMessage);
+                $removedCount++;
+            }
+        }
+        return $removedCount;
+    }
+
+    /**
+     * Adds one stamp to the conversation's cache entry (read, add, write; the TTL restarts). Two requests of one
+     * conversation stamping at the same moment, or a stamp landing while a turn end deletes, may lose a stamp: it then
+     * reads "no admin" (fail closed).
+     */
     protected function writeStampToCache(int $conversationId, int $messageIndex, int $messageId, int $adminAccountId): void
     {
-        $stamps = $this->readStampsFromCache($conversationId);
-        $stamps[$messageIndex] = ['messageId' => $messageId, 'adminAccountId' => $adminAccountId];
-        $this->writeStampsToCache($conversationId, $stamps);
+        $cachedStamps = $this->readStampsFromCache($conversationId);
+        $earlierStampOfIndex = $cachedStamps->findByMessageIndex($messageIndex);
+        if ($earlierStampOfIndex !== null) {
+            $cachedStamps->remove($earlierStampOfIndex);
+        }
+        $adminOperatedOwnerMessage = AdminOperatedOwnerMessage::create($messageIndex, $messageId, $adminAccountId);
+        $cachedStamps->add($adminOperatedOwnerMessage);
+        $this->writeStampsToCache($conversationId, $cachedStamps);
     }
 
-    /**
-     * The conversation's stamps in the cache, message index => [messageId, adminAccountId]; empty on a miss or a cache
-     * error (fail closed).
-     *
-     * @return array<int, array{messageId: int, adminAccountId: int}>
-     */
-    protected function readStampsFromCache(int $conversationId): array
+    /** The conversation's stamps in the cache; empty on a miss, without the shared cache or on a cache error (fail closed) */
+    protected function readStampsFromCache(int $conversationId): AdminOperatedOwnerMessages
     {
         $stampsCache = $this->findStampsCache();
         if ($stampsCache === null) {
-            return [];
+            return new AdminOperatedOwnerMessages();
         }
         try {
-            $stamps = $stampsCache->get(static::CACHE_KEY_PREFIX . $conversationId);
+            $cachedMap = $stampsCache->get($this->buildStampsCacheKey($conversationId));
         } catch (\Throwable) {
-            return [];
+            return new AdminOperatedOwnerMessages();
         }
-        return is_array($stamps) ? $stamps : [];
+        return is_array($cachedMap) ? AdminOperatedOwnerMessages::fromRepositoryMap($cachedMap) : new AdminOperatedOwnerMessages();
     }
 
     /**
-     * Writes the conversation's stamps (empty = deletes the entry). A cache error is swallowed: the fact is lost and
-     * reads as "no admin".
-     *
-     * @param array<int, array{messageId: int, adminAccountId: int}> $stamps
+     * Writes the conversation's stamps to the cache (an empty set deletes the entry). A cache error is swallowed: the fact
+     * is lost and reads as "no admin".
      */
-    protected function writeStampsToCache(int $conversationId, array $stamps): void
+    protected function writeStampsToCache(int $conversationId, AdminOperatedOwnerMessages $adminOperatedOwnerMessages): void
     {
         $stampsCache = $this->findStampsCache();
         if ($stampsCache === null) {
             return;
         }
         try {
-            if ($stamps === []) {
-                $stampsCache->delete(static::CACHE_KEY_PREFIX . $conversationId);
+            if ($adminOperatedOwnerMessages->count() === 0) {
+                $stampsCache->delete($this->buildStampsCacheKey($conversationId));
                 return;
             }
-            $stampsCache->set(static::CACHE_KEY_PREFIX . $conversationId, $stamps, static::CACHE_TTL_SECONDS);
+            $stampsCache->set(
+                $this->buildStampsCacheKey($conversationId),
+                json_decode((string)json_encode($adminOperatedOwnerMessages->toRepositoryObject()), true),
+                static::CACHE_TTL_SECONDS
+            );
         } catch (\Throwable) {
         }
+    }
+
+    /** The cache key of a conversation's stamps, per database scope: ids repeat across tenant databases */
+    protected function buildStampsCacheKey(int $conversationId): string
+    {
+        return AgentDatabaseScopeCacheKeys::buildScopedKey(static::CACHE_KEY_PREFIX . $conversationId);
     }
 
     /**

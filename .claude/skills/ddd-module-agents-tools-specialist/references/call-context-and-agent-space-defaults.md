@@ -59,10 +59,11 @@ if ($agentToolCallProvenance->isCausedByAdmin()) {
   (`AdminOperatedOwnerMessages` of `AdminOperatedOwnerMessage`: row index, row id, admin account id;
   `AgentWorkingState::getAdminOperatedOwnerMessages()`) holds it in the process that appended the row, and the shared
   cache carries it to the worker for the life of the turn: one entry per conversation in the `redis` cache group
-  (`AgentAdminOperatedOwnerInputService::CACHE_KEY_PREFIX` + the conversation id, a safety-net TTL of
+  (`AgentAdminOperatedOwnerInputService::CACHE_KEY_PREFIX` + the conversation id, per database scope, a safety-net TTL of
   `AgentAdminOperatedOwnerInputService::CACHE_TTL_SECONDS`, 2 h), deleted for the rows a finished turn answered
   (`AgentAdminOperatedOwnerInputService::forgetStampsAnsweredByTurn()`, called at the turn end of the release; a turn
-  that waits for its sub-agents keeps it). `AgentAdminOperatedOwnerInputService::findAdminAccountIdOfOwnerInput()` reads
+  that waits for its sub-agents and a release that re-fires for an owner input that arrived during the turn keep it;
+  two stamps of one conversation written at the same moment may lose one — read, change and write of one entry). `AgentAdminOperatedOwnerInputService::findAdminAccountIdOfOwnerInput()` reads
   this process's copy, then the cache. Fail closed: no `redis` group (no other group is used, it may write to disk), a
   cache error, an expired or deleted entry, a turn recovered after a crash, a message the running turn absorbed after the
   entry was deleted — all read "no admin". `AgentWorkingState::markOwnerMessageOperatedByAdmin()` /
@@ -79,7 +80,8 @@ if ($agentToolCallProvenance->isCausedByAdmin()) {
   `findAdminAccountIdOfDriveOwnerInput()` (also null for a schedule's run, an owner-absent initiator type, a phone call,
   a chat connection, an external agent); a signal asks `findAdminAccountIdOfInjectedSignal()`. Never a request field,
   never the model. Override points of a same-path subclass: `findVerifiedAdminAccountOperatingCurrentRequest()`,
-  `isAdminAccountVerified()`, `isHandlingAnHttpRequest()`, `isOwnerDeviceAdminOperable()`.
+  `isAdminAccountVerified()`, `isHandlingAnHttpRequest()`, `isOwnerDeviceAdminOperable()`, `findStampsCache()` (the
+  cache the stamps travel in; null keeps them in the appending process only).
 - **Which input caused the call.** `findOwnerInputCausingCall()`: the turn's owner message (`$sourceUserMessage`),
   unless a newer inbound input lies before the call's row — the owner's text, or a signal of the owner or the platform
   that owes work (a widget click, a work order); the loop's own notes and the agent's own work coming back do not

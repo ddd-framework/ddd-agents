@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Services\Conversations\Agent;
 
+use DDD\Domain\AI\Entities\Conversations\Agent\AdminOperatedOwnerMessages;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentAdminOperatedOwnerInputService;
 use DDD\Domain\Common\Entities\Accounts\Account;
 
@@ -15,7 +16,7 @@ class AgentAdminOperatedOwnerInputServiceDouble extends AgentAdminOperatedOwnerI
     /** @var int[] the account ids that count as verified admins */
     public array $verifiedAdminAccountIds = [];
 
-    /** @var array<int, array<int, array{messageId: int, adminAccountId: int}>> the shared cache: conversation id => its stamps */
+    /** @var array<int, array<array-key, mixed>> the shared cache: conversation id => its stored map of stamps */
     public array $cachedStampsByConversationId = [];
 
     protected function isHandlingAnHttpRequest(): bool
@@ -28,17 +29,17 @@ class AgentAdminOperatedOwnerInputServiceDouble extends AgentAdminOperatedOwnerI
         return in_array((int)($account->id ?? 0), $this->verifiedAdminAccountIds, true);
     }
 
-    protected function readStampsFromCache(int $conversationId): array
+    protected function readStampsFromCache(int $conversationId): AdminOperatedOwnerMessages
     {
-        return $this->cachedStampsByConversationId[$conversationId] ?? [];
+        return AdminOperatedOwnerMessages::fromRepositoryMap($this->cachedStampsByConversationId[$conversationId] ?? []);
     }
 
-    protected function writeStampsToCache(int $conversationId, array $stamps): void
+    protected function writeStampsToCache(int $conversationId, AdminOperatedOwnerMessages $adminOperatedOwnerMessages): void
     {
-        if ($stamps === []) {
+        if ($adminOperatedOwnerMessages->count() === 0) {
             unset($this->cachedStampsByConversationId[$conversationId]);
             return;
         }
-        $this->cachedStampsByConversationId[$conversationId] = $stamps;
+        $this->cachedStampsByConversationId[$conversationId] = json_decode((string)json_encode($adminOperatedOwnerMessages->toRepositoryObject()), true);
     }
 }

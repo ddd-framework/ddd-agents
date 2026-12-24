@@ -102,7 +102,7 @@ class AgentAdminOperatedOwnerInputServiceTest extends UnitTestCase
 
         $agentAdminOperatedOwnerInputService->stampOwnerInputOperatedByAdmin($conversation, $ownerRow, self::ADMIN_ACCOUNT_ID);
         self::assertSame(self::ADMIN_ACCOUNT_ID, $agentAdminOperatedOwnerInputService->findAdminAccountIdOfOwnerInput($conversation, 4, 104));
-        self::assertSame([4 => ['messageId' => 104, 'adminAccountId' => self::ADMIN_ACCOUNT_ID]], $agentAdminOperatedOwnerInputService->cachedStampsByConversationId[70]);
+        self::assertSame([4 => ['messageId' => 104, 'adminAccountId' => self::ADMIN_ACCOUNT_ID]], $agentAdminOperatedOwnerInputService->cachedStampsByConversationId[70], 'the cache carries the map keyed by the row index');
         self::assertSame(['adminOperatedOwnerMessages' => null], $conversation->getAgentWorkingState()->buildSlice('adminOperatedOwnerMessages'), 'nothing about an admin is stored');
         self::assertArrayNotHasKey('adminOperatedOwnerMessages', array_filter($conversation->getAgentWorkingState()->mapToRepository(), static fn (mixed $value): bool => $value !== null));
 

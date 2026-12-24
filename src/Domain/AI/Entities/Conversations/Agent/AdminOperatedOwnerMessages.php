@@ -8,9 +8,9 @@ use DDD\Domain\Base\Entities\ObjectSet;
 
 /**
  * The owner inputs of a conversation a verified admin sent while operating the owner's session, one
- * {@see AdminOperatedOwnerMessage} per row index. Stored in the agent working state's `adminOperatedOwnerMessages` slice
- * as a JSON object keyed by the row index: the slice write merges key by key onto the stored object (JSON merge
- * patch), so a writer that loaded an older state never drops a stamp another request wrote.
+ * {@see AdminOperatedOwnerMessage} per row index. Execution state only, never stored in the database (3.28.0): held on
+ * the working state of the appending process and carried to the worker in the shared cache as a map keyed by the row
+ * index ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentAdminOperatedOwnerInputService}).
  *
  * @property AdminOperatedOwnerMessage[] $elements
  * @method AdminOperatedOwnerMessage[] getElements()
