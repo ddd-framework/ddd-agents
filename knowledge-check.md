@@ -1,19 +1,19 @@
-# Knowledge check 3.26.1
+# Knowledge check 3.26.2
 
-Version: 3.26.1
-Since: v3.26.0
+Version: 3.26.2
+Since: v3.26.1
 
 ## Changelog entries
 
-- **SEND_BY_RULE covers an admin account's own address in its own conversation again.** 3.26.0 skipped every owner row that carries the admin stamp, but an admin account typing in its OWN conversation is stamped as well (`AgentAdminOperatedOwnerInputService` stamps the signed-in admin), so its typed address asked for a click with `SEND_BY_RULE_NOT_COVERED_RECIPIENT_NOT_TYPED_BY_OWNER`. A stamped row is now skipped only when the stamped admin is not the conversation's account (`AgentConnectionOperationsService::isOwnerRowTypedByAnotherAdmin()`); an impersonating admin's row still names no recipient. The stamp itself is unchanged. — `ddd-module-agents-tools-specialist` › `references/agent-connections.md` (SEND_BY_RULE: rows that are no order of the owner; an admin account's own row in its own conversation stays the owner's, `isOwnerRowTypedByAnotherAdmin()`)
+- **SEND_BY_RULE treats a row an admin typed like the owner's own.** 3.26.0 skipped owner rows with the admin stamp (3.26.1 only those of an admin who is not the conversation's account), so an address an admin typed while impersonating the customer or operating the customer's session asked for a click. Such a row now names its recipient like any row the owner typed; the admin stamp (`AgentWorkingState::findAdminAccountIdOfOwnerMessage()`) stays as the record of who typed. `isOwnerRowTypedByAnotherAdmin()` (protected, 3.26.1) is removed. Unchanged: a row the platform wrote, one the injection check blocked and one another (non-admin) account typed name no recipient. — `ddd-module-agents-tools-specialist` › references/agent-connections.md ("What SEND_BY_RULE covers without asking")
 
 ## New symbols
 
-None: no public symbol is new since v3.26.0.
+None: no public symbol is new since v3.26.1.
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-- Skills new or updated, their `description` triggers: none new; `ddd-module-agents-tools-specialist` keeps its triggers (connections, SEND_BY_RULE), the fix changes no capability, only who counts as the owner of a stamped row.
-- References and READMEs updated: `ddd-module-agents-tools-specialist` › `references/agent-connections.md` (the list of rows that name no recipient now says "a verified admin who is not the conversation's account" and names `AgentConnectionOperationsService::isOwnerRowTypedByAnotherAdmin()`). `references/call-context-and-agent-space-defaults.md` already says an admin in their own conversation is stamped too (`isCausedByAdmin()` true there) and needs no change; `config/app/AI/Skills/Agent/Connections/Overview.md` names no admin rule.
-- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): none renamed or removed; the 3.26.0 wording "one a verified admin typed while operating the session" was the only contradiction and is replaced. The new method is protected (no public symbol). No other reader treats the stamp as "not the owner": `AgentConnectionOperation::isOwnerRequestCandidate()` reads only the injection check and the other-account mark, `AgentToolCallProvenance::isCausedByAdmin()` is a host hook.
-- Trigger questions (1–2 per feature, a fresh session picks the right skill): "An admin typed a recipient address in their own agent conversation and the send under SEND_BY_RULE still asks for a click — why?" → `ddd-module-agents-tools-specialist` › agent-connections. "Does an address an impersonating admin typed count as the owner's for SEND_BY_RULE?" → same reference (no: the stamped admin is not the conversation's account).
+- Skills new or updated, their `description` triggers: no SKILL.md changed; `ddd-module-agents-tools-specialist` already routes "AgentConnections" and "provenance (isCausedByAdmin)", which covers the question.
+- References and READMEs updated: `ddd-module-agents-tools-specialist` › references/agent-connections.md, SEND_BY_RULE paragraph: the admin-typed row counts like the owner's own, the stamp only records who typed, a stamped row never carries the other-account mark (`AIConversationAgentService::isOwnerRowWrittenByOtherAccount()` returns false for it); history 3.26.0 / 3.26.1 named. No README names the rule.
+- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): the removed protected method `AgentConnectionOperationsService::isOwnerRowTypedByAnotherAdmin()` is named only in the CHANGELOG (3.26.1 entry and the removal note); no skill, reference, code or test references it. call-context-and-agent-space-defaults.md ("Was the call caused by an admin?"), control-panel-and-admin-drive.md and owner-consent.md describe the stamp and provenance only and say nothing about recipients: still correct. No other package links to the method.
+- Trigger questions (1–2 per feature, a fresh session picks the right skill): "An admin impersonating a customer typed a mail address and the agent still asks for a click before sending — is that intended?" → `ddd-module-agents-tools-specialist` (AgentConnections, SEND_BY_RULE). "Does a row an admin typed in the customer's session count as the owner's order for outside recipients?" → same skill, agent-connections.md.
