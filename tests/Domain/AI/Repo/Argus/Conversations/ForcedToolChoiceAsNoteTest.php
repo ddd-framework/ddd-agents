@@ -13,7 +13,7 @@ use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
  * A forced tool choice goes out as `auto` plus the `[SIGNAL:tool-expected]` tail line when the catalog says the model
- * rejects a forced choice (Claude Opus 5.5, Fable 5.1); every other model keeps the forced choice.
+ * rejects a forced choice (e.g. Claude Opus 5.5 and 5.6, Sonnet 5.5, Fable 5.1 and 5.2); every other model keeps the forced choice.
  */
 class ForcedToolChoiceAsNoteTest extends UnitTestCase
 {

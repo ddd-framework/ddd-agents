@@ -527,7 +527,7 @@ class ArgusAIAgentConversation extends ArgusAIConversation
     /**
      * Whether this call's forced tool choice ({@see $forceToolChoice}: `required` or a named function) goes out as
      * `auto` plus a tail note naming the expected tool, because the catalog says the model answers a forced choice
-     * with a 400 ({@see AIModel::acceptsForcedToolChoice()}; Claude Opus 5.5, Fable 5.1). `none` and `auto` are never
+     * with a 400 ({@see AIModel::acceptsForcedToolChoice()}; e.g. Claude Opus 5.5 and 5.6, Sonnet 5.5, Fable 5.1 and 5.2). `none` and `auto` are never
      * forced choices.
      */
     public function sendsForcedToolChoiceAsNote(): bool

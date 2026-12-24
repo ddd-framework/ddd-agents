@@ -155,7 +155,7 @@ it from the model. Order:
     turn (`askOwner`: the results of the items closed in the turn, never the question again), every other forced step
     (the result the owed plan item promises or its one question, never a report);
 15. `[SIGNAL:tool-expected]` on a step whose forced tool choice (`required` or a named function) went out as `auto`
-    because the model rejects a forced choice (catalog `supportsForcedToolChoice` false: Claude Opus 5.5 and 5.6, Fable 5.1;
+    because the model rejects a forced choice (catalog `supportsForcedToolChoice` false: Claude Opus 5.5 and 5.6, Sonnet 5.5, Fable 5.1 and 5.2;
     `ArgusAIAgentConversation::sendsForcedToolChoiceAsNote()`): it names the expected tool, or "one of your tools" for
     `required`; recorded on the snapshot (`RequestSnapshot::$forcedToolChoiceSentAsNote`) so the composition view shows it;
 16. the reply-language cue `[SIGNAL:reply-language]`, always last.
