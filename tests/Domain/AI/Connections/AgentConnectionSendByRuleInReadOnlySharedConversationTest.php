@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermission;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
+use DDD\Domain\AI\Entities\Conversations\Agent\AgentWorkingState;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
@@ -99,6 +100,33 @@ class AgentConnectionSendByRuleInReadOnlySharedConversationTest extends TestCase
         self::assertSame('NOT DONE YET. ' . AgentConnectionOperationsService::SEND_BY_RULE_NOT_COVERED_RECIPIENT_NOT_TYPED_BY_OWNER, $withReason->getMessage());
         self::assertSame($withReason, $service->append($withReason, AgentConnectionOperationsService::SEND_BY_RULE_NOT_COVERED_RECIPIENT_NOT_TYPED_BY_OWNER));
         self::assertSame($refusal, $service->append($refusal, null));
+    }
+
+    public function testAnAddressAnotherAccountTypedIntoTheConversationIsNoOwnersAddress(): void
+    {
+        // an application whose write rule lets a parent account write into the conversation: the row is marked
+        $agentConnectionOperation = $this->buildSend('an ' . self::ADDRESS);
+        $agentWorkingState = $agentConnectionOperation->callProvenance->conversation->getOrCreateAgentWorkingState();
+        $agentWorkingState->markOwnerMessageWrittenByOtherAccount(1);
+        self::assertSame([], $this->buildService()->findAddressesNamedByOwner($agentConnectionOperation));
+        self::assertSame(
+            AgentConnectionOperationsService::SEND_BY_RULE_NOT_COVERED_RECIPIENT_NOT_TYPED_BY_OWNER,
+            $this->buildService()->findReasonOfRule($agentConnectionOperation)
+        );
+
+        // the mark survives the working state's round trip through the database
+        $restoredWorkingState = new AgentWorkingState();
+        $restoredWorkingState->mapFromRepository($agentWorkingState->mapToRepository());
+        self::assertTrue($restoredWorkingState->isOwnerMessageWrittenByOtherAccount(1));
+        self::assertFalse($restoredWorkingState->isOwnerMessageWrittenByOtherAccount(0));
+    }
+
+    public function testAnAddressAVerifiedAdminTypedWhileOperatingTheSessionIsNoOwnersAddress(): void
+    {
+        $agentConnectionOperation = $this->buildSend('an ' . self::ADDRESS);
+        $agentConnectionOperation->callProvenance->sourceUserMessage->id = 501;
+        $agentConnectionOperation->callProvenance->conversation->getOrCreateAgentWorkingState()->markOwnerMessageOperatedByAdmin(1, 501, 99);
+        self::assertSame([], $this->buildService()->findAddressesNamedByOwner($agentConnectionOperation));
     }
 
     protected function buildService(): SendByRuleReasonAgentConnectionOperationsService

@@ -414,6 +414,30 @@ class AgentWorkingState extends ValueObject
     }
 
     /**
+     * @var int[] The conversation indexes of the owner-role rows another account wrote: the signed-in account was not
+     *      the conversation's own account (an application whose write rule lets a parent account or a colleague write
+     *      into the conversation) and no verified admin operated the session. Such a row is no order of the owner: an
+     *      address in it names no recipient for SEND_BY_RULE
+     *      ({@see \DDD\Domain\AI\Services\Connections\AgentConnectionOperationsService::findAddressesNamedByOwner()})
+     *      and it starts no owner's explicit request. Written at the row's persist, persisted via
+     *      {@see \DDD\Domain\AI\Services\Conversations\AIConversationsService::persistAgentWorkingStateSlice()}.
+     */
+    public array $otherAccountWrittenOwnerMessageIndexes = [];
+
+    public function markOwnerMessageWrittenByOtherAccount(int $messageIndex): void
+    {
+        if (!in_array($messageIndex, $this->otherAccountWrittenOwnerMessageIndexes, true)) {
+            $this->otherAccountWrittenOwnerMessageIndexes[] = $messageIndex;
+        }
+    }
+
+    /** Whether the owner-role row at `$messageIndex` was written by another account than the conversation's ({@see $otherAccountWrittenOwnerMessageIndexes}) */
+    public function isOwnerMessageWrittenByOtherAccount(?int $messageIndex): bool
+    {
+        return $messageIndex !== null && in_array($messageIndex, $this->otherAccountWrittenOwnerMessageIndexes, true);
+    }
+
+    /**
      * @var AdminOperatedOwnerMessages|null The owner inputs a verified ADMIN sent while operating the owner's session —
      *      the admin console, a customer drive under an admin login or impersonation, a widget signal the admin's
      *      client posted — with the admin's account id, per row index and row id. Written only by the platform when it
@@ -510,6 +534,7 @@ class AgentWorkingState extends ValueObject
         'securityFilteredOwnerMessageIndexes',
         'platformWrittenOwnerMessageIndexes',
         'voiceTranscriptOwnerMessageIndexes',
+        'otherAccountWrittenOwnerMessageIndexes',
         'adminOperatedOwnerMessages',
         'coldCapabilityDrops',
         'compactionCoverMarker',
@@ -558,6 +583,7 @@ class AgentWorkingState extends ValueObject
                 'securityFilteredOwnerMessageIndexes' => $this->securityFilteredOwnerMessageIndexes,
                 'platformWrittenOwnerMessageIndexes' => $this->platformWrittenOwnerMessageIndexes,
                 'voiceTranscriptOwnerMessageIndexes' => $this->voiceTranscriptOwnerMessageIndexes,
+                'otherAccountWrittenOwnerMessageIndexes' => $this->otherAccountWrittenOwnerMessageIndexes,
                 'adminOperatedOwnerMessages' => $this->getAdminOperatedOwnerMessages()->toRepositoryObject(),
                 'coldCapabilityDrops' => $this->getColdCapabilityDrops()->toRepositoryList(),
                 'compactionCoverMarker' => $this->compactionCoverMarker?->toRepositoryArray(),
@@ -669,6 +695,10 @@ class AgentWorkingState extends ValueObject
         $this->voiceTranscriptOwnerMessageIndexes = array_values(array_map(
             'intval',
             array_filter((array)($repoArray['voiceTranscriptOwnerMessageIndexes'] ?? []), 'is_numeric')
+        ));
+        $this->otherAccountWrittenOwnerMessageIndexes = array_values(array_map(
+            'intval',
+            array_filter((array)($repoArray['otherAccountWrittenOwnerMessageIndexes'] ?? []), 'is_numeric')
         ));
         $this->adminOperatedOwnerMessages = is_array($repoArray['adminOperatedOwnerMessages'] ?? null) && $repoArray['adminOperatedOwnerMessages'] !== []
             ? AdminOperatedOwnerMessages::fromRepositoryMap($repoArray['adminOperatedOwnerMessages'])

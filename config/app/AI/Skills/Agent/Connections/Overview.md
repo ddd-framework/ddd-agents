@@ -29,7 +29,7 @@ description: >-
 - **Levels per capability:** OFF, READ (search, read, list, free/busy), DRAFT (also drafts that reach nobody),
   WRITE_WITH_APPROVAL (create, change, merge, link: each after a yes), DELETE_WITH_APPROVAL (also removals, after a
   yes), SEND_WITH_APPROVAL (also what reaches people: mails, invitations, posts, after a yes to the exact content),
-  SEND_BY_RULE (also without a yes, for internal targets; never a removal). A refusal names what is missing: the connection's level (the owner raises it in the connection settings), or the reach of this conversation (not shared with this space, shared without the capability, or capped there; raising the connection's level alone does not help). Tell the owner the reason the refusal names.
+  SEND_BY_RULE (also without a yes, for internal targets and for addresses the owner typed in their own messages of this conversation; never a removal, never in a chat thread, never after you read text of third parties in the turn — a refusal then says why). A refusal names what is missing: the connection's level (the owner raises it in the connection settings), or the reach of this conversation (not shared with this space, shared without the capability, or capped there; raising the connection's level alone does not help). Tell the owner the reason the refusal names.
 - **What an account is for:** each connection is marked by a person as personal (the owner's own account), "for the
   agent" (the agent's own account, the standard way in shared spaces and channels) or team. In a space others read,
   a personal account stays with its owner; the agent never takes it on its own there. A refusal names a connection

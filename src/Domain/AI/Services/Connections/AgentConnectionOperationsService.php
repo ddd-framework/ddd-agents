@@ -1471,11 +1471,11 @@ class AgentConnectionOperationsService
         if ($this->isRunUnattended($agentConnectionOperation)) {
             return static::SEND_BY_RULE_NOT_COVERED_UNATTENDED;
         }
-        if (static::isChatConnectionTurn($agentConnectionOperation) || $this->isInSharedChatThread($agentConnectionOperation)) {
-            return static::SEND_BY_RULE_NOT_COVERED_CHAT_THREAD;
-        }
         if (!$this->isStepOfConversationOwner($agentConnectionOperation)) {
             return static::SEND_BY_RULE_NOT_COVERED_NOT_OWNERS_CONVERSATION;
+        }
+        if (static::isChatConnectionTurn($agentConnectionOperation) || $this->isInSharedChatThread($agentConnectionOperation)) {
+            return static::SEND_BY_RULE_NOT_COVERED_CHAT_THREAD;
         }
         $ownerNamedAddresses = $this->findAddressesNamedByOwner($agentConnectionOperation);
         foreach ($agentConnectionOperation->recipients as $recipient) {
@@ -1503,7 +1503,9 @@ class AgentConnectionOperationsService
 
     /**
      * The mail addresses (lower case) in the owner's own text rows up to the turn's owner message — never a row the
-     * platform wrote for the owner or one the injection check blocked.
+     * platform wrote for the owner, one the injection check blocked, one another account typed
+     * ({@see \DDD\Domain\AI\Entities\Conversations\Agent\AgentWorkingState::$otherAccountWrittenOwnerMessageIndexes}) or
+     * one a verified admin typed while operating the owner's session.
      *
      * @return string[]
      */
@@ -1523,8 +1525,12 @@ class AgentConnectionOperationsService
             if ($rowIndex === null || $rowIndex > (int)$ownerMessageIndex || !$row->isOwnerText()) {
                 continue;
             }
+            // a row the platform wrote, one the injection check blocked, one another account typed or a verified admin
+            // typed while operating the session: no address the owner wrote
             if ($agentWorkingState !== null
-                && (in_array($rowIndex, $agentWorkingState->platformWrittenOwnerMessageIndexes, true) || $agentWorkingState->isOwnerMessageSecurityFiltered($rowIndex))
+                && (in_array($rowIndex, $agentWorkingState->platformWrittenOwnerMessageIndexes, true) || $agentWorkingState->isOwnerMessageSecurityFiltered($rowIndex)
+                    || $agentWorkingState->isOwnerMessageWrittenByOtherAccount($rowIndex)
+                    || (isset($row->id) && $agentWorkingState->findAdminAccountIdOfOwnerMessage($rowIndex, (int)$row->id) !== null))
             ) {
                 continue;
             }

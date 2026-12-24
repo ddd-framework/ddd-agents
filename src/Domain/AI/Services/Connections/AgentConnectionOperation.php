@@ -194,7 +194,8 @@ class AgentConnectionOperation
         }
         $conversation = $this->callProvenance->conversation;
         $agentWorkingState = $conversation instanceof AIConversation ? $conversation->getAgentWorkingState() : null;
-        return $agentWorkingState === null || !$agentWorkingState->isOwnerMessageSecurityFiltered($sourceUserMessage->indexInConversation ?? null);
+        return $agentWorkingState === null || (!$agentWorkingState->isOwnerMessageSecurityFiltered($sourceUserMessage->indexInConversation ?? null)
+            && !$agentWorkingState->isOwnerMessageWrittenByOtherAccount($sourceUserMessage->indexInConversation ?? null));
     }
 
     public function getConversationId(): ?int

@@ -1962,6 +1962,15 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
                     if ($adminAccountIdOfOwnerInput !== null) {
                         $this->agentAdminOperatedOwnerInputService()->stampOwnerInputOperatedByAdmin($conversation, $userMessage, $adminAccountIdOfOwnerInput);
                     }
+                    // the row another account typed (an application's write rule that lets a parent account or a
+                    // colleague write here): no order of the owner — never a recipient for SEND_BY_RULE, never the
+                    // owner's explicit request
+                    if ($this->isOwnerRowWrittenByOtherAccount($conversation, $driveRequest->isAdmin, $messageWrittenByPlatform, $adminAccountIdOfOwnerInput)
+                        && isset($userMessage->indexInConversation)
+                    ) {
+                        $conversation->getOrCreateAgentWorkingState()->markOwnerMessageWrittenByOtherAccount((int)$userMessage->indexInConversation);
+                        $aIConversationsService->persistAgentWorkingStateSlice($conversation, 'otherAccountWrittenOwnerMessageIndexes');
+                    }
                     // An EXPLICIT continuation of a finished delegation child (admin
                     // Continue / Edit, a customer drive of the child) opens the sub-agent's next run right after its
                     // message landed — the run on the record, its deadline row, the child re-armed (the machine claim
@@ -2075,6 +2084,21 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
      */
     protected function beforeTurnOfDriveIsDispatched(AIConversation $conversation, AIConversationDriveRequest $driveRequest, bool $isNewConversation): void
     {
+    }
+
+    /**
+     * Whether the owner-role row of a customer drive was typed by another account than the conversation's own: the
+     * signed-in account is not the conversation's account (an application whose write rule lets a parent account or a
+     * colleague write here). An admin drive (impersonation), a row the platform wrote and a row a verified admin typed
+     * are marked their own way.
+     */
+    protected function isOwnerRowWrittenByOtherAccount(AIConversation $conversation, bool $isAdminDrive, bool $messageWrittenByPlatform, ?int $adminAccountIdOfOwnerInput): bool
+    {
+        if ($isAdminDrive || $messageWrittenByPlatform || $adminAccountIdOfOwnerInput !== null || !isset($conversation->accountId)) {
+            return false;
+        }
+        $signedInAccount = AuthService::instance()->getAccount();
+        return $signedInAccount !== null && isset($signedInAccount->id) && (int)$signedInAccount->id !== (int)$conversation->accountId;
     }
 
     /**

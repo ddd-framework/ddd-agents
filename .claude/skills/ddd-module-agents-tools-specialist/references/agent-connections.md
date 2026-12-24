@@ -120,10 +120,23 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   chat thread others write in or a turn that came in through a chat connection, an unattended run (an approval request
   instead), a turn that read text of third parties (untrusted signals), a removal. When an attended step waits although
   the level is SEND_BY_RULE, the refusal the model reads ends with the reason
-  (`AgentConnectionOperationsService::SEND_BY_RULE_NOT_COVERED_RECIPIENT_NOT_TYPED_BY_OWNER`, `…_CHAT_THREAD`,
-  `…_NOT_OWNERS_CONVERSATION`, `…_TARGET`, `…_UNATTENDED`, `…_UNTRUSTED_READ`), so the agent can tell the owner why and
+  (`AgentConnectionOperationsService::SEND_BY_RULE_NOT_COVERED_RECIPIENT_NOT_TYPED_BY_OWNER`,
+  `AgentConnectionOperationsService::SEND_BY_RULE_NOT_COVERED_CHAT_THREAD`,
+  `AgentConnectionOperationsService::SEND_BY_RULE_NOT_COVERED_NOT_OWNERS_CONVERSATION`,
+  `AgentConnectionOperationsService::SEND_BY_RULE_NOT_COVERED_TARGET`,
+  `AgentConnectionOperationsService::SEND_BY_RULE_NOT_COVERED_UNATTENDED`,
+  `AgentConnectionOperationsService::SEND_BY_RULE_NOT_COVERED_UNTRUSTED_READ`), so the agent can tell the owner why and
   what lets the next send run (typing the address). Up to 3.25.0 a conversation others read never covered an outside
-  recipient (`isReadByOthers()`, kept but no longer read by the rule).
+  recipient (`isReadByOthers()`, kept but no longer read by the rule; an application's override of it no longer
+  changes the rule). Rows that are no order of the owner never count: a row the platform wrote, one the injection check
+  blocked, one a verified admin typed while operating the session, and one ANOTHER ACCOUNT typed — an application whose
+  owner rule lets a parent account or a colleague write into a conversation (`AgentAccountRightsService::applyAccountReadRightsOfReader()`)
+  gets such rows marked at the customer drive when the signed-in account is not the conversation's
+  (`AIConversationAgentService::isOwnerRowWrittenByOtherAccount()`, `AgentWorkingState::$otherAccountWrittenOwnerMessageIndexes`,
+  `AgentWorkingState::markOwnerMessageWrittenByOtherAccount()`, `AgentWorkingState::isOwnerMessageWrittenByOtherAccount()`);
+  such a row also starts no owner's explicit request (`AgentConnectionOperation::isOwnerRequestCandidate()`). Rows
+  written before 3.26.0 carry no mark. An application with a write path outside the customer drive overrides
+  `findReasonSendByRuleDoesNotCover()`.
 - **Reach.** The owner of a mode-1 connection; anyone else only through an active release to an agent space the
   application says the account belongs to (`isAccountMemberOfAgentSpace()`, fail closed; the list of usable
   connections and the access of one connection ask the bulk hook `findMemberAgentSpaceIds()` once for every released

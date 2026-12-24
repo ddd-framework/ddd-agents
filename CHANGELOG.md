@@ -13,9 +13,19 @@
   result, a mail, a file), a chat thread others write in and a turn that came in through a chat connection, a turn that
   read text of third parties, an unattended run, a removal, the personal-connection cap in shared conversations and the
   owner's explicit request. New override point `findReasonSendByRuleDoesNotCover()` (null = covered; `isCoveredByRule()`
-  reads it), `isInSharedChatThread()`, `isStepOfConversationOwner()`; `isReadByOthers()` stays for overrides but the rule
-  no longer reads it. An application whose `findWritableConversation()` lets several accounts write user text into one
-  conversation must override `findReasonSendByRuleDoesNotCover()`.
+  reads it), `isInSharedChatThread()`, `isStepOfConversationOwner()`; `isReadByOthers()` stays but the rule no longer
+  reads it — an application that overrode it (or `AgentConnectionsService::isConversationReadByOthers()`) to keep
+  SEND_BY_RULE strict overrides `findReasonSendByRuleDoesNotCover()` instead. The change also reaches conversations
+  without a space and hosts without space anchors, which counted as read by others before: an address the owner typed
+  is covered there too.
+- **An owner row another account typed is no order of the owner.** An application whose write rule lets a parent
+  account or a colleague write into a conversation (`AgentAccountRightsService` owner rule widened by its subclass): a
+  customer drive whose signed-in account is not the conversation's own account marks its row
+  (`AgentWorkingState::$otherAccountWrittenOwnerMessageIndexes`, `AgentWorkingState::markOwnerMessageWrittenByOtherAccount()`,
+  `AgentWorkingState::isOwnerMessageWrittenByOtherAccount()`; override point
+  `AIConversationAgentService::isOwnerRowWrittenByOtherAccount()`). Such a row names no recipient for SEND_BY_RULE and
+  starts no owner's explicit request (`AgentConnectionOperation::isOwnerRequestCandidate()`). A row a verified admin
+  typed while operating the session names no recipient either. Rows written before 3.26.0 carry no mark.
 - **The refusal says why SEND_BY_RULE asked.** An attended step that waits for the owner although the level is
   SEND_BY_RULE ends its NOT DONE text with the reason (`AgentConnectionOperationsService::SEND_BY_RULE_NOT_COVERED_RECIPIENT_NOT_TYPED_BY_OWNER`,
   `SEND_BY_RULE_NOT_COVERED_CHAT_THREAD`, `SEND_BY_RULE_NOT_COVERED_NOT_OWNERS_CONVERSATION`, `SEND_BY_RULE_NOT_COVERED_TARGET`,
