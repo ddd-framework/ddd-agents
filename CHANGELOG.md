@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **SEND_BY_RULE covers an address the owner typed also in a conversation others of its space read.** Until now
+  `AgentConnectionOperationsService::isCoveredByRule()` refused every outside recipient in a conversation that members
+  of its space read, so in a project space nearly every external mail asked whatever level was chosen. Only the
+  conversation's own account writes its user TEXT rows (a reader's write answers 404), so an address in those rows is
+  the owner's: the rule now covers it there as in a private conversation, when the step is that account's (acting
+  account = the conversation's account). Unchanged, still a yes: an address that is not in the owner's own text (a tool
+  result, a mail, a file), a chat thread others write in and a turn that came in through a chat connection, a turn that
+  read text of third parties, an unattended run, a removal, the personal-connection cap in shared conversations and the
+  owner's explicit request. New override point `findReasonSendByRuleDoesNotCover()` (null = covered; `isCoveredByRule()`
+  reads it), `isInSharedChatThread()`, `isStepOfConversationOwner()`; `isReadByOthers()` stays for overrides but the rule
+  no longer reads it. An application whose `findWritableConversation()` lets several accounts write user text into one
+  conversation must override `findReasonSendByRuleDoesNotCover()`.
+- **The refusal says why SEND_BY_RULE asked.** An attended step that waits for the owner although the level is
+  SEND_BY_RULE ends its NOT DONE text with the reason (`AgentConnectionOperationsService::SEND_BY_RULE_NOT_COVERED_RECIPIENT_NOT_TYPED_BY_OWNER`,
+  `SEND_BY_RULE_NOT_COVERED_CHAT_THREAD`, `SEND_BY_RULE_NOT_COVERED_NOT_OWNERS_CONVERSATION`, `SEND_BY_RULE_NOT_COVERED_TARGET`,
+  `SEND_BY_RULE_NOT_COVERED_UNATTENDED`, `SEND_BY_RULE_NOT_COVERED_UNTRUSTED_READ`), e.g. that the address was not typed by
+  the owner and that typing it lets the next send go out without a click.
+
 ## 3.25.0 (2026-12-24)
 
 ### Changed

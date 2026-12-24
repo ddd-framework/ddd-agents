@@ -153,6 +153,24 @@ class AgentConnectionOperationsService
 
     public const string MAIL_PREVIEW_NOT_AGREED = 'NOT DONE — nothing was sent. The owner already saw this exact mail as a preview, and their last message was not read as an order to send it. Do NOT ask again, do NOT show the mail again and do NOT call askOwner: answer what the owner wrote. Call this tool again with the SAME arguments only when the owner says to send it.';
 
+    /** @var string Why SEND_BY_RULE asked: a recipient is no address the owner typed in this conversation */
+    public const string SEND_BY_RULE_NOT_COVERED_RECIPIENT_NOT_TYPED_BY_OWNER = 'Why it asks although the level is SEND_BY_RULE: the rule sends without a click only to internal recipients and to addresses the owner typed in their own messages of this conversation, and a recipient of this step was not typed by the owner (it came from a file, a mail, a search or your own text). Once the owner writes the address in a message of their own, the same send goes out without a click.';
+
+    /** @var string Why SEND_BY_RULE asked: the conversation runs in a chat thread */
+    public const string SEND_BY_RULE_NOT_COVERED_CHAT_THREAD = 'Why it asks although the level is SEND_BY_RULE: this conversation runs in a chat thread, where an address may come from another person of the channel, so the rule never covers a recipient outside the team there.';
+
+    /** @var string Why SEND_BY_RULE asked: the acting account is not the account of the conversation */
+    public const string SEND_BY_RULE_NOT_COVERED_NOT_OWNERS_CONVERSATION = 'Why it asks although the level is SEND_BY_RULE: the step does not come from the account this conversation belongs to, so no message of the conversation is that account\'s order.';
+
+    /** @var string Why SEND_BY_RULE asked: the step has no recipient the rule can check, or posts into a chat */
+    public const string SEND_BY_RULE_NOT_COVERED_TARGET = 'Why it asks although the level is SEND_BY_RULE: the rule covers only sends to internal recipients and to addresses the owner typed, and this step has no such recipient.';
+
+    /** @var string Why SEND_BY_RULE asked: nobody is in the conversation */
+    public const string SEND_BY_RULE_NOT_COVERED_UNATTENDED = 'Why it waits although the level is SEND_BY_RULE: the run is unattended, and the rule covers a recipient outside the team only while the owner is in the conversation.';
+
+    /** @var string Why SEND_BY_RULE asked: the turn read text written by third parties */
+    public const string SEND_BY_RULE_NOT_COVERED_UNTRUSTED_READ = 'Why it asks although the level is SEND_BY_RULE: this turn read text written by third parties (a mail, a page, a file), so every outward step waits for the owner\'s yes; the rule applies again in a turn without such a read.';
+
     /**
      * Runs a read (list, search, read, draft) after the checks.
      *
@@ -295,7 +313,10 @@ class AgentConnectionOperationsService
             $ownerConsentReservation = $ownerConsentsService->requireOwnerConsentForStep($agentConnectionOperation->callProvenance, $ownerConsentRequest);
         } catch (OwnerConsentMissingException $consentMissing) {
             $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, $target, 'waiting for the owner\'s yes');
-            throw $this->buildMailConsentMissing($agentConnectionOperation, $consentMissing, $contentWasShown);
+            throw $this->appendSendByRuleReason(
+                $this->buildMailConsentMissing($agentConnectionOperation, $consentMissing, $contentWasShown),
+                $level === AgentConnectionPermission::LEVEL_SEND_BY_RULE ? $this->findReasonSendByRuleAsked($agentConnectionOperation) : null
+            );
         } catch (Throwable $consentMissing) {
             $this->audit($agentConnectionOperation, AgentConnectionAction::OUTCOME_REFUSED_BY_GUARD, $target, 'waiting for the owner\'s yes');
             throw $consentMissing;
@@ -1394,28 +1415,90 @@ class AgentConnectionOperationsService
     }
 
     /**
+     * Why an attended step waits for the owner's yes although the connection's level is SEND_BY_RULE (a line for the
+     * model, so it can tell the owner why and what would let the step run), or null when no rule reason applies (a
+     * removal, a file of a chat post, a place that asks for consent).
+     */
+    protected function findReasonSendByRuleAsked(AgentConnectionOperation $agentConnectionOperation): ?string
+    {
+        if (in_array($agentConnectionOperation->operation, AgentConnectionPermission::REMOVING_OPERATIONS, true)) {
+            return null;
+        }
+        if ($this->findUntrustedSignalLabelsOfOperation($agentConnectionOperation) !== []) {
+            return static::SEND_BY_RULE_NOT_COVERED_UNTRUSTED_READ;
+        }
+        return $this->findReasonSendByRuleDoesNotCover($agentConnectionOperation);
+    }
+
+    /** The consent refusal with the SEND_BY_RULE reason appended (unchanged without a reason) */
+    protected function appendSendByRuleReason(OwnerConsentMissingException $consentMissing, ?string $sendByRuleReason): OwnerConsentMissingException
+    {
+        if ($sendByRuleReason === null || str_contains($consentMissing->getMessage(), $sendByRuleReason)) {
+            return $consentMissing;
+        }
+        return new OwnerConsentMissingException($consentMissing->getMessage() . ' ' . $sendByRuleReason, 0, $consentMissing);
+    }
+
+    /**
      * Whether SEND_BY_RULE covers the step without asking: every recipient is internal, or — in an attended run outside
      * a chat thread — every recipient is an address the owner wrote in their own messages of this conversation (the
      * owner's order names whom it reaches; a tool result or a mail the agent read never counts).
+     * {@see findReasonSendByRuleDoesNotCover()} names why not.
      */
     protected function isCoveredByRule(AgentConnectionOperation $agentConnectionOperation): bool
     {
+        return $this->findReasonSendByRuleDoesNotCover($agentConnectionOperation) === null;
+    }
+
+    /**
+     * Why SEND_BY_RULE does not cover the step (one of the `SEND_BY_RULE_NOT_COVERED_*` lines for the model), or null
+     * when it does.
+     *
+     * A conversation that others of its space READ counts like a private one: only the account a conversation belongs
+     * to writes its user TEXT rows (the write routes resolve the conversation with `findWritableConversation()`; a
+     * reader's write answers 404), so an address in those rows is the owner's. The step must be the conversation
+     * owner's own (acting account = the conversation's account); a chat thread (a channel thread others write in, or a
+     * turn that came in through a chat connection) and an unattended run are never covered for an outside recipient.
+     */
+    protected function findReasonSendByRuleDoesNotCover(AgentConnectionOperation $agentConnectionOperation): ?string
+    {
         if ($this->areAllRecipientsInternal($agentConnectionOperation)) {
-            return true;
+            return null;
         }
-        if ($agentConnectionOperation->recipients === [] || $agentConnectionOperation->capability === AgentConnectionPermission::CAPABILITY_CHAT
-            || $this->isRunUnattended($agentConnectionOperation) || static::isChatConnectionTurn($agentConnectionOperation)
-            || $this->isReadByOthers($agentConnectionOperation)
-        ) {
-            return false;
+        if ($agentConnectionOperation->recipients === [] || $agentConnectionOperation->capability === AgentConnectionPermission::CAPABILITY_CHAT) {
+            return static::SEND_BY_RULE_NOT_COVERED_TARGET;
+        }
+        if ($this->isRunUnattended($agentConnectionOperation)) {
+            return static::SEND_BY_RULE_NOT_COVERED_UNATTENDED;
+        }
+        if (static::isChatConnectionTurn($agentConnectionOperation) || $this->isInSharedChatThread($agentConnectionOperation)) {
+            return static::SEND_BY_RULE_NOT_COVERED_CHAT_THREAD;
+        }
+        if (!$this->isStepOfConversationOwner($agentConnectionOperation)) {
+            return static::SEND_BY_RULE_NOT_COVERED_NOT_OWNERS_CONVERSATION;
         }
         $ownerNamedAddresses = $this->findAddressesNamedByOwner($agentConnectionOperation);
         foreach ($agentConnectionOperation->recipients as $recipient) {
             if (!in_array(mb_strtolower(trim($recipient)), $ownerNamedAddresses, true)) {
-                return false;
+                return static::SEND_BY_RULE_NOT_COVERED_RECIPIENT_NOT_TYPED_BY_OWNER;
             }
         }
-        return true;
+        return null;
+    }
+
+    /**
+     * Whether the step is the conversation owner's: the acting account is the account the conversation belongs to. A
+     * call without a conversation is no owner's order; an unknown owner is read as the acting account only through
+     * the conversation itself.
+     */
+    protected function isStepOfConversationOwner(AgentConnectionOperation $agentConnectionOperation): bool
+    {
+        $callProvenance = $agentConnectionOperation->callProvenance;
+        if ($callProvenance === null || ($callProvenance->conversation?->id ?? null) === null || $agentConnectionOperation->actingAccountId === null) {
+            return false;
+        }
+        $conversationAccountId = $callProvenance->conversation->accountId ?? $callProvenance->conversationOwnerAccountId;
+        return $conversationAccountId !== null && (int)$conversationAccountId === (int)$agentConnectionOperation->actingAccountId;
     }
 
     /**
@@ -1454,8 +1537,25 @@ class AgentConnectionOperationsService
     }
 
     /**
-     * Whether others read the conversation of the call: there an address in a message is not necessarily the owner's
-     * (another member may have written it), so it names no recipient for the rule.
+     * Whether the conversation of the call is a thread in a chat channel that others read and write in: an address
+     * there may come from another person of the channel, so it names no recipient for the rule. A conversation that
+     * members of its space only read is no such thread ({@see findReasonSendByRuleDoesNotCover()}).
+     */
+    protected function isInSharedChatThread(AgentConnectionOperation $agentConnectionOperation): bool
+    {
+        $conversationId = $agentConnectionOperation->callProvenance?->conversation?->id ?? null;
+        if ($conversationId === null) {
+            return true;
+        }
+        /** @var AgentConnectionsService $agentConnectionsService */
+        $agentConnectionsService = DDDService::instance()->getService(AgentConnectionsService::class);
+        return $agentConnectionsService->isSharedChatThread((int)$conversationId);
+    }
+
+    /**
+     * Whether others read the conversation of the call (a shared chat thread, or a conversation members of its space
+     * read). No longer read by the SEND_BY_RULE check, which covers a conversation others only read
+     * ({@see findReasonSendByRuleDoesNotCover()}); kept for applications that call or override it.
      */
     protected function isReadByOthers(AgentConnectionOperation $agentConnectionOperation): bool
     {

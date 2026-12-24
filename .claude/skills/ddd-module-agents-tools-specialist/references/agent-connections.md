@@ -110,6 +110,20 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   drive set to `SEND_BY_RULE` under a connection at `SEND_BY_RULE`, which trashes without a yes
   ([agent-files-and-connected-drives.md](agent-files-and-connected-drives.md), "The level of a place";
   `AgentConnectionDrivePlaceLevel::levelsRequireConsentForStep()`).
+- **What SEND_BY_RULE covers without asking** (`AgentConnectionOperationsService::findReasonSendByRuleDoesNotCover()`,
+  override point; null = covered): a send whose recipients are all internal, or — in an attended run — whose every
+  recipient is an address the owner typed in their own text rows of this conversation
+  (`AgentConnectionOperationsService::findAddressesNamedByOwner()`; never an address from a tool result, a mail, a file
+  or the agent's text). A conversation that members of its space only READ counts like a private one: only the
+  conversation's account writes its user TEXT rows (the invariant of the owner's explicit request below), and the step
+  must be that account's (acting account = the conversation's account). Never covered for an outside recipient: a
+  chat thread others write in or a turn that came in through a chat connection, an unattended run (an approval request
+  instead), a turn that read text of third parties (untrusted signals), a removal. When an attended step waits although
+  the level is SEND_BY_RULE, the refusal the model reads ends with the reason
+  (`AgentConnectionOperationsService::SEND_BY_RULE_NOT_COVERED_RECIPIENT_NOT_TYPED_BY_OWNER`, `…_CHAT_THREAD`,
+  `…_NOT_OWNERS_CONVERSATION`, `…_TARGET`, `…_UNATTENDED`, `…_UNTRUSTED_READ`), so the agent can tell the owner why and
+  what lets the next send run (typing the address). Up to 3.25.0 a conversation others read never covered an outside
+  recipient (`isReadByOthers()`, kept but no longer read by the rule).
 - **Reach.** The owner of a mode-1 connection; anyone else only through an active release to an agent space the
   application says the account belongs to (`isAccountMemberOfAgentSpace()`, fail closed; the list of usable
   connections and the access of one connection ask the bulk hook `findMemberAgentSpaceIds()` once for every released
