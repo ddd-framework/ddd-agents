@@ -136,7 +136,7 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   `AgentWorkingState::markOwnerMessageWrittenByOtherAccount()`, `AgentWorkingState::isOwnerMessageWrittenByOtherAccount()`);
   such a row also starts no owner's explicit request (`AgentConnectionOperation::isOwnerRequestCandidate()`). Rows
   written before 3.26.0 carry no mark. A row a verified admin typed while operating the session (impersonation, an
-  admin login on the owner's session, the admin's own conversation) counts like the owner's own: the admin stamp
+  admin login on the owner's session, the admin's own conversation, since 3.27.0 the admin console) counts like the owner's own: the admin stamp
   (`AgentWorkingState::findAdminAccountIdOfOwnerMessage()`) only records who typed, and such a row never carries the other-account mark (3.26.2; 3.26.0 skipped every stamped row, 3.26.1 those of an admin who is not the conversation's account). An application with a write path outside the customer drive overrides
   `findReasonSendByRuleDoesNotCover()`.
 - **Reach.** The owner of a mode-1 connection; anyone else only through an active release to an agent space the
