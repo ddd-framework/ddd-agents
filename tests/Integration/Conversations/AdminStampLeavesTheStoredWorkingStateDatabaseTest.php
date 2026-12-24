@@ -40,6 +40,10 @@ class AdminStampLeavesTheStoredWorkingStateDatabaseTest extends DatabaseTestCase
         ])]);
         $this->insertRow(DBAIConversationModel::getTableName(), ['id' => 203, 'agentWorkingState' => json_encode(['environment' => $environment])]);
         $this->insertRow(DBAIConversationModel::getTableName(), ['id' => 204, 'agentWorkingState' => null]);
+        // a conversation created by a full entity write carries the retired keys as JSON null: no value, not counted
+        $this->insertRow(DBAIConversationModel::getTableName(), ['id' => 205, 'agentWorkingState' => json_encode([
+            'environment' => $environment, 'adminOperatedOwnerMessages' => null, 'otherAccountWrittenOwnerMessageIndexes' => null,
+        ])]);
         /** @var AIConversationsService $aIConversationsService */
         $aIConversationsService = AIConversation::getService();
 
