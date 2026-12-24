@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **SEND_BY_RULE covers an admin account's own address in its own conversation again.** 3.26.0 skipped every owner row
+  that carries the admin stamp, but an admin account typing in its OWN conversation is stamped as well
+  (`AgentAdminOperatedOwnerInputService` stamps the signed-in admin), so its typed address asked for a click with
+  `SEND_BY_RULE_NOT_COVERED_RECIPIENT_NOT_TYPED_BY_OWNER`. A stamped row is now skipped only when the stamped admin is not
+  the conversation's account (`AgentConnectionOperationsService::isOwnerRowTypedByAnotherAdmin()`); an impersonating
+  admin's row still names no recipient. The stamp itself is unchanged.
+
 ## 3.26.0 (2026-12-24)
 
 ### Changed

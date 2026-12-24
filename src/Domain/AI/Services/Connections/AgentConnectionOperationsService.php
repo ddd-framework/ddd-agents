@@ -6,12 +6,14 @@ namespace DDD\Domain\AI\Services\Connections;
 
 use DDD\Domain\AI\Services\AgentSpaces\AgentSpaceAnchorsService;
 use DDD\Domain\AI\Services\AgentSpaces\AgentWorkingContextsService;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ShownConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Messages\OwnerDevice;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ShownConversationWidgets;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ConnectionStatusConversationWidget;
+use DDD\Domain\AI\Entities\Conversations\Agent\AgentWorkingState;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\Widgets\ExtendConnectionPermissionConversationWidget;
 use DDD\Domain\AI\Entities\Conversations\Widgets\MailDraftPreviewConversationWidget;
@@ -1519,18 +1521,20 @@ class AgentConnectionOperationsService
             return [];
         }
         $agentWorkingState = $conversation instanceof AIConversation ? $conversation->getAgentWorkingState() : null;
+        $conversationAccountId = $conversation instanceof AIConversation && isset($conversation->accountId) ? (int)$conversation->accountId : null;
         $ownerNamedAddresses = [];
         foreach ($messages->getRowsSortedByIndex() as $row) {
             $rowIndex = $row->indexInConversation ?? null;
             if ($rowIndex === null || $rowIndex > (int)$ownerMessageIndex || !$row->isOwnerText()) {
                 continue;
             }
-            // a row the platform wrote, one the injection check blocked, one another account typed or a verified admin
-            // typed while operating the session: no address the owner wrote
+            // a row the platform wrote, one the injection check blocked, one another account typed or another admin
+            // typed while operating the session: no address the owner wrote (an admin's own row in their own
+            // conversation carries the admin stamp as well and stays the owner's)
             if ($agentWorkingState !== null
                 && (in_array($rowIndex, $agentWorkingState->platformWrittenOwnerMessageIndexes, true) || $agentWorkingState->isOwnerMessageSecurityFiltered($rowIndex)
                     || $agentWorkingState->isOwnerMessageWrittenByOtherAccount($rowIndex)
-                    || (isset($row->id) && $agentWorkingState->findAdminAccountIdOfOwnerMessage($rowIndex, (int)$row->id) !== null))
+                    || $this->isOwnerRowTypedByAnotherAdmin($agentWorkingState, $row, $conversationAccountId))
             ) {
                 continue;
             }
@@ -1540,6 +1544,21 @@ class AgentConnectionOperationsService
             }
         }
         return array_values(array_unique($ownerNamedAddresses));
+    }
+
+    /**
+     * Whether a verified admin who is NOT the conversation's account typed the owner row while operating the session
+     * (impersonation, the admin's login on the owner's session). An admin's own row in their own conversation is
+     * stamped too ({@see \DDD\Domain\AI\Services\Conversations\Agent\AgentAdminOperatedOwnerInputService}) and
+     * stays the owner's; an unknown conversation account counts as another.
+     */
+    protected function isOwnerRowTypedByAnotherAdmin(AgentWorkingState $agentWorkingState, AIConversationMessage $row, ?int $conversationAccountId): bool
+    {
+        if (!isset($row->id, $row->indexInConversation)) {
+            return false;
+        }
+        $adminAccountId = $agentWorkingState->findAdminAccountIdOfOwnerMessage((int)$row->indexInConversation, (int)$row->id);
+        return $adminAccountId !== null && $adminAccountId !== $conversationAccountId;
     }
 
     /**

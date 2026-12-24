@@ -129,7 +129,9 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   what lets the next send run (typing the address). Up to 3.25.0 a conversation others read never covered an outside
   recipient (`isReadByOthers()`, kept but no longer read by the rule; an application's override of it no longer
   changes the rule). Rows that are no order of the owner never count: a row the platform wrote, one the injection check
-  blocked, one a verified admin typed while operating the session, and one ANOTHER ACCOUNT typed — an application whose
+  blocked, one a verified admin who is not the conversation's account typed while operating the session (an admin
+  account's own row in its own conversation is stamped too and stays the owner's:
+  `AgentConnectionOperationsService::isOwnerRowTypedByAnotherAdmin()`), and one ANOTHER ACCOUNT typed — an application whose
   owner rule lets a parent account or a colleague write into a conversation (`AgentAccountRightsService::applyAccountReadRightsOfReader()`)
   gets such rows marked at the customer drive when the signed-in account is not the conversation's
   (`AIConversationAgentService::isOwnerRowWrittenByOtherAccount()`, `AgentWorkingState::$otherAccountWrittenOwnerMessageIndexes`,

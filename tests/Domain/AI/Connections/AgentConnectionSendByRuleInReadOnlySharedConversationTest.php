@@ -121,12 +121,22 @@ class AgentConnectionSendByRuleInReadOnlySharedConversationTest extends TestCase
         self::assertFalse($restoredWorkingState->isOwnerMessageWrittenByOtherAccount(0));
     }
 
-    public function testAnAddressAVerifiedAdminTypedWhileOperatingTheSessionIsNoOwnersAddress(): void
+    public function testAnAddressAnotherAdminTypedWhileOperatingTheSessionIsNoOwnersAddress(): void
     {
         $agentConnectionOperation = $this->buildSend('an ' . self::ADDRESS);
         $agentConnectionOperation->callProvenance->sourceUserMessage->id = 501;
         $agentConnectionOperation->callProvenance->conversation->getOrCreateAgentWorkingState()->markOwnerMessageOperatedByAdmin(1, 501, 99);
         self::assertSame([], $this->buildService()->findAddressesNamedByOwner($agentConnectionOperation));
+    }
+
+    public function testAnAdminsOwnRowInTheirOwnConversationStaysTheOwnersAddress(): void
+    {
+        // an admin account typing in its own conversation is stamped as admin-operated too: the stamp names the owner
+        $agentConnectionOperation = $this->buildSend('an ' . self::ADDRESS);
+        $agentConnectionOperation->callProvenance->sourceUserMessage->id = 501;
+        $agentConnectionOperation->callProvenance->conversation->getOrCreateAgentWorkingState()->markOwnerMessageOperatedByAdmin(1, 501, self::OWNER_ACCOUNT_ID);
+        self::assertSame([self::ADDRESS], $this->buildService()->findAddressesNamedByOwner($agentConnectionOperation));
+        self::assertNull($this->buildService()->findReasonOfRule($agentConnectionOperation));
     }
 
     protected function buildService(): SendByRuleReasonAgentConnectionOperationsService
