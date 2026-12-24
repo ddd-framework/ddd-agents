@@ -359,8 +359,9 @@ rows, without thinking. Stored content of any Anthropic model is sent to the mod
 blocks that model cannot read and reports it (`model_binding_mismatch`).
 
 **Pictures.** A picture inside a tool result of the frozen part is sent again unchanged and breaks nothing. The
-picture cap (`ContextRetentionSettings::getMaxToolCallImagesOnWire()`) is NOT suspended in the frozen part: when a
-newer picture pushes an older one off the wire, that result changes, the provider drops every thinking block after it
+picture cap (`ContextRetentionSettings::getMaxToolCallImagesOnWire()`; with the image retention on, its ceiling
+`maxPicturesOnWire`) is NOT suspended in the frozen part: when a newer picture pushes an older one off the wire, that
+result changes, the provider drops every thinking block after it
 (`prefix_binding_mismatch`, probed) and those steps go on without their thinking. The same happens when a picture
 that is not durable leaves at the end of its worker invocation (a turn end, a worker chunk): the first call of the
 next invocation sends the "no longer on the wire" marker in its place. Seen live: a page picture viewed in turn 1,
@@ -371,7 +372,10 @@ own is kept by the package (`ToolCallImageReference::SOURCE_STORE_SPOOL`; since 
 L2 → L3), so the result stays byte-identical across the worker boundary and the drop above is gone. It still happens
 where no tier reaches the next process: only APCu (L2 skipped as process-local, no object store), the L2 TTL ran out
 without an object store, or the picture cap pushes the picture off. Both conditions are reported once per process in
-the issues log ([tool-picture-store.md](tool-picture-store.md)). The image retention moves its cut only at a turn
+the issues log ([tool-picture-store.md](tool-picture-store.md)). With the image retention on, the ceiling cuts in steps
+(above `maxPicturesOnWire` the oldest results leave until `picturesAfterCut` remain,
+`AgentModelInput::selectToolCallImagesForWireCuttingInSteps()`): such a drop happens once per step, not on every call
+past the ceiling. The image retention moves its turn cut only at a turn
 change; the call that moves it changes the history at the first retired result and therefore marks the cache on the
 last text entry before it, on both wires, instead of on the previous call's entry (which lies behind the change):
 the calls of the new turn then read the prefix up to there. A tool may also return its own durable

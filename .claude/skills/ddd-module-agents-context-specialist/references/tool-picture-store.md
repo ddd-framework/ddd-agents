@@ -42,7 +42,7 @@ The key of 0.3.7–0.3.11, `AI.toolCallImageSpool`, is still read and mapped (`c
    The current turn keeps all its pictures, at most `maxPicturesOnWire` (20) per call. Pictures leave in steps: once
    a call would carry more than `maxPicturesOnWire`, the oldest results leave until at most `picturesAfterCut` (10)
    remain (`AgentToolCallImageStoreSettings::$retentionPicturesAfterCut`,
-   `AgentModelInput::selectToolCallImagesForWireCuttingInSteps()`; results stay whole, the newest always rides). A
+   `AgentModelInput::selectToolCallImagesForWireCuttingInSteps()`; results stay whole, the newest always rides, cut to `maxPicturesOnWire` when it alone holds more). A
    picture that leaves rewrites the prompt cache from its place on; leaving one by one rewrote it on nearly every
    call after the 20th picture, the steps rewrite it once per step. The cut follows from the candidates alone, so
    every worker finds the same one. `picturesAfterCut` equal to `maxPicturesOnWire` is the one-by-one behaviour.
