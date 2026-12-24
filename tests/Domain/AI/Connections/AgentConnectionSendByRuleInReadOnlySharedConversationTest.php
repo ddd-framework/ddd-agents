@@ -121,12 +121,14 @@ class AgentConnectionSendByRuleInReadOnlySharedConversationTest extends TestCase
         self::assertFalse($restoredWorkingState->isOwnerMessageWrittenByOtherAccount(0));
     }
 
-    public function testAnAddressAnotherAdminTypedWhileOperatingTheSessionIsNoOwnersAddress(): void
+    public function testAnAddressAnImpersonatingAdminTypedIsCoveredLikeTheOwnersOwn(): void
     {
+        // the admin stamp only records who typed: an admin operating the customer's session orders like the owner
         $agentConnectionOperation = $this->buildSend('an ' . self::ADDRESS);
         $agentConnectionOperation->callProvenance->sourceUserMessage->id = 501;
         $agentConnectionOperation->callProvenance->conversation->getOrCreateAgentWorkingState()->markOwnerMessageOperatedByAdmin(1, 501, 99);
-        self::assertSame([], $this->buildService()->findAddressesNamedByOwner($agentConnectionOperation));
+        self::assertSame([self::ADDRESS], $this->buildService()->findAddressesNamedByOwner($agentConnectionOperation));
+        self::assertNull($this->buildService()->findReasonOfRule($agentConnectionOperation));
     }
 
     public function testAnAdminsOwnRowInTheirOwnConversationStaysTheOwnersAddress(): void

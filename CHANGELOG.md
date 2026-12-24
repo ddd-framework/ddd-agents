@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **SEND_BY_RULE treats a row an admin typed like the owner's own.** 3.26.0 skipped owner rows with the admin stamp
+  (3.26.1 only those of an admin who is not the conversation's account), so an address an admin typed while
+  impersonating the customer or operating the customer's session asked for a click. Such a row now names its recipient
+  like any row the owner typed; the admin stamp (`AgentWorkingState::findAdminAccountIdOfOwnerMessage()`) stays as the
+  record of who typed. `isOwnerRowTypedByAnotherAdmin()` (protected, 3.26.1) is removed. Unchanged: a row the platform
+  wrote, one the injection check blocked and one another (non-admin) account typed name no recipient.
+
 ## 3.26.1 (2026-12-24)
 
 ### Fixed

@@ -129,15 +129,15 @@ native Docs/Sheets/Slides) and a team chat (Slack). Off by default (`AI.agentCon
   what lets the next send run (typing the address). Up to 3.25.0 a conversation others read never covered an outside
   recipient (`isReadByOthers()`, kept but no longer read by the rule; an application's override of it no longer
   changes the rule). Rows that are no order of the owner never count: a row the platform wrote, one the injection check
-  blocked, one a verified admin who is not the conversation's account typed while operating the session (an admin
-  account's own row in its own conversation is stamped too and stays the owner's:
-  `AgentConnectionOperationsService::isOwnerRowTypedByAnotherAdmin()`), and one ANOTHER ACCOUNT typed — an application whose
+  blocked, and one ANOTHER ACCOUNT typed — an application whose
   owner rule lets a parent account or a colleague write into a conversation (`AgentAccountRightsService::applyAccountReadRightsOfReader()`)
   gets such rows marked at the customer drive when the signed-in account is not the conversation's
   (`AIConversationAgentService::isOwnerRowWrittenByOtherAccount()`, `AgentWorkingState::$otherAccountWrittenOwnerMessageIndexes`,
   `AgentWorkingState::markOwnerMessageWrittenByOtherAccount()`, `AgentWorkingState::isOwnerMessageWrittenByOtherAccount()`);
   such a row also starts no owner's explicit request (`AgentConnectionOperation::isOwnerRequestCandidate()`). Rows
-  written before 3.26.0 carry no mark. An application with a write path outside the customer drive overrides
+  written before 3.26.0 carry no mark. A row a verified admin typed while operating the session (impersonation, an
+  admin login on the owner's session, the admin's own conversation) counts like the owner's own: the admin stamp
+  (`AgentWorkingState::findAdminAccountIdOfOwnerMessage()`) only records who typed (3.26.2; 3.26.0 skipped such rows). An application with a write path outside the customer drive overrides
   `findReasonSendByRuleDoesNotCover()`.
 - **Reach.** The owner of a mode-1 connection; anyone else only through an active release to an agent space the
   application says the account belongs to (`isAccountMemberOfAgentSpace()`, fail closed; the list of usable
