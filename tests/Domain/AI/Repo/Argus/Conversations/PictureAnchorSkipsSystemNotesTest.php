@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Tests\Agents\Domain\AI\Repo\Argus\Conversations;
 
 use DDD\Domain\AI\Repo\Argus\Conversations\ArgusAIAgentConversation;
+use DDD\Domain\AI\Repo\Argus\Conversations\Wire\AgentMessagesRequestComposer;
 use DDD\Tests\Agents\Support\UnitTestCase;
 use ReflectionClass;
 
@@ -42,6 +43,20 @@ class PictureAnchorSkipsSystemNotesTest extends UnitTestCase
         self::assertArrayHasKey('prompt_cache_breakpoint', $wireMessages[2]['content'][1], 'the tool result before the notes carries the anchor');
         self::assertArrayNotHasKey('prompt_cache_breakpoint', $wireMessages[4]['content'][0], 'the old system note carries no marker');
         self::assertSame(static::buildWireMessages()[3], $wireMessages[3], 'the marked system note is left as it was');
+    }
+
+    /**
+     * The notes as the loop builds them for the Messages API: the owner's role and the flag the composer turns into a
+     * system message, one of them cleared by the provider at the next owner message.
+     */
+    public function testTheAnchorSkipsNotesTheLoopBuildsWithTheOwnersRole(): void
+    {
+        $wireMessages = static::buildWireMessages();
+        $wireMessages[3] = ['role' => 'user', 'content' => [['type' => 'text', 'text' => 'Tools added now', 'prompt_cache_breakpoint' => ArgusAIAgentConversation::PROMPT_CACHE_BREAKPOINT]], AgentMessagesRequestComposer::KEY_AS_SYSTEM_MESSAGE => true];
+        $wireMessages[4] = ['role' => 'user', 'content' => [['type' => 'text', 'text' => '[SIGNAL:plan] old plan note']], AgentMessagesRequestComposer::KEY_AS_SYSTEM_MESSAGE => true, AgentMessagesRequestComposer::KEY_CLEAR_AT => 'next_user_message'];
+        $wireMessages = $this->anchorBefore(5, $wireMessages);
+        self::assertArrayHasKey('prompt_cache_breakpoint', $wireMessages[2]['content'][1], 'the tool result before the notes carries the anchor');
+        self::assertArrayNotHasKey('prompt_cache_breakpoint', $wireMessages[4]['content'][0], 'the note with clear_at carries no marker');
     }
 
     public function testTheGeneralRuleStillMarksTheNewestTextMessage(): void

@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **The picture anchor skips the notes the loop builds with the owner's role.** On the Messages API a harness note
+  still carries the role `user` and the flag `AgentMessagesRequestComposer::KEY_AS_SYSTEM_MESSAGE` until the composer
+  sends it as a system message; 3.31.2 checked only the role, so the anchor stayed on such a note (`[SIGNAL:plan]`,
+  which carries `clear_at`). The anchor now also skips entries with that flag or with
+  `AgentMessagesRequestComposer::KEY_CLEAR_AT`. Measured over OpenRouter without a provider route, anchor on: Sonnet 5.5
+  and Opus 5.6 with pictures answer; a step cut read 41k–42k from the cache and wrote 4k.
+
+### Changed
+
+- **The picture anchor is on by default** (`AI.toolCallImageStore.retention.promptCacheAnchor` = true; set false to
+  keep the cache markers of 3.30.1). A step cut of the pictures then reads the cache up to the change instead of only
+  the system prefix.
+- **The turn cost estimate no longer counts a due picture cut as a full cache rewrite while the anchor is on**
+  (`AIConversationAgentService::isPictureStepCutDueOnNextCall()`): the cut call writes only what follows the anchor,
+  which the step margin covers. An expired cache still counts the full rewrite.
+
 ## 3.31.2 (2026-12-25)
 
 ### Fixed

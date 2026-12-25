@@ -1636,8 +1636,9 @@ class ArgusAIAgentConversation extends ArgusAIConversation
 
     /**
      * The picture anchor's breakpoint: on the newest text-bearing message before `$endPosition` (exclusive) that is no
-     * system or developer message (a tool result or an owner message), so it never lands on a note the harness wrote
-     * between them. Measured over OpenRouter on the Messages API: an anchor on an old system note right after another
+     * system or developer message and no note of the harness (sent as a system message on the Messages API,
+     * {@see AgentMessagesRequestComposer::KEY_AS_SYSTEM_MESSAGE}, or cleared by the provider later,
+     * {@see AgentMessagesRequestComposer::KEY_CLEAR_AT}) — a tool result or an owner message. Measured over OpenRouter on the Messages API: an anchor on an old system note right after another
      * marked system message made every call with a picture fail upstream (`authentication_error`), while the same
      * anchor on the entry before the notes went through. A message already marked keeps its one marker.
      *
@@ -1647,7 +1648,11 @@ class ArgusAIAgentConversation extends ArgusAIConversation
     {
         for ($position = $endPosition - 1; $position >= 0; $position--) {
             $role = $wireMessages[$position]['role'] ?? null;
-            if ($role === 'system' || $role === 'developer' || ($skipsAssistantMessages && $role === 'assistant')) {
+            // a note of the harness still carries the owner's role here: the Messages API composer sends it as a system
+            // message (KEY_AS_SYSTEM_MESSAGE); a note the provider clears later (KEY_CLEAR_AT) never carries the anchor
+            $isHarnessNote = ($wireMessages[$position][AgentMessagesRequestComposer::KEY_AS_SYSTEM_MESSAGE] ?? false) === true
+                || isset($wireMessages[$position][AgentMessagesRequestComposer::KEY_CLEAR_AT]);
+            if ($role === 'system' || $role === 'developer' || $isHarnessNote || ($skipsAssistantMessages && $role === 'assistant')) {
                 continue;
             }
             $content = $wireMessages[$position]['content'] ?? null;

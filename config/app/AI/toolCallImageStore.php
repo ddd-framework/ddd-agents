@@ -78,6 +78,6 @@ return [
         'newestImageResults' => 4,
         'maxPicturesOnWire' => 20,
         'picturesAfterCut' => 10,
-        'promptCacheAnchor' => false,
+        'promptCacheAnchor' => true,
     ],
 ];

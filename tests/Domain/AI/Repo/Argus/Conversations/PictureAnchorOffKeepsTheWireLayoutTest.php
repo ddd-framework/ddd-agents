@@ -19,7 +19,7 @@ use DDD\Tests\Agents\Support\IntegrationTestCase;
 use ReflectionClass;
 
 /**
- * The picture anchor of the prompt cache is opt-in (`AI.toolCallImageStore.retention.promptCacheAnchor`, default off).
+ * The picture anchor of the prompt cache can be switched off (`AI.toolCallImageStore.retention.promptCacheAnchor`, default on).
  * Off, no anchor is named and every wire with cache markers carries, byte for byte, the bodies of the release before the
  * anchor: the stored reference `Fixtures/picture-wire-markers-before-the-picture-anchor.json` was composed by
  * {@see PictureWireMarkerLayoutScenarios} on that release (Messages API, Responses API and Chat Completions with Anthropic
@@ -63,16 +63,16 @@ class PictureAnchorOffKeepsTheWireLayoutTest extends IntegrationTestCase
         );
     }
 
-    public function testTheAnchorIsOffByDefault(): void
+    public function testTheAnchorIsOnByDefaultAndCanBeSwitchedOff(): void
     {
-        self::assertFalse((new AgentToolCallImageStoreSettings())->retentionPromptCacheAnchor);
-        self::assertFalse(AgentToolCallImageStoreSettings::fromConfigNode(['retention' => ['enabled' => true]])->retentionPromptCacheAnchor);
-        self::assertTrue(AgentToolCallImageStoreSettings::fromConfigNode(['retention' => ['promptCacheAnchor' => true]])->retentionPromptCacheAnchor);
+        self::assertTrue((new AgentToolCallImageStoreSettings())->retentionPromptCacheAnchor);
+        self::assertTrue(AgentToolCallImageStoreSettings::fromConfigNode(['retention' => ['enabled' => true]])->retentionPromptCacheAnchor);
+        self::assertFalse(AgentToolCallImageStoreSettings::fromConfigNode(['retention' => ['promptCacheAnchor' => false]])->retentionPromptCacheAnchor);
     }
 
     public function testWithTheAnchorOffThePictureResolutionNamesNoAnchor(): void
     {
-        $agentModelInput = $this->resolvePicturesOfTwoResults([]);
+        $agentModelInput = $this->resolvePicturesOfTwoResults(['retention' => ['promptCacheAnchor' => false]]);
 
         self::assertNotNull($agentModelInput->resolvedToolImages, 'the pictures still ride');
         self::assertNull($agentModelInput->promptCacheAnchorImageToolCallId);

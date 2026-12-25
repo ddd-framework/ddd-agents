@@ -3266,14 +3266,17 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
     /**
      * Whether the next model call takes pictures off the wire in a step cut of the image retention
      * ({@see AgentModelInput::isPictureStepCutDueOnNextCall()}, the retention settings of `AI.toolCallImageStore`): such a
-     * call writes the history from the first changed result on again. False while the retention is off.
+     * call writes the history from the first changed result on again. False while the retention is off, and while the
+     * picture anchor is on (`retention.promptCacheAnchor`): the cut call then reads the cache up to the anchor before the
+     * first changed result and writes only what follows it (measured: about 4k of 45k), which the margin of the step
+     * estimate covers.
      */
     protected function isPictureStepCutDueOnNextCall(AIConversation $conversation): bool
     {
         /** @var AgentToolCallImageStoreService $agentToolCallImageStoreService */
         $agentToolCallImageStoreService = DDDService::instance()->getService(AgentToolCallImageStoreService::class);
         $imageStoreSettings = $agentToolCallImageStoreService->getSettings();
-        if (!$imageStoreSettings->retentionEnabled) {
+        if (!$imageStoreSettings->retentionEnabled || $imageStoreSettings->retentionPromptCacheAnchor) {
             return false;
         }
         return AgentModelInput::isPictureStepCutDueOnNextCall(
