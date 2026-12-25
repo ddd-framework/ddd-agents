@@ -87,8 +87,8 @@ history at the oldest picture result on the wire, mid-turn, on any call. Without
 read only the system markers: the entries before the picture were written long ago and expired 5 minutes (or 1 hour)
 after their last read, and Anthropic finds an entry only about 20 blocks back from a marker. Measured (Opus 5.6, one
 turn of 33 calls with many picture results, system and tools unchanged): one cut call read 329k of 381k, a later one
-read 26k (the system) and wrote 390k. So every call marks the last text entry before the oldest tool result whose
-pictures still ride (`ArgusAIAgentConversation::$pictureAnchorWirePosition`, from `AgentModelInput::$promptCacheAnchorImageToolCallId`): each call
+read 26k (the system) and wrote 390k. So every call marks the last tool result or owner message with text (never a
+system or developer note) before the oldest tool result whose pictures still ride (`ArgusAIAgentConversation::$pictureAnchorWirePosition`, from `AgentModelInput::$promptCacheAnchorImageToolCallId`): each call
 reads that entry and keeps it alive. The call whose step cut takes pictures off the wire
 (`ArgusAIAgentConversation::takesPicturesOffTheWireOnThisCall()`: the result the previous call anchored,
 `ArgusAIAgentConversation::$previousCallsPictureAnchorWirePosition`

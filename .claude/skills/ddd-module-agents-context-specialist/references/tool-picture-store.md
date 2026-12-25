@@ -48,7 +48,7 @@ The key of 0.3.7–0.3.11, `AI.toolCallImageSpool`, is still read and mapped (`c
    every worker finds the same one. `picturesAfterCut` equal to `maxPicturesOnWire` is the one-by-one behaviour.
    A step cut can fall on any call of a turn, far back in the history. With `retention.promptCacheAnchor` on (opt-in,
    default false, `AgentToolCallImageStoreSettings::$retentionPromptCacheAnchor`) every call puts a cache marker right
-   before the oldest picture result on the wire (the picture anchor, `AgentModelInput::$promptCacheAnchorImageToolCallId`),
+   before the oldest picture result on the wire (on the newest tool result or owner message with text, never a system note) (the picture anchor, `AgentModelInput::$promptCacheAnchorImageToolCallId`),
    reads that entry and keeps it alive; the cut call reads it and anchors the new oldest result. Without it a cut call
    reads only the markers before the change that are still alive (often only the system prefix) and writes the rest
    again. It is off by default because over OpenRouter, without a route of the host's own, every Claude call with a
