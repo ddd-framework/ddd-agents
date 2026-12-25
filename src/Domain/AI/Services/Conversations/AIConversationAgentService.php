@@ -44,6 +44,8 @@ use DDD\Domain\AI\Services\Conversations\Agent\AgentPlanDynamicsDecisionsService
 use DDD\Domain\AI\Services\Conversations\Agent\AgentSkillPreloadDecisionsService;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentTurnStartDecisionBatchService;
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationModelCallsService;
+use DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallImageStoreService;
+use DDD\Domain\AI\Entities\Conversations\Agent\AgentModelInput;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentFinalTextAcceptanceService;
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationTaskPlanRecordService;
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationTurnSignalsService;
@@ -2476,8 +2478,9 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             // Cost cap: the turn's Σ (own steps + settled children's slice costs, estimate fallback for
             // cost-less providers) is re-derived each step boundary; a breach is a GRACEFUL terminal, never silent.
             // The cap itself is re-derived too — a plan-raised turn without an explicit cap gets the default one.
-            // Before the cap is spent: the step's WORST case (the whole context written to the prompt cache again) is
-            // counted too — a step that would cross the cap runs as the tool-less closing step (below), so the turn ends
+            // Before the cap is spent: the step's estimate is counted too (the newest measured step times the margin plus
+            // the text added since; the whole context written to the prompt cache again only when the cache may have
+            // expired or a picture step cut is due) — a step that would cross the cap runs as the tool-less closing step (below), so the turn ends
             // with the model's report instead of the template; from the reserve share on the model is told once to
             // wrap up. A spent cap, or a crossing step after the closing step was granted, is the hard stop.
             $turnBudgetOfStep = $this->buildTurnBudget($conversation);
@@ -3204,41 +3207,81 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
     }
 
     /**
-     * The worst case of the next model call of the turn in USD ({@see AIConversationTurnBudget::estimateWorstCaseStepCostInUsd()}):
-     * the model of the newest call stamped with its usage (its request snapshot), else `$modelNameOverride`, at the
-     * prompt cache lifetime that call wrote with. Null when no call is stamped yet, the model is unknown or has no
-     * price; a failure to estimate is never an error of the turn.
+     * The estimate of the next model call of the turn in USD that decides the cost closing step
+     * ({@see AIConversationTurnBudget::estimateNextStepCostInUsd()}): the newest measured step's cost times the margin
+     * ({@see AIConversationTurnBudget::getStepCostEstimateMargin()}) plus the text added since; the whole context written
+     * to the prompt cache again counts only when the cache may have expired
+     * ({@see AIConversationTurnBudget::isPromptCacheExpiredBeforeNextStep()}, the lifetime recorded for this turn,
+     * {@see AIConversationModelCallsService::findPromptCacheWriteTtlRecordedInCurrentTurn()}) or a picture step cut is
+     * due on this call ({@see isPictureStepCutDueOnNextCall()}), priced at that lifetime. The model is the one of the
+     * newest call stamped with its usage (its request snapshot, else its row), else `$modelNameOverride`. Null when no
+     * call is stamped yet or nothing is priced; a failure to estimate is never an error of the turn.
      */
     protected function findWorstCaseCostOfNextStepInUsd(AIConversation $conversation, ?string $modelNameOverride): ?float
     {
         try {
             $contextRows = array_values($conversation->messages->getElements());
-            $newestStampedRow = null;
-            for ($position = count($contextRows) - 1; $position >= 0; $position--) {
-                if (($contextRows[$position]->inputTokens ?? 0) > 0) {
-                    $newestStampedRow = $contextRows[$position];
-                    break;
-                }
-            }
+            $newestStampedRow = AIConversationTurnBudget::findNewestRowStampedWithUsage($contextRows);
             if ($newestStampedRow === null) {
                 return null;
             }
             $requestSnapshot = isset($newestStampedRow->requestSnapshot) ? $newestStampedRow->requestSnapshot : null;
-            $modelName = $requestSnapshot->modelName ?? $modelNameOverride ?? $conversation->aiModelNameOverride ?? null;
-            if ($modelName === null || $modelName === '') {
-                return null;
+            $modelName = $requestSnapshot->modelName ?? ($newestStampedRow->aiModelName ?? null) ?? $modelNameOverride ?? $conversation->aiModelNameOverride ?? null;
+            $aiModel = $modelName !== null && $modelName !== '' ? $this->findAIModelForStepCostEstimate($modelName) : null;
+            $cacheWriteTtl = AIConversationModelCallsService::findPromptCacheWriteTtlRecordedInCurrentTurn($conversation)
+                ?? $requestSnapshot->promptCacheWriteTtl
+                ?? AIModel::PROMPT_CACHE_WRITE_TTL_DEFAULT;
+            $promptCacheMayHaveExpired = AIConversationTurnBudget::isPromptCacheExpiredBeforeNextStep($contextRows, $cacheWriteTtl, $this->findCurrentUnixSecondsForStepCostEstimate());
+            $pictureStepCutDue = !$promptCacheMayHaveExpired && $this->isPictureStepCutDueOnNextCall($conversation);
+            if ($promptCacheMayHaveExpired || $pictureStepCutDue) {
+                $this->aiTrace('turn.costCap.fullContextRewriteCounted', ['conversationId' => $conversation->id ?? null, 'promptCacheMayHaveExpired' => $promptCacheMayHaveExpired, 'pictureStepCutDue' => $pictureStepCutDue, 'cacheWriteTtl' => $cacheWriteTtl]);
             }
-            /** @var AIModelsService $aIModelsService */
-            $aIModelsService = DDDService::instance()->getService(AIModelsService::class);
-            return AIConversationTurnBudget::estimateWorstCaseStepCostInUsd(
+            return AIConversationTurnBudget::estimateNextStepCostInUsd(
                 $contextRows,
-                $aIModelsService->getAIModelByName($modelName),
-                $requestSnapshot->promptCacheWriteTtl ?? AIModel::PROMPT_CACHE_WRITE_TTL_DEFAULT
+                $aiModel,
+                $cacheWriteTtl,
+                $promptCacheMayHaveExpired || $pictureStepCutDue,
+                AIConversationTurnBudget::getStepCostEstimateMargin()
             );
         } catch (Throwable $estimateError) {
             $this->aiTrace('turn.costCap.worstCaseEstimateFailed', ['conversationId' => $conversation->id ?? null, 'message' => $estimateError->getMessage()]);
             return null;
         }
+    }
+
+    /** The catalog model of a step's cost estimate ({@see findWorstCaseCostOfNextStepInUsd()}); null when unknown. */
+    protected function findAIModelForStepCostEstimate(string $modelName): ?AIModel
+    {
+        /** @var AIModelsService $aIModelsService */
+        $aIModelsService = DDDService::instance()->getService(AIModelsService::class);
+        return $aIModelsService->getAIModelByName($modelName);
+    }
+
+    /** The current time of a step's cost estimate, in Unix seconds (a test sets its own). */
+    protected function findCurrentUnixSecondsForStepCostEstimate(): int
+    {
+        return time();
+    }
+
+    /**
+     * Whether the next model call takes pictures off the wire in a step cut of the image retention
+     * ({@see AgentModelInput::isPictureStepCutDueOnNextCall()}, the retention settings of `AI.toolCallImageStore`): such a
+     * call writes the history from the first changed result on again. False while the retention is off.
+     */
+    protected function isPictureStepCutDueOnNextCall(AIConversation $conversation): bool
+    {
+        /** @var AgentToolCallImageStoreService $agentToolCallImageStoreService */
+        $agentToolCallImageStoreService = DDDService::instance()->getService(AgentToolCallImageStoreService::class);
+        $imageStoreSettings = $agentToolCallImageStoreService->getSettings();
+        if (!$imageStoreSettings->retentionEnabled) {
+            return false;
+        }
+        return AgentModelInput::isPictureStepCutDueOnNextCall(
+            $conversation->messages->getElements(),
+            $imageStoreSettings->retentionNewestImageResults,
+            $imageStoreSettings->retentionMaxPicturesOnWire,
+            $imageStoreSettings->retentionPicturesAfterCut
+        );
     }
 
     protected function buildTurnBudget(AIConversation $conversation): AIConversationTurnBudget

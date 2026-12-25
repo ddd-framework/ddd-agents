@@ -14,6 +14,9 @@ use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNode
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
+use DDD\Domain\AI\Entities\Models\AIModel;
+use DDD\Domain\AI\Entities\Models\Settings\AILanguageModelSetting;
+use DDD\Domain\Common\Entities\Money\MoneyAmount;
 use DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentLoopStopReason;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallExecutionService;
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationDelegationSpawnService;
@@ -209,6 +212,27 @@ EOT;
                 array_merge(['persist SIGNAL BUDGET_CLOSING', 'persist SIGNAL BUDGET_CLOSING', 'persist ERROR'], $reportEvents),
                 null,
             ],
+            'cost estimate, steady steps: 40 % of the cap spent and a context whose full rewrite would cross it — no closing step, the answer' => [
+                ['modelResponses' => [['toolCalls' => [['probeA', []]], 'costInUSD' => 0.1, 'inputTokens' => 100000, 'sentSecondsAgo' => 10], ['toolCalls' => [['probeB', []]], 'costInUSD' => 0.1, 'inputTokens' => 100000, 'sentSecondsAgo' => 10], ['text' => 'Done.']], 'maxTurnCostUsd' => 0.5, 'stepCostEstimateModelPricePerThousandInputTokens' => 0.005],
+                ['Done.', true, false],
+                [['TEXT', null, 'Done.']],
+                ['persist TEXT'],
+                null,
+            ],
+            'cost estimate, the prompt cache may have expired: the full rewrite counts and the step is the closing step' => [
+                ['modelResponses' => [['toolCalls' => [['probeA', []]], 'costInUSD' => 0.1, 'inputTokens' => 100000, 'sentSecondsAgo' => 400], ['text' => 'Here is where I stand.']], 'maxTurnCostUsd' => 0.5, 'stepCostEstimateModelPricePerThousandInputTokens' => 0.005],
+                ['Here is where I stand.' . $costPauseFooter, true, false],
+                [self::buildCostClosingSignalRow("\nRECORD: probeA @1 SAVED: result:probeA"), ['TEXT', 'OWNER_REPORT', 'Here is where I stand.' . $costPauseFooter]],
+                array_merge(['persist SIGNAL BUDGET_CLOSING'], $reportEvents),
+                null,
+            ],
+            'cost estimate, a picture step cut is due: the full rewrite counts and the step is the closing step' => [
+                ['modelResponses' => [['toolCalls' => [['probeA', []]], 'costInUSD' => 0.1, 'inputTokens' => 100000, 'sentSecondsAgo' => 10], ['text' => 'Here is where I stand.']], 'maxTurnCostUsd' => 0.5, 'stepCostEstimateModelPricePerThousandInputTokens' => 0.005, 'pictureStepCutDue' => true],
+                ['Here is where I stand.' . $costPauseFooter, true, false],
+                [self::buildCostClosingSignalRow("\nRECORD: probeA @1 SAVED: result:probeA"), ['TEXT', 'OWNER_REPORT', 'Here is where I stand.' . $costPauseFooter]],
+                array_merge(['persist SIGNAL BUDGET_CLOSING'], $reportEvents),
+                null,
+            ],
             'claim lost in a tool call: silent, the in-flight signal settled, the token forgotten, nothing appended' => [
                 ['modelResponses' => [['toolCalls' => [['probeClaim', []]]]], 'loseRunClaimOnToolName' => 'probeClaim'],
                 [null, false, false],
@@ -280,6 +304,18 @@ EOT;
                 null,
             ],
         ];
+    }
+
+    /** A model priced per thousand input tokens (output at five times that, no cache write multiple) for the cost estimate */
+    protected static function buildPricedModel(float $pricePerThousandInputTokens): AIModel
+    {
+        $aiModel = new AIModel();
+        $aiModel->name = 'scripted-model';
+        $aiLanguageModelSetting = new AILanguageModelSetting();
+        $aiLanguageModelSetting->costsPer1000KInputTokens = new MoneyAmount($pricePerThousandInputTokens, 'USD');
+        $aiLanguageModelSetting->costsPer1000KOutputTokens = new MoneyAmount($pricePerThousandInputTokens * 5, 'USD');
+        $aiModel->settings = $aiLanguageModelSetting;
+        return $aiModel;
     }
 
     /** @return array{0: string, 1: string, 2: string} the cost closing step's signal row: the cost note, the owner's line, then the record lines of the turn */
@@ -641,6 +677,10 @@ EOT;
         }
 
         $this->agentService->worstCaseStepCostInUsd = $scenario['worstCaseStepCostInUsd'] ?? null;
+        $this->agentService->stepCostEstimateModel = isset($scenario['stepCostEstimateModelPricePerThousandInputTokens'])
+            ? self::buildPricedModel((float)$scenario['stepCostEstimateModelPricePerThousandInputTokens'])
+            : null;
+        $this->agentService->pictureStepCutDue = $scenario['pictureStepCutDue'] ?? null;
         $this->modelCallsService->modelResponses = $scenario['modelResponses'] ?? [];
         $this->modelCallsService->sameToolCallEveryStep = $scenario['sameToolCallEveryStep'] ?? null;
         $this->modelCallsService->differentToolCallEveryStep = $scenario['differentToolCallEveryStep'] ?? false;

@@ -842,6 +842,54 @@ class AgentModelInput extends ValueObject
     }
 
     /**
+     * Whether the NEXT model call takes pictures off the wire that the previous call sent — pure: the step cut of the
+     * image retention ({@see selectToolCallImagesForWireCuttingInSteps()}) over every picture result of `$messages`
+     * keeps a different oldest result than the same cut over the results the previous call saw (rows before the newest
+     * row a call stamped with its usage). Such a call changes the history at that result, so the prompt cache is read
+     * only up to it and everything after it is written again. Counts the persisted picture references of the completed
+     * calls at or above the retention's turn cut; a result the wire stubs is counted too (the estimate errs towards the
+     * rewrite). False without a previous call or without pictures.
+     *
+     * @param AIConversationMessage[] $messages the rows of the context, oldest first
+     */
+    public static function isPictureStepCutDueOnNextCall(array $messages, int $newestImageResultsKept, int $mostPicturesOnWire, int $picturesAfterCut): bool
+    {
+        $messages = array_values($messages);
+        $previousCallsInputEndMessageIndex = static::findPreviousCallsInputEndMessageIndex($messages);
+        if ($previousCallsInputEndMessageIndex === null) {
+            return false;
+        }
+        $retentionCutMessageIndex = static::findImageRetentionCutMessageIndex($messages, $newestImageResultsKept);
+        $candidatesNewestFirst = [];
+        $candidatesSeenByPreviousCall = [];
+        for ($position = count($messages) - 1; $position >= 0; $position--) {
+            $message = $messages[$position];
+            $toolCall = isset($message->toolCall) ? $message->toolCall : null;
+            $toolCallId = $toolCall !== null ? (string)($toolCall->toolCallId ?? '') : '';
+            $messageIndex = $message->indexInConversation ?? PHP_INT_MAX;
+            if ($toolCall === null || $toolCallId === '' || $toolCall->status !== AIConversationMessage::STATUS_COMPLETED
+                || $toolCall->imageReferences === [] || $messageIndex < $retentionCutMessageIndex
+            ) {
+                continue;
+            }
+            $candidatesNewestFirst[$toolCallId] = array_fill(0, count($toolCall->imageReferences), true);
+            if ($messageIndex < $previousCallsInputEndMessageIndex) {
+                $candidatesSeenByPreviousCall[$toolCallId] = $candidatesNewestFirst[$toolCallId];
+            }
+        }
+        if ($candidatesSeenByPreviousCall === []) {
+            return false;
+        }
+        $previousCallsOldestKeptToolCallId = array_key_first(
+            static::selectToolCallImagesForWireCuttingInSteps($candidatesSeenByPreviousCall, $mostPicturesOnWire, $picturesAfterCut)->imagesOnWireByToolCallId
+        );
+        $nextCallsOldestKeptToolCallId = array_key_first(
+            static::selectToolCallImagesForWireCuttingInSteps($candidatesNewestFirst, $mostPicturesOnWire, $picturesAfterCut)->imagesOnWireByToolCallId
+        );
+        return $previousCallsOldestKeptToolCallId !== null && (string)$previousCallsOldestKeptToolCallId !== (string)$nextCallsOldestKeptToolCallId;
+    }
+
+    /**
      * Where the previous model call's input ended: the row index of the newest row of the context a call stamped with
      * its usage (a step's first row, or the signal row of a discarded step) — that call read every row before it. Null
      * when no row carries a usage (the conversation's first call). Pure.

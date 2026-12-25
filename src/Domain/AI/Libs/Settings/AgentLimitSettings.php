@@ -163,6 +163,13 @@ class AgentLimitSettings
      */
     public const string TURN_COST_RESERVE_SHARE = 'AI.contextRetention.turnCostReserveShare';
 
+    /**
+     * @var string The factor on the newest measured step's cost in the estimate of the next step that decides the cost
+     *      closing step (default 1.5; below 1 counts as 1). The whole context counts again only when the prompt cache
+     *      may have expired or a picture step cut is due.
+     */
+    public const string TURN_COST_STEP_ESTIMATE_MARGIN = 'AI.contextRetention.turnCostStepEstimateMargin';
+
     /** @var int The most filters a screen call takes whatever the setting says: what the web client applies */
     public const int MAX_SCREEN_FILTERS_CEILING = 20;
 

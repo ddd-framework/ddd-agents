@@ -69,6 +69,16 @@ class AIConversationTurnBudget extends ValueObject
     /** The share of the cost cap from which the model is told once to wrap up, when the setting names none ({@see AgentLimitSettings::TURN_COST_RESERVE_SHARE}) */
     public const float DEFAULT_COST_RESERVE_SHARE = 0.8;
 
+    /** The factor on the newest measured step's cost in the next step's estimate, when the setting names none ({@see AgentLimitSettings::TURN_COST_STEP_ESTIMATE_MARGIN}) */
+    public const float DEFAULT_STEP_COST_ESTIMATE_MARGIN = 1.5;
+
+    /** @var array<string, int> How long a prompt cache entry lives after its last read, by its write lifetime ({@see AIModel::PROMPT_CACHE_WRITE_TTL_DEFAULT} …) */
+    public const array PROMPT_CACHE_LIFETIME_SECONDS = [
+        AIModel::PROMPT_CACHE_WRITE_TTL_DEFAULT => 300,
+        AIModel::PROMPT_CACHE_WRITE_TTL_ONE_HOUR => 3600,
+        AIModel::PROMPT_CACHE_WRITE_TTL_TWELVE_HOURS => 43200,
+    ];
+
     /** The effective step budget of the whole owner turn, across all of its chunked worker invocations. */
     public int $totalMaxSteps = self::MAX_STEPS;
 
@@ -317,7 +327,102 @@ class AIConversationTurnBudget extends ValueObject
     }
 
     /**
-     * The worst case of the next model call in USD — pure: the whole context written to the prompt cache again at the
+     * The factor on the newest measured step's cost in the next step's estimate: the setting
+     * `AI.contextRetention.turnCostStepEstimateMargin`, else {@see DEFAULT_STEP_COST_ESTIMATE_MARGIN}; a value below 1
+     * counts as 1.
+     */
+    public static function getStepCostEstimateMargin(): float
+    {
+        return max(1.0, AgentLimitSettings::readFloat(AgentLimitSettings::TURN_COST_STEP_ESTIMATE_MARGIN, self::DEFAULT_STEP_COST_ESTIMATE_MARGIN));
+    }
+
+    /** How long a prompt cache entry written with `$cacheWriteTtl` lives after its last read (an unknown lifetime: the default 5 minutes). */
+    public static function findPromptCacheLifetimeSeconds(?string $cacheWriteTtl): int
+    {
+        return self::PROMPT_CACHE_LIFETIME_SECONDS[$cacheWriteTtl ?? AIModel::PROMPT_CACHE_WRITE_TTL_DEFAULT]
+            ?? self::PROMPT_CACHE_LIFETIME_SECONDS[AIModel::PROMPT_CACHE_WRITE_TTL_DEFAULT];
+    }
+
+    /**
+     * Whether the prompt cache of the conversation may have expired before the next model call — pure: more time than
+     * the lifetime of `$cacheWriteTtl` ({@see findPromptCacheLifetimeSeconds()}) passed between the newest model call
+     * (the newest row stamped with its usage: its request snapshot's `sentAt`, else the row's creation time) and
+     * `$nowUnixSeconds`. False when no call is stamped or its time is unknown.
+     *
+     * @param AIConversationMessage[] $contextRows the rows of the context, oldest first
+     */
+    public static function isPromptCacheExpiredBeforeNextStep(array $contextRows, ?string $cacheWriteTtl, int $nowUnixSeconds): bool
+    {
+        $newestStampedRow = static::findNewestRowStampedWithUsage($contextRows);
+        if ($newestStampedRow === null) {
+            return false;
+        }
+        $newestCallSentAt = (isset($newestStampedRow->requestSnapshot) ? $newestStampedRow->requestSnapshot->sentAt : null)
+            ?? $newestStampedRow->getCreatedTime();
+        if ($newestCallSentAt === null) {
+            return false;
+        }
+        return $nowUnixSeconds - $newestCallSentAt->getTimestamp() > static::findPromptCacheLifetimeSeconds($cacheWriteTtl);
+    }
+
+    /**
+     * The estimate of the next model call in USD — pure. The steady case: the cost of the newest measured step (the
+     * newest row stamped with its usage: its `costInUSD`, else its tokens at the model's prices) times `$margin`
+     * ({@see getStepCostEstimateMargin()}), plus the text of the rows after that call written to the prompt cache
+     * (characters / 4 at the model's write price; pictures not counted). With `$countsFullContextRewrite` — the cache
+     * may have expired ({@see isPromptCacheExpiredBeforeNextStep()}) or a picture step cut is due on this call
+     * ({@see AgentModelInput::isPictureStepCutDueOnNextCall()}) — the whole context written again
+     * ({@see estimateWorstCaseStepCostInUsd()}) counts when it is larger. Null without a stamped call, or without a
+     * measured cost and a priced model.
+     *
+     * @param AIConversationMessage[] $contextRows the rows of the context, oldest first
+     */
+    public static function estimateNextStepCostInUsd(
+        array $contextRows,
+        ?AIModel $aiModel,
+        string $cacheWriteTtl,
+        bool $countsFullContextRewrite,
+        float $margin = self::DEFAULT_STEP_COST_ESTIMATE_MARGIN
+    ): ?float {
+        $contextRows = array_values($contextRows);
+        $newestStampedRow = static::findNewestRowStampedWithUsage($contextRows);
+        if ($newestStampedRow === null) {
+            return null;
+        }
+        $hasPricedModel = $aiModel !== null && isset($aiModel->settings);
+        $measuredStepCostInUsd = ($newestStampedRow->costInUSD ?? 0.0) > 0.0 ? (float)$newestStampedRow->costInUSD : null;
+        if ($measuredStepCostInUsd === null && $hasPricedModel) {
+            $measuredStepCostInUsd = $aiModel->calculateEstimatedCostAmount(
+                max(0, (int)$newestStampedRow->inputTokens),
+                max(0, (int)($newestStampedRow->outputTokens ?? 0)),
+                null,
+                max(0, (int)($newestStampedRow->cachedInputTokens ?? 0)),
+                0,
+                max(0, (int)($newestStampedRow->cacheWriteTokens ?? 0)),
+                $cacheWriteTtl
+            );
+        }
+        $steadyStepCostInUsd = null;
+        if ($measuredStepCostInUsd !== null) {
+            $addedTokens = intdiv(static::countCharactersAfterRow($contextRows, $newestStampedRow), 4);
+            $addedTextCostInUsd = $hasPricedModel && $addedTokens > 0
+                ? ($aiModel->calculateEstimatedCostAmount($addedTokens, 0, null, 0, 0, $addedTokens, $cacheWriteTtl) ?? 0.0)
+                : 0.0;
+            $steadyStepCostInUsd = $measuredStepCostInUsd * max(1.0, $margin) + $addedTextCostInUsd;
+        }
+        if (!$countsFullContextRewrite) {
+            return $steadyStepCostInUsd;
+        }
+        $fullRewriteCostInUsd = static::estimateWorstCaseStepCostInUsd($contextRows, $aiModel, $cacheWriteTtl);
+        if ($fullRewriteCostInUsd === null || $steadyStepCostInUsd === null) {
+            return $fullRewriteCostInUsd ?? $steadyStepCostInUsd;
+        }
+        return max($steadyStepCostInUsd, $fullRewriteCostInUsd);
+    }
+
+    /**
+     * The full rewrite of the next model call in USD — pure (counted by {@see estimateNextStepCostInUsd()} only when the
+     * cache may have expired or a picture step cut is due): the whole context written to the prompt cache again at the
      * model's write price ({@see AIModel::calculateEstimatedCostAmount()} with every input token written for
      * `$cacheWriteTtl`), plus the previous call's output once more. The context is the input of the newest call
      * stamped with its usage (its `inputTokens`: the uncached part plus what it read and wrote) plus that call's output
@@ -332,20 +437,46 @@ class AIConversationTurnBudget extends ValueObject
             return null;
         }
         $contextRows = array_values($contextRows);
-        $newestStampedPosition = null;
-        for ($position = count($contextRows) - 1; $position >= 0; $position--) {
-            if (($contextRows[$position]->inputTokens ?? 0) > 0) {
-                $newestStampedPosition = $position;
-                break;
-            }
-        }
-        if ($newestStampedPosition === null) {
+        $newestStampedRow = static::findNewestRowStampedWithUsage($contextRows);
+        if ($newestStampedRow === null) {
             return null;
         }
-        $newestStampedRow = $contextRows[$newestStampedPosition];
         $previousOutputTokens = max(0, (int)($newestStampedRow->outputTokens ?? 0));
+        $charactersAfterTheCall = static::countCharactersAfterRow($contextRows, $newestStampedRow);
+        $inputTokens = (int)$newestStampedRow->inputTokens + $previousOutputTokens + intdiv($charactersAfterTheCall, 4);
+        return $aiModel->calculateEstimatedCostAmount($inputTokens, $previousOutputTokens, null, 0, 0, $inputTokens, $cacheWriteTtl);
+    }
+
+    /**
+     * The newest row of the context a model call stamped with its usage (`inputTokens` > 0), or null.
+     *
+     * @param AIConversationMessage[] $contextRows the rows of the context, oldest first
+     */
+    public static function findNewestRowStampedWithUsage(array $contextRows): ?AIConversationMessage
+    {
+        $contextRows = array_values($contextRows);
+        for ($position = count($contextRows) - 1; $position >= 0; $position--) {
+            if (($contextRows[$position]->inputTokens ?? 0) > 0) {
+                return $contextRows[$position];
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The characters of the text, the tool results and the call arguments of the rows after `$stampedRow`.
+     *
+     * @param AIConversationMessage[] $contextRows the rows of the context, oldest first
+     */
+    protected static function countCharactersAfterRow(array $contextRows, AIConversationMessage $stampedRow): int
+    {
+        $contextRows = array_values($contextRows);
+        $stampedPosition = array_search($stampedRow, $contextRows, true);
+        if ($stampedPosition === false) {
+            return 0;
+        }
         $charactersAfterTheCall = 0;
-        for ($position = $newestStampedPosition + 1; $position < count($contextRows); $position++) {
+        for ($position = $stampedPosition + 1; $position < count($contextRows); $position++) {
             $contextRow = $contextRows[$position];
             $charactersAfterTheCall += strlen((string)($contextRow->message ?? ''));
             if (isset($contextRow->toolCall)) {
@@ -353,8 +484,7 @@ class AIConversationTurnBudget extends ValueObject
                 $charactersAfterTheCall += strlen((string)json_encode($contextRow->toolCall->arguments));
             }
         }
-        $inputTokens = (int)$newestStampedRow->inputTokens + $previousOutputTokens + intdiv($charactersAfterTheCall, 4);
-        return $aiModel->calculateEstimatedCostAmount($inputTokens, $previousOutputTokens, null, 0, 0, $inputTokens, $cacheWriteTtl);
+        return $charactersAfterTheCall;
     }
 
     /**

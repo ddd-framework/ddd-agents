@@ -8,10 +8,12 @@ use DDD\Domain\AI\Entities\Conversations\Agent\AgentRun;
 use DDD\Domain\AI\Entities\Conversations\Agent\ModelResponse;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
+use DDD\Domain\AI\Entities\Conversations\Messages\RequestSnapshot;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCalls;
 use DDD\Domain\AI\Exceptions\AiBudgetExceededException;
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationModelCallsService;
+use DDD\Infrastructure\Base\DateTime\DateTime;
 
 /**
  * The scripted model of the loop-exit stage: it answers a queue of responses (text, tool calls, cost, provider
@@ -21,7 +23,7 @@ use DDD\Domain\AI\Services\Conversations\Agent\AIConversationModelCallsService;
  */
 class LoopExitModelCallsServiceDouble extends AIConversationModelCallsService
 {
-    /** @var array<int, array<string, mixed>> text, toolCalls [[name, arguments]], costInUSD, providerError */
+    /** @var array<int, array<string, mixed>> text, toolCalls [[name, arguments]], costInUSD, providerError, inputTokens, sentSecondsAgo (a request snapshot sent that long ago) */
     public array $modelResponses = [];
 
     /** @var array{0: string, 1: array<string, mixed>}|null the same tool call at every step */
@@ -87,6 +89,14 @@ class LoopExitModelCallsServiceDouble extends AIConversationModelCallsService
         $modelResponse->modelName = 'scripted-model';
         $modelResponse->costInUSD = $scriptedResponse['costInUSD'] ?? null;
         $modelResponse->providerError = $scriptedResponse['providerError'] ?? null;
+        $modelResponse->inputTokens = $scriptedResponse['inputTokens'] ?? null;
+        if (isset($scriptedResponse['sentSecondsAgo'])) {
+            // the call's request snapshot with its send time (the cost estimate reads how long ago the newest call was)
+            $requestSnapshot = new RequestSnapshot();
+            $requestSnapshot->modelName = 'scripted-model';
+            $requestSnapshot->sentAt = DateTime::fromTimestamp(time() - (int)$scriptedResponse['sentSecondsAgo']);
+            $modelResponse->requestSnapshot = $requestSnapshot;
+        }
         return $modelResponse;
     }
 }
