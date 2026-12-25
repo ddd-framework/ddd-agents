@@ -71,7 +71,14 @@ other models with pictures and the same build with the anchor off answered. With
 to the change, the next call wrote only its normal growth). The cause is not known: the Messages call already carries
 `ArgusAIAgentConversation::ANTHROPIC_PROVIDER_PIN` (`only: ["anthropic"]`, no fallback), and `--provider` replaces that
 pin with an `order` and also sends no carried thinking on its calls (`ArgusAIAgentConversation::hasConsoleProviderOrder()`),
-so either difference may be the one that counts. Switch the anchor on only together with a pinned Anthropic route —
+so either difference may be the one that counts. A later measurement with the failed request's snapshot named the
+upstream (Anthropic itself) and showed the anchor on an old system note (`[SIGNAL:plan]`) right after another marked
+system note ("Tools added now"); with `--provider` that note was not on the wire and the anchor fell on the marked one.
+Since 3.31.2 the anchor never lands on a system or developer note: it marks the newest tool result or owner message
+with text before the oldest picture result
+(`ArgusAIAgentConversation::addPromptCacheBreakpointToLastConversationTextMessageBefore()`; the other markers keep
+`addPromptCacheBreakpointToLastTextMessageBefore()`). Whether that alone clears the failure is measured with the anchor
+on. Until then switch the anchor on only together with a pinned Anthropic route —
 the model's `providerFilters` in the host's `config/app/AI/models.php` (`order: ["anthropic"]`, `allowFallbacks:
 false`; `AIModelProviderFilters` of mgamadeus/ddd-ai), or `--provider=anthropic` for a console run — and watch the
 first picture calls for that error. With the anchor on: while the image

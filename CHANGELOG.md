@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.31.2 (2026-12-25)
+
+### Fixed
+
+- **The picture anchor never lands on a system note.** With the anchor switched on
+  (`AI.toolCallImageStore.retention.promptCacheAnchor`, still off by default), its marker went on the last text entry
+  before the oldest picture result, which could be an old note the harness wrote (`[SIGNAL:plan]`) right after another
+  marked system note; every Claude call with a picture then failed upstream with `authentication_error`. The anchor now
+  marks the newest tool result or owner message with text before it
+  (`ArgusAIAgentConversation::addPromptCacheBreakpointToLastConversationTextMessageBefore()`). Hosts with the anchor
+  off: nothing changes on the wire.
+
 ## 3.31.1 (2026-12-25)
 
 ### Fixed

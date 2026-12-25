@@ -1299,7 +1299,7 @@ class ArgusAIAgentConversation extends ArgusAIConversation
                     // the step cut of the pictures changed the history at the result the previous call anchored: the
                     // previous call's entry lies behind it; read the anchor the earlier calls kept alive and anchor the
                     // new oldest picture result for the calls after this one
-                    $this->addPromptCacheBreakpointToLastTextMessageBefore($wireMessages, min((int)$this->previousCallsPictureAnchorWirePosition, $this->stableWireMessageCount ?? count($wireMessages), count($wireMessages)), true);
+                    $this->addPromptCacheBreakpointToLastConversationTextMessageBefore($wireMessages, min((int)$this->previousCallsPictureAnchorWirePosition, $this->stableWireMessageCount ?? count($wireMessages), count($wireMessages)), true);
                     $fallbackWirePosition = $this->pictureAnchorWirePosition;
                 } else {
                     // a Responses request reads the cache only at breakpoints it carries itself: it re-marks the
@@ -1628,10 +1628,43 @@ class ArgusAIAgentConversation extends ArgusAIConversation
         }
         $stableWireMessageCount = min($this->stableWireMessageCount ?? count($wireMessages), count($wireMessages));
         if ($this->takesPicturesOffTheWireOnThisCall() && $this->imageRetentionCutWirePosition === null) {
-            $this->addPromptCacheBreakpointToLastTextMessageBefore($wireMessages, min((int)$this->previousCallsPictureAnchorWirePosition, $stableWireMessageCount), $skipsAssistantMessages);
+            $this->addPromptCacheBreakpointToLastConversationTextMessageBefore($wireMessages, min((int)$this->previousCallsPictureAnchorWirePosition, $stableWireMessageCount), $skipsAssistantMessages);
         }
-        $this->addPromptCacheBreakpointToLastTextMessageBefore($wireMessages, min($this->pictureAnchorWirePosition, $stableWireMessageCount), $skipsAssistantMessages);
+        $this->addPromptCacheBreakpointToLastConversationTextMessageBefore($wireMessages, min($this->pictureAnchorWirePosition, $stableWireMessageCount), $skipsAssistantMessages);
         return true;
+    }
+
+    /**
+     * The picture anchor's breakpoint: on the newest text-bearing message before `$endPosition` (exclusive) that is no
+     * system or developer message (a tool result or an owner message), so it never lands on a note the harness wrote
+     * between them. Measured over OpenRouter on the Messages API: an anchor on an old system note right after another
+     * marked system message made every call with a picture fail upstream (`authentication_error`), while the same
+     * anchor on the entry before the notes went through. A message already marked keeps its one marker.
+     *
+     * @param array<int, array<string, mixed>> $wireMessages
+     */
+    public function addPromptCacheBreakpointToLastConversationTextMessageBefore(array &$wireMessages, int $endPosition, bool $skipsAssistantMessages): void
+    {
+        for ($position = $endPosition - 1; $position >= 0; $position--) {
+            $role = $wireMessages[$position]['role'] ?? null;
+            if ($role === 'system' || $role === 'developer' || ($skipsAssistantMessages && $role === 'assistant')) {
+                continue;
+            }
+            $content = $wireMessages[$position]['content'] ?? null;
+            if (is_string($content) && $content !== '') {
+                $wireMessages[$position]['content'] = [['type' => 'text', 'text' => $content, 'prompt_cache_breakpoint' => self::PROMPT_CACHE_BREAKPOINT]];
+                return;
+            }
+            if (!is_array($content)) {
+                continue;
+            }
+            for ($partPosition = count($content) - 1; $partPosition >= 0; $partPosition--) {
+                if (($content[$partPosition]['type'] ?? null) === 'text' && ($content[$partPosition]['text'] ?? '') !== '') {
+                    $wireMessages[$position]['content'][$partPosition]['prompt_cache_breakpoint'] = self::PROMPT_CACHE_BREAKPOINT;
+                    return;
+                }
+            }
+        }
     }
 
     /** The earlier of two wire positions; null only when both are null. */
