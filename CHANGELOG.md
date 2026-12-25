@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.5.4 (2026-12-25)
+
+Maintenance release on the 3.5 line (branch `release/3.5.x`); the same fix is in the main line's 3.31.4.
+
+### Fixed
+
+- **No cache marker on a note the provider clears.** Anthropic refuses `cache_control` on a turn-scoped system message
+  ("cache_control is not permitted on a turn-scoped system message (clear_at: 'next_user_message')"; over OpenRouter it
+  can also surface as `authentication_error` / `invalid x-api-key`). The marker before a picture the image retention
+  retires at a turn change could land on such a note of the earlier turn, so the first call of a turn could fail in a
+  conversation whose picture results outnumber `retention.newestImageResults` across turns. Every marker rule now skips
+  entries with `AgentMessagesRequestComposer::KEY_CLEAR_AT`
+  (`ArgusAIAgentConversation::addPromptCacheBreakpointToLastTextMessageBefore()`), and
+  `ArgusAIAgentConversation::convertPromptCacheBreakpointsToAnthropicCacheControl()` never sets `cache_control` on a
+  message with `clear_at`.
+
 ## 3.5.3 (2026-12-25)
 
 Maintenance release on the 3.5 line (branch `release/3.5.x` from `v3.5.2`); the same change is in the main line's next
