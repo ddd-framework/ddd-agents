@@ -64,9 +64,10 @@ read only the system markers: the entries before the picture were written long a
 after their last read, and Anthropic finds an entry only about 20 blocks back from a marker. Measured (Opus 5.6, one
 turn of 33 calls with many picture results, system and tools unchanged): one cut call read 329k of 381k, a later one
 read 26k (the system) and wrote 390k. So every call marks the last text entry before the oldest tool result whose
-pictures still ride (`$pictureAnchorWirePosition`, from `AgentModelInput::$promptCacheAnchorImageToolCallId`): each call
+pictures still ride (`ArgusAIAgentConversation::$pictureAnchorWirePosition`, from `AgentModelInput::$promptCacheAnchorImageToolCallId`): each call
 reads that entry and keeps it alive. The call whose step cut takes pictures off the wire
-(`takesPicturesOffTheWireOnThisCall()`: the result the previous call anchored, `$previousCallsPictureAnchorWirePosition`
+(`ArgusAIAgentConversation::takesPicturesOffTheWireOnThisCall()`: the result the previous call anchored,
+`ArgusAIAgentConversation::$previousCallsPictureAnchorWirePosition`
 from `AgentModelInput::$previousCallsPromptCacheAnchorImageToolCallId`, lies before this call's oldest picture result)
 marks the entry before the result the previous call anchored (the bytes before it are unchanged, the read reaches it)
 and the entry before the new oldest result (written now, read by the calls after it). The previous call's anchor is
@@ -98,7 +99,7 @@ breakpoints has no free slot (three system markers and the stable message) and c
 
 The thinking blocks after a removed picture are still dropped (`prefix_binding_mismatch`, section 5a): the anchor
 keeps the cache read up to the change, not the thinking after it. What a host should measure on a long picture run:
-`cache_read` on the calls whose snapshot names a `pictureLeftWire` (`app:agent:cache-diff`) — it should reach the
+the tokens read from the cache on the calls whose snapshot names a `pictureLeftWire` (`app:agent:cache-diff`) — it should reach the
 entry before the first changed result, not only the system prefix — and whether the anchor's write on the call after
 a cut is billed (it lies inside the read prefix). The writes are booked at the default lifetime (5 min, 1.25x the input rate); the usage maps
 OpenRouter's `prompt_tokens_details.cached_tokens` / `cache_write_tokens`. Anthropic caches tools before the system
