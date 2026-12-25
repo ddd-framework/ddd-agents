@@ -23,7 +23,7 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
  */
 class LoopExitModelCallsServiceDouble extends AIConversationModelCallsService
 {
-    /** @var array<int, array<string, mixed>> text, toolCalls [[name, arguments]], costInUSD, providerError, inputTokens, sentSecondsAgo (a request snapshot sent that long ago) */
+    /** @var array<int, array<string, mixed>> text, toolCalls [[name, arguments]], costInUSD, providerError, upstreamProviderName, inputTokens, sentSecondsAgo (a request snapshot sent that long ago), sentPayloadJson (its full sent body) */
     public array $modelResponses = [];
 
     /** @var array{0: string, 1: array<string, mixed>}|null the same tool call at every step */
@@ -90,11 +90,13 @@ class LoopExitModelCallsServiceDouble extends AIConversationModelCallsService
         $modelResponse->costInUSD = $scriptedResponse['costInUSD'] ?? null;
         $modelResponse->providerError = $scriptedResponse['providerError'] ?? null;
         $modelResponse->inputTokens = $scriptedResponse['inputTokens'] ?? null;
+        $modelResponse->upstreamProviderName = $scriptedResponse['upstreamProviderName'] ?? null;
         if (isset($scriptedResponse['sentSecondsAgo'])) {
             // the call's request snapshot with its send time (the cost estimate reads how long ago the newest call was)
             $requestSnapshot = new RequestSnapshot();
             $requestSnapshot->modelName = 'scripted-model';
             $requestSnapshot->sentAt = DateTime::fromTimestamp(time() - (int)$scriptedResponse['sentSecondsAgo']);
+            $requestSnapshot->sentPayloadJson = $scriptedResponse['sentPayloadJson'] ?? null;
             $modelResponse->requestSnapshot = $requestSnapshot;
         }
         return $modelResponse;

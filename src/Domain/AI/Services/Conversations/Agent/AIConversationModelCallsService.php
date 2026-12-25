@@ -697,7 +697,7 @@ class AIConversationModelCallsService extends Service
             );
         }
 
-        return new ModelResponse(
+        $modelResponse = new ModelResponse(
             text: $argusAIAgentConversation->getAiGeneratedResponse(),
             toolCalls: $toolCalls,
             modelName: $argusAIAgentConversation->getAIModel()?->name,
@@ -714,6 +714,11 @@ class AIConversationModelCallsService extends Service
             // under append-only loading the fixed part is the epoch's top-level tools (the appended ones are history)
             fixedOverheadTokens: $argusAIAgentConversation->modelInput->estimateFixedOverheadTokens($argusAIAgentConversation->toolSchemas),
         );
+        // a failed call: the upstream provider the router's error answer names (which host answered), for the error row
+        if ($providerError !== null) {
+            $modelResponse->upstreamProviderName = ModelResponse::findUpstreamProviderNameOfErrorAnswer($lastRawResponse);
+        }
+        return $modelResponse;
     }
 
     /**

@@ -13,6 +13,7 @@ use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNodes;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
+use DDD\Domain\AI\Entities\Conversations\Agent\ModelResponse;
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
 use DDD\Domain\AI\Entities\Models\AIModel;
 use DDD\Domain\AI\Entities\Models\Settings\AILanguageModelSetting;
@@ -358,6 +359,62 @@ EOT;
         self::assertSame($expectedReply, $reply, 'the reply: text, completed, yielded');
         self::assertSame($expectedPersistedRows, $this->findPersistedRowsOtherThanToolCalls(), 'the persisted rows other than tool calls, with their bytes');
         self::assertSame($expectedEvents, $this->findEventsOtherThanToolCallPersists(), 'the persists, report stamps and claim events, in order');
+    }
+
+    /**
+     * A failed model call leaves something to inspect: the ERROR row names the upstream provider the router's answer
+     * names, and with full request snapshots on (`--store-snapshot`) it carries the call's request snapshot (the sent
+     * body), as the row of a call that answered does. Without the setting the row carries none.
+     */
+    public function testAFailedModelCallKeepsItsRequestSnapshotAndNamesTheUpstreamProvider(): void
+    {
+        foreach ([true, false] as $storesFullRequestSnapshots) {
+            $this->messagesService->persistedRows = [];
+            $conversation = $this->arrangeScenario(['modelResponses' => [[
+                'providerError' => '{"type":"authentication_error","message":"invalid x-api-key"}',
+                'upstreamProviderName' => 'Upstream Host',
+                'sentSecondsAgo' => 1,
+                'sentPayloadJson' => '{"body":{"model":"probe/model"}}',
+            ]]]);
+            $runSettings = new RunSettings();
+            $runSettings->storeRequestSnapshot = $storesFullRequestSnapshots ? true : null;
+            $conversation->runSettings = $runSettings;
+
+            $thrownMessage = null;
+            try {
+                $this->agentService->runLoop($conversation, null, false);
+            } catch (AIModelCallFailedException $modelCallFailedException) {
+                $thrownMessage = $modelCallFailedException->getMessage();
+            }
+
+            self::assertSame('{"type":"authentication_error","message":"invalid x-api-key"} (upstream provider: Upstream Host)', $thrownMessage);
+            self::assertSame(
+                ['ERROR', null, 'Model call failed — provider error (upstream provider: Upstream Host): {"type":"authentication_error","message":"invalid x-api-key"}'],
+                $this->findPersistedRowsOtherThanToolCalls()[0]
+            );
+            $errorRow = null;
+            foreach ($conversation->messages->getElements() as $message) {
+                if ($message->messageType === AIConversationMessage::MESSAGE_ERROR) {
+                    $errorRow = $message;
+                }
+            }
+            self::assertNotNull($errorRow);
+            $errorRowSnapshot = isset($errorRow->requestSnapshot) ? $errorRow->requestSnapshot : null;
+            if ($storesFullRequestSnapshots) {
+                self::assertSame('{"body":{"model":"probe/model"}}', $errorRowSnapshot?->sentPayloadJson, 'the sent body of the failed call');
+            } else {
+                self::assertNull($errorRowSnapshot, 'without full snapshots the error row stays as it was');
+            }
+        }
+    }
+
+    public function testTheUpstreamProviderIsReadFromTheRoutersErrorAnswer(): void
+    {
+        $openRouterAnswer = json_decode('{"error":{"code":401,"message":"Provider returned error","metadata":{"provider_name":"Upstream Host","raw":"{}"}}}');
+        self::assertSame('Upstream Host', ModelResponse::findUpstreamProviderNameOfErrorAnswer($openRouterAnswer));
+        self::assertSame('Other Host', ModelResponse::findUpstreamProviderNameOfErrorAnswer(['error' => ['message' => 'x'], 'provider' => 'Other Host']));
+        self::assertNull(ModelResponse::findUpstreamProviderNameOfErrorAnswer(json_decode('{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}')));
+        self::assertNull(ModelResponse::findUpstreamProviderNameOfErrorAnswer(null));
     }
 
     /**

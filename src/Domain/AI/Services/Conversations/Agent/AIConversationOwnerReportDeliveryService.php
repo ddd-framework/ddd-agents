@@ -115,8 +115,9 @@ class AIConversationOwnerReportDeliveryService extends Service
     /**
      * Fail FAST when the model call returned a provider/proxy ERROR (e.g. a Google 400 INVALID_ARGUMENT on a malformed
      * tool schema) instead of a completion (moved from the agent loop): persist a
-     * `MESSAGE_ERROR` carrying the error body (so it is inspect-visible by default — no `--store-snapshot` needed; the
-     * admin sees the full error), deliver the honest report inline (what stood / remains + "a technical
+     * `MESSAGE_ERROR` carrying the error body and the upstream provider the router's answer names (so it is
+     * inspect-visible by default — no `--store-snapshot` needed; the admin sees the full error; with `--store-snapshot`
+     * the row also carries the request snapshot: the sent body and the raw answer), deliver the honest report inline (what stood / remains + "a technical
      * problem stopped me", stamped OWED then DELIVERED) and throw {@see AIModelCallFailedException}, which the drive's
      * catch turns into runState=FAILED with NO stall-recovery nudge, NO retry, NO Messenger redelivery (a deterministic
      * provider error won't fix itself). No-op on a normal response.
@@ -135,16 +136,22 @@ class AIConversationOwnerReportDeliveryService extends Service
         if (($modelResponse->providerError ?? null) === null) {
             return;
         }
+        $upstreamProviderName = $modelResponse->upstreamProviderName ?? null;
         $errorMessage = $this->messagesService()->appendNewMessage(
             $conversation,
             $transientMessageIds,
             AIConversationMessage::MESSAGE_ERROR,
-            'Model call failed — provider error: ' . $modelResponse->providerError,
+            static::composeProviderErrorText((string)$modelResponse->providerError, $upstreamProviderName),
             authorType: AIConversationMessage::AUTHOR_AGENT,
             aiModelName: $modelName
         );
+        // with full request snapshots on (`--store-snapshot`), the failed call keeps what was sent and what came back,
+        // as a call that answered does: the error row carries the snapshot
+        if ($modelResponse->requestSnapshot !== null && $conversation->storesFullRequestSnapshots()) {
+            $errorMessage->requestSnapshot = $modelResponse->requestSnapshot;
+        }
         $this->messagesService()->persistMessageUnderRun($agentRun, $errorMessage, $consoleStream, $emitRealtimeSignal);
-        $this->aiTrace('turn.modelCall.providerError', ['conversationId' => $conversation->id ?? null, 'error' => mb_substr((string)$modelResponse->providerError, 0, 300)]);
+        $this->aiTrace('turn.modelCall.providerError', ['conversationId' => $conversation->id ?? null, 'upstreamProvider' => $upstreamProviderName, 'error' => mb_substr((string)$modelResponse->providerError, 0, 300)]);
         $this->deliverRunReportNow(
             $agentRun,
             $conversation,
@@ -153,7 +160,17 @@ class AIConversationOwnerReportDeliveryService extends Service
             $consoleStream,
             $emitRealtimeSignal
         );
-        throw new AIModelCallFailedException((string)$modelResponse->providerError);
+        throw new AIModelCallFailedException(
+            (string)$modelResponse->providerError . ($upstreamProviderName !== null ? ' (upstream provider: ' . $upstreamProviderName . ')' : '')
+        );
+    }
+
+    /** The text of the ERROR row of a failed model call: the provider's error body, with the upstream provider it names. */
+    public static function composeProviderErrorText(string $providerError, ?string $upstreamProviderName): string
+    {
+        return 'Model call failed — provider error'
+            . ($upstreamProviderName !== null ? ' (upstream provider: ' . $upstreamProviderName . ')' : '')
+            . ': ' . $providerError;
     }
 
     /**

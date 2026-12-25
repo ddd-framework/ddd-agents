@@ -55,6 +55,12 @@ class ModelResponse extends ValueObject
     public ?string $providerError = null;
 
     /**
+     * The upstream provider the router names in its error answer (OpenRouter: `error.metadata.provider_name`), when the
+     * call failed and the answer names one ({@see self::findUpstreamProviderNameOfErrorAnswer()}); null otherwise.
+     */
+    public ?string $upstreamProviderName = null;
+
+    /**
      * All fields optional so a caller assembles the turn output in one expression (no field-by-field assignment).
      * {@see \DDD\Domain\AI\Services\Conversations\Agent\AIConversationModelCallsService::performModelCall()} populates every field from the egress conversation's getters.
      */
@@ -87,6 +93,25 @@ class ModelResponse extends ValueObject
         $this->cacheWriteTokens = $cacheWriteTokens;
         $this->cacheDiscount = $cacheDiscount;
         $this->requestSnapshot = $requestSnapshot;
+    }
+
+    /**
+     * The upstream provider an error answer of the router names — pure: `error.metadata.provider_name` (OpenRouter's
+     * error body), else `metadata.provider_name`, else a top-level `provider` string. Null when the answer names none.
+     */
+    public static function findUpstreamProviderNameOfErrorAnswer(mixed $rawAnswer): ?string
+    {
+        $answer = json_decode((string)json_encode($rawAnswer), true);
+        if (!is_array($answer)) {
+            return null;
+        }
+        $error = is_array($answer['error'] ?? null) ? $answer['error'] : [];
+        foreach ([$error['metadata']['provider_name'] ?? null, $answer['metadata']['provider_name'] ?? null, $answer['provider'] ?? null] as $providerName) {
+            if (is_string($providerName) && trim($providerName) !== '') {
+                return mb_substr(trim($providerName), 0, 100);
+            }
+        }
+        return null;
     }
 
     /** Whether the model asked to call at least one tool this turn (vs a pure text turn / an empty stall). */
