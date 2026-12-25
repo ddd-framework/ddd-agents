@@ -98,6 +98,18 @@ class AgentToolCallImageStoreSettings extends ValueObject
     public int $retentionPicturesAfterCut = 10;
 
     /**
+     * @var bool Whether a prompt cache marker is anchored before the oldest picture result on the wire while the
+     *      retention cuts in steps (`retention.promptCacheAnchor`, default off). Off: the cache markers of every wire are
+     *      those without the anchor (the layout of 3.30.1). On: the anchor takes the base prompt's slot on the Anthropic
+     *      cache control wires and shares the fourth slot on the Responses API, so a step cut reads the cache up to the
+     *      change. Measured: over OpenRouter without an explicit provider route every Claude call with a picture in the
+     *      context then failed with an upstream `authentication_error` — switch it on only together with a pinned
+     *      Anthropic route ({@see \DDD\Domain\AI\Entities\Models\AIModel::$providerFilters}, `order: ['anthropic']`,
+     *      `allowFallbacks: false`) until that failure is understood.
+     */
+    public bool $retentionPromptCacheAnchor = false;
+
+    /**
      * The settings of a config node (`AI.toolCallImageStore`); a missing key keeps its default.
      *
      * @param mixed $configNode
@@ -140,6 +152,7 @@ class AgentToolCallImageStoreSettings extends ValueObject
             $settings->retentionMaxPicturesOnWire,
             static::readPositiveInt($retention, 'picturesAfterCut', $settings->retentionPicturesAfterCut)
         );
+        $settings->retentionPromptCacheAnchor = static::readBool($retention, 'promptCacheAnchor', $settings->retentionPromptCacheAnchor);
         return $settings;
     }
 

@@ -1,0 +1,1944 @@
+{
+    "pictureBase64": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII=",
+    "bodies": {
+        "messages.call1": {
+            "model": "probe/model",
+            "max_tokens": 16000,
+            "thinking": {
+                "type": "adaptive",
+                "block_binding": {
+                    "prefix_mismatch_behavior": "drop_block"
+                }
+            },
+            "system": [
+                {
+                    "type": "text",
+                    "text": "persona and rules ",
+                    "cache_control": {
+                        "type": "ephemeral"
+                    }
+                },
+                {
+                    "type": "text",
+                    "text": "loaded skills summary",
+                    "cache_control": {
+                        "type": "ephemeral"
+                    }
+                }
+            ],
+            "tools": [
+                {
+                    "name": "viewScreen",
+                    "input_schema": {
+                        "type": "object"
+                    }
+                },
+                {
+                    "name": "shell",
+                    "input_schema": {
+                        "type": "object"
+                    }
+                }
+            ],
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "compare the two screenshots"
+                        }
+                    ]
+                },
+                {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "thinking",
+                            "thinking": "step 1",
+                            "signature": "sig-1"
+                        },
+                        {
+                            "type": "tool_use",
+                            "id": "call_a",
+                            "name": "viewScreen",
+                            "input": []
+                        }
+                    ]
+                },
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": "call_a",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            },
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": "screen A\n\n[this picture is attached only while among the newest results and then removed: write down in your visible text what you see in it and what you decided, with your next tool call at the latest — later steps keep only that text]"
+                                },
+                                {
+                                    "type": "image",
+                                    "source": {
+                                        "type": "base64",
+                                        "media_type": "image/png",
+                                        "data": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII="
+                                    }
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "thinking",
+                            "thinking": "step 3",
+                            "signature": "sig-3"
+                        },
+                        {
+                            "type": "tool_use",
+                            "id": "call_b",
+                            "name": "viewScreen",
+                            "input": []
+                        }
+                    ]
+                },
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": "call_b",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            },
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": "screen B\n\n[this picture is attached only while among the newest results and then removed: write down in your visible text what you see in it and what you decided, with your next tool call at the latest — later steps keep only that text]"
+                                },
+                                {
+                                    "type": "image",
+                                    "source": {
+                                        "type": "base64",
+                                        "media_type": "image/png",
+                                        "data": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII="
+                                    }
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "role": "system",
+                    "clear_at": "next_user_message",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "volatile tail of call 1"
+                        }
+                    ]
+                }
+            ]
+        },
+        "messages.call2": {
+            "model": "probe/model",
+            "max_tokens": 16000,
+            "thinking": {
+                "type": "adaptive",
+                "block_binding": {
+                    "prefix_mismatch_behavior": "drop_block"
+                }
+            },
+            "system": [
+                {
+                    "type": "text",
+                    "text": "persona and rules ",
+                    "cache_control": {
+                        "type": "ephemeral"
+                    }
+                },
+                {
+                    "type": "text",
+                    "text": "loaded skills summary",
+                    "cache_control": {
+                        "type": "ephemeral"
+                    }
+                }
+            ],
+            "tools": [
+                {
+                    "name": "viewScreen",
+                    "input_schema": {
+                        "type": "object"
+                    }
+                },
+                {
+                    "name": "shell",
+                    "input_schema": {
+                        "type": "object"
+                    }
+                }
+            ],
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "compare the two screenshots"
+                        }
+                    ]
+                },
+                {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "thinking",
+                            "thinking": "step 1",
+                            "signature": "sig-1"
+                        },
+                        {
+                            "type": "tool_use",
+                            "id": "call_a",
+                            "name": "viewScreen",
+                            "input": []
+                        }
+                    ]
+                },
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": "call_a",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            },
+                            "content": "screen A\n\n[the picture this result carried is no longer on the wire — only the newest pictures ride with each model call. You saw it in an earlier step: what you wrote about it after this result is your record and stays valid — rely on it and never say you could not see it. Do not add details you did not write down then; if you still need to SEE, call a preview tool for exactly what you are deciding now (a narrower request, not this same call).]"
+                        }
+                    ]
+                },
+                {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "thinking",
+                            "thinking": "step 3",
+                            "signature": "sig-3"
+                        },
+                        {
+                            "type": "tool_use",
+                            "id": "call_b",
+                            "name": "viewScreen",
+                            "input": []
+                        }
+                    ]
+                },
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": "call_b",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            },
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": "screen B\n\n[this picture is attached only while among the newest results and then removed: write down in your visible text what you see in it and what you decided, with your next tool call at the latest — later steps keep only that text]"
+                                },
+                                {
+                                    "type": "image",
+                                    "source": {
+                                        "type": "base64",
+                                        "media_type": "image/png",
+                                        "data": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII="
+                                    }
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "role": "system",
+                    "clear_at": "next_user_message",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "volatile tail of call 2"
+                        }
+                    ]
+                }
+            ]
+        },
+        "messages.call3": {
+            "model": "probe/model",
+            "max_tokens": 16000,
+            "thinking": {
+                "type": "adaptive",
+                "block_binding": {
+                    "prefix_mismatch_behavior": "drop_block"
+                }
+            },
+            "system": [
+                {
+                    "type": "text",
+                    "text": "persona and rules ",
+                    "cache_control": {
+                        "type": "ephemeral"
+                    }
+                },
+                {
+                    "type": "text",
+                    "text": "loaded skills summary",
+                    "cache_control": {
+                        "type": "ephemeral"
+                    }
+                }
+            ],
+            "tools": [
+                {
+                    "name": "viewScreen",
+                    "input_schema": {
+                        "type": "object"
+                    }
+                },
+                {
+                    "name": "shell",
+                    "input_schema": {
+                        "type": "object"
+                    }
+                }
+            ],
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "compare the two screenshots"
+                        }
+                    ]
+                },
+                {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "thinking",
+                            "thinking": "step 1",
+                            "signature": "sig-1"
+                        },
+                        {
+                            "type": "tool_use",
+                            "id": "call_a",
+                            "name": "viewScreen",
+                            "input": []
+                        }
+                    ]
+                },
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": "call_a",
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": "screen A\n\n[this picture is attached only while among the newest results and then removed: write down in your visible text what you see in it and what you decided, with your next tool call at the latest — later steps keep only that text]"
+                                },
+                                {
+                                    "type": "image",
+                                    "source": {
+                                        "type": "base64",
+                                        "media_type": "image/png",
+                                        "data": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII="
+                                    }
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "thinking",
+                            "thinking": "step 3",
+                            "signature": "sig-3"
+                        },
+                        {
+                            "type": "tool_use",
+                            "id": "call_b",
+                            "name": "viewScreen",
+                            "input": []
+                        }
+                    ]
+                },
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": "call_b",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            },
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": "screen B\n\n[this picture is attached only while among the newest results and then removed: write down in your visible text what you see in it and what you decided, with your next tool call at the latest — later steps keep only that text]"
+                                },
+                                {
+                                    "type": "image",
+                                    "source": {
+                                        "type": "base64",
+                                        "media_type": "image/png",
+                                        "data": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII="
+                                    }
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "thinking",
+                            "thinking": "step 5",
+                            "signature": "sig-5"
+                        },
+                        {
+                            "type": "tool_use",
+                            "id": "call_shell",
+                            "name": "shell",
+                            "input": []
+                        }
+                    ]
+                },
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": "call_shell",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            },
+                            "content": "diff: 3 pixels"
+                        }
+                    ]
+                },
+                {
+                    "role": "system",
+                    "clear_at": "next_user_message",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "volatile tail of call 3"
+                        }
+                    ]
+                }
+            ]
+        },
+        "messages.call2.turnChangeRetirement": {
+            "model": "probe/model",
+            "max_tokens": 16000,
+            "thinking": {
+                "type": "adaptive",
+                "block_binding": {
+                    "prefix_mismatch_behavior": "drop_block"
+                }
+            },
+            "system": [
+                {
+                    "type": "text",
+                    "text": "persona and rules ",
+                    "cache_control": {
+                        "type": "ephemeral"
+                    }
+                },
+                {
+                    "type": "text",
+                    "text": "loaded skills summary",
+                    "cache_control": {
+                        "type": "ephemeral"
+                    }
+                }
+            ],
+            "tools": [
+                {
+                    "name": "viewScreen",
+                    "input_schema": {
+                        "type": "object"
+                    }
+                },
+                {
+                    "name": "shell",
+                    "input_schema": {
+                        "type": "object"
+                    }
+                }
+            ],
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "compare the two screenshots",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "thinking",
+                            "thinking": "step 1",
+                            "signature": "sig-1"
+                        },
+                        {
+                            "type": "tool_use",
+                            "id": "call_a",
+                            "name": "viewScreen",
+                            "input": []
+                        }
+                    ]
+                },
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": "call_a",
+                            "content": "screen A\n\n[the picture this result carried is no longer on the wire — only the newest pictures ride with each model call. You saw it in an earlier step: what you wrote about it after this result is your record and stays valid — rely on it and never say you could not see it. Do not add details you did not write down then; if you still need to SEE, call a preview tool for exactly what you are deciding now (a narrower request, not this same call).]"
+                        }
+                    ]
+                },
+                {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "thinking",
+                            "thinking": "step 3",
+                            "signature": "sig-3"
+                        },
+                        {
+                            "type": "tool_use",
+                            "id": "call_b",
+                            "name": "viewScreen",
+                            "input": []
+                        }
+                    ]
+                },
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": "call_b",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            },
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": "screen B\n\n[this picture is attached only while among the newest results and then removed: write down in your visible text what you see in it and what you decided, with your next tool call at the latest — later steps keep only that text]"
+                                },
+                                {
+                                    "type": "image",
+                                    "source": {
+                                        "type": "base64",
+                                        "media_type": "image/png",
+                                        "data": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII="
+                                    }
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "role": "system",
+                    "clear_at": "next_user_message",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "volatile tail of call 2"
+                        }
+                    ]
+                }
+            ]
+        },
+        "messages.call3.reasoningCutRecorded": {
+            "model": "probe/model",
+            "max_tokens": 16000,
+            "thinking": {
+                "type": "adaptive",
+                "block_binding": {
+                    "prefix_mismatch_behavior": "drop_block"
+                }
+            },
+            "system": [
+                {
+                    "type": "text",
+                    "text": "persona and rules ",
+                    "cache_control": {
+                        "type": "ephemeral"
+                    }
+                },
+                {
+                    "type": "text",
+                    "text": "loaded skills summary",
+                    "cache_control": {
+                        "type": "ephemeral"
+                    }
+                }
+            ],
+            "tools": [
+                {
+                    "name": "viewScreen",
+                    "input_schema": {
+                        "type": "object"
+                    }
+                },
+                {
+                    "name": "shell",
+                    "input_schema": {
+                        "type": "object"
+                    }
+                }
+            ],
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "compare the two screenshots"
+                        }
+                    ]
+                },
+                {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "thinking",
+                            "thinking": "step 1",
+                            "signature": "sig-1"
+                        },
+                        {
+                            "type": "tool_use",
+                            "id": "call_a",
+                            "name": "viewScreen",
+                            "input": []
+                        }
+                    ]
+                },
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": "call_a",
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": "screen A\n\n[this picture is attached only while among the newest results and then removed: write down in your visible text what you see in it and what you decided, with your next tool call at the latest — later steps keep only that text]"
+                                },
+                                {
+                                    "type": "image",
+                                    "source": {
+                                        "type": "base64",
+                                        "media_type": "image/png",
+                                        "data": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII="
+                                    }
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "thinking",
+                            "thinking": "step 3",
+                            "signature": "sig-3"
+                        },
+                        {
+                            "type": "tool_use",
+                            "id": "call_b",
+                            "name": "viewScreen",
+                            "input": []
+                        }
+                    ]
+                },
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": "call_b",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            },
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": "screen B\n\n[this picture is attached only while among the newest results and then removed: write down in your visible text what you see in it and what you decided, with your next tool call at the latest — later steps keep only that text]"
+                                },
+                                {
+                                    "type": "image",
+                                    "source": {
+                                        "type": "base64",
+                                        "media_type": "image/png",
+                                        "data": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII="
+                                    }
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "thinking",
+                            "thinking": "step 5",
+                            "signature": "sig-5"
+                        },
+                        {
+                            "type": "tool_use",
+                            "id": "call_shell",
+                            "name": "shell",
+                            "input": []
+                        }
+                    ]
+                },
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": "call_shell",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            },
+                            "content": "diff: 3 pixels"
+                        }
+                    ]
+                },
+                {
+                    "role": "system",
+                    "clear_at": "next_user_message",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "volatile tail of call 3"
+                        }
+                    ]
+                }
+            ]
+        },
+        "responses.call1": {
+            "model": "probe/model",
+            "input": [
+                {
+                    "type": "message",
+                    "role": "developer",
+                    "content": [
+                        {
+                            "type": "input_text",
+                            "text": "persona and rules ",
+                            "prompt_cache_breakpoint": {
+                                "mode": "explicit"
+                            }
+                        },
+                        {
+                            "type": "input_text",
+                            "text": "loaded skills summary"
+                        }
+                    ]
+                },
+                {
+                    "type": "message",
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "input_text",
+                            "text": "compare the two screenshots"
+                        }
+                    ]
+                },
+                {
+                    "type": "function_call",
+                    "call_id": "call_a",
+                    "name": "viewScreen",
+                    "arguments": "{}"
+                },
+                {
+                    "type": "function_call_output",
+                    "call_id": "call_a",
+                    "output": [
+                        {
+                            "type": "input_text",
+                            "text": "screen A\n\n[this picture is attached only while among the newest results and then removed: write down in your visible text what you see in it and what you decided, with your next tool call at the latest — later steps keep only that text]",
+                            "prompt_cache_breakpoint": {
+                                "mode": "explicit"
+                            }
+                        },
+                        {
+                            "type": "input_image",
+                            "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII="
+                        }
+                    ]
+                },
+                {
+                    "type": "function_call",
+                    "call_id": "call_b",
+                    "name": "viewScreen",
+                    "arguments": "{}"
+                },
+                {
+                    "type": "function_call_output",
+                    "call_id": "call_b",
+                    "output": [
+                        {
+                            "type": "input_text",
+                            "text": "screen B\n\n[this picture is attached only while among the newest results and then removed: write down in your visible text what you see in it and what you decided, with your next tool call at the latest — later steps keep only that text]",
+                            "prompt_cache_breakpoint": {
+                                "mode": "explicit"
+                            }
+                        },
+                        {
+                            "type": "input_image",
+                            "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII="
+                        }
+                    ]
+                },
+                {
+                    "type": "message",
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "input_text",
+                            "text": "volatile tail of call 1"
+                        }
+                    ]
+                }
+            ],
+            "tools": [
+                {
+                    "type": "function",
+                    "name": "viewScreen",
+                    "parameters": {
+                        "type": "object"
+                    },
+                    "strict": false
+                },
+                {
+                    "type": "function",
+                    "name": "shell",
+                    "parameters": {
+                        "type": "object"
+                    },
+                    "strict": false
+                }
+            ],
+            "parallel_tool_calls": true,
+            "temperature": 0,
+            "store": false
+        },
+        "responses.call2": {
+            "model": "probe/model",
+            "input": [
+                {
+                    "type": "message",
+                    "role": "developer",
+                    "content": [
+                        {
+                            "type": "input_text",
+                            "text": "persona and rules ",
+                            "prompt_cache_breakpoint": {
+                                "mode": "explicit"
+                            }
+                        },
+                        {
+                            "type": "input_text",
+                            "text": "loaded skills summary"
+                        }
+                    ]
+                },
+                {
+                    "type": "message",
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "input_text",
+                            "text": "compare the two screenshots"
+                        }
+                    ]
+                },
+                {
+                    "type": "function_call",
+                    "call_id": "call_a",
+                    "name": "viewScreen",
+                    "arguments": "{}"
+                },
+                {
+                    "type": "function_call_output",
+                    "call_id": "call_a",
+                    "output": [
+                        {
+                            "type": "input_text",
+                            "text": "screen A\n\n[the picture this result carried is no longer on the wire — only the newest pictures ride with each model call. You saw it in an earlier step: what you wrote about it after this result is your record and stays valid — rely on it and never say you could not see it. Do not add details you did not write down then; if you still need to SEE, call a preview tool for exactly what you are deciding now (a narrower request, not this same call).]",
+                            "prompt_cache_breakpoint": {
+                                "mode": "explicit"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "type": "function_call",
+                    "call_id": "call_b",
+                    "name": "viewScreen",
+                    "arguments": "{}"
+                },
+                {
+                    "type": "function_call_output",
+                    "call_id": "call_b",
+                    "output": [
+                        {
+                            "type": "input_text",
+                            "text": "screen B\n\n[this picture is attached only while among the newest results and then removed: write down in your visible text what you see in it and what you decided, with your next tool call at the latest — later steps keep only that text]",
+                            "prompt_cache_breakpoint": {
+                                "mode": "explicit"
+                            }
+                        },
+                        {
+                            "type": "input_image",
+                            "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII="
+                        }
+                    ]
+                },
+                {
+                    "type": "message",
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "input_text",
+                            "text": "volatile tail of call 2"
+                        }
+                    ]
+                }
+            ],
+            "tools": [
+                {
+                    "type": "function",
+                    "name": "viewScreen",
+                    "parameters": {
+                        "type": "object"
+                    },
+                    "strict": false
+                },
+                {
+                    "type": "function",
+                    "name": "shell",
+                    "parameters": {
+                        "type": "object"
+                    },
+                    "strict": false
+                }
+            ],
+            "parallel_tool_calls": true,
+            "temperature": 0,
+            "store": false
+        },
+        "responses.call3": {
+            "model": "probe/model",
+            "input": [
+                {
+                    "type": "message",
+                    "role": "developer",
+                    "content": [
+                        {
+                            "type": "input_text",
+                            "text": "persona and rules ",
+                            "prompt_cache_breakpoint": {
+                                "mode": "explicit"
+                            }
+                        },
+                        {
+                            "type": "input_text",
+                            "text": "loaded skills summary"
+                        }
+                    ]
+                },
+                {
+                    "type": "message",
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "input_text",
+                            "text": "compare the two screenshots"
+                        }
+                    ]
+                },
+                {
+                    "type": "function_call",
+                    "call_id": "call_a",
+                    "name": "viewScreen",
+                    "arguments": "{}"
+                },
+                {
+                    "type": "function_call_output",
+                    "call_id": "call_a",
+                    "output": [
+                        {
+                            "type": "input_text",
+                            "text": "screen A\n\n[this picture is attached only while among the newest results and then removed: write down in your visible text what you see in it and what you decided, with your next tool call at the latest — later steps keep only that text]"
+                        },
+                        {
+                            "type": "input_image",
+                            "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII="
+                        }
+                    ]
+                },
+                {
+                    "type": "function_call",
+                    "call_id": "call_b",
+                    "name": "viewScreen",
+                    "arguments": "{}"
+                },
+                {
+                    "type": "function_call_output",
+                    "call_id": "call_b",
+                    "output": [
+                        {
+                            "type": "input_text",
+                            "text": "screen B\n\n[this picture is attached only while among the newest results and then removed: write down in your visible text what you see in it and what you decided, with your next tool call at the latest — later steps keep only that text]",
+                            "prompt_cache_breakpoint": {
+                                "mode": "explicit"
+                            }
+                        },
+                        {
+                            "type": "input_image",
+                            "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII="
+                        }
+                    ]
+                },
+                {
+                    "type": "function_call",
+                    "call_id": "call_shell",
+                    "name": "shell",
+                    "arguments": "{}"
+                },
+                {
+                    "type": "function_call_output",
+                    "call_id": "call_shell",
+                    "output": [
+                        {
+                            "type": "input_text",
+                            "text": "diff: 3 pixels",
+                            "prompt_cache_breakpoint": {
+                                "mode": "explicit"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "type": "message",
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "input_text",
+                            "text": "volatile tail of call 3"
+                        }
+                    ]
+                }
+            ],
+            "tools": [
+                {
+                    "type": "function",
+                    "name": "viewScreen",
+                    "parameters": {
+                        "type": "object"
+                    },
+                    "strict": false
+                },
+                {
+                    "type": "function",
+                    "name": "shell",
+                    "parameters": {
+                        "type": "object"
+                    },
+                    "strict": false
+                }
+            ],
+            "parallel_tool_calls": true,
+            "temperature": 0,
+            "store": false
+        },
+        "responses.call2.turnChangeRetirement": {
+            "model": "probe/model",
+            "input": [
+                {
+                    "type": "message",
+                    "role": "developer",
+                    "content": [
+                        {
+                            "type": "input_text",
+                            "text": "persona and rules ",
+                            "prompt_cache_breakpoint": {
+                                "mode": "explicit"
+                            }
+                        },
+                        {
+                            "type": "input_text",
+                            "text": "loaded skills summary"
+                        }
+                    ]
+                },
+                {
+                    "type": "message",
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "input_text",
+                            "text": "compare the two screenshots",
+                            "prompt_cache_breakpoint": {
+                                "mode": "explicit"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "type": "function_call",
+                    "call_id": "call_a",
+                    "name": "viewScreen",
+                    "arguments": "{}"
+                },
+                {
+                    "type": "function_call_output",
+                    "call_id": "call_a",
+                    "output": [
+                        {
+                            "type": "input_text",
+                            "text": "screen A\n\n[the picture this result carried is no longer on the wire — only the newest pictures ride with each model call. You saw it in an earlier step: what you wrote about it after this result is your record and stays valid — rely on it and never say you could not see it. Do not add details you did not write down then; if you still need to SEE, call a preview tool for exactly what you are deciding now (a narrower request, not this same call).]"
+                        }
+                    ]
+                },
+                {
+                    "type": "function_call",
+                    "call_id": "call_b",
+                    "name": "viewScreen",
+                    "arguments": "{}"
+                },
+                {
+                    "type": "function_call_output",
+                    "call_id": "call_b",
+                    "output": [
+                        {
+                            "type": "input_text",
+                            "text": "screen B\n\n[this picture is attached only while among the newest results and then removed: write down in your visible text what you see in it and what you decided, with your next tool call at the latest — later steps keep only that text]",
+                            "prompt_cache_breakpoint": {
+                                "mode": "explicit"
+                            }
+                        },
+                        {
+                            "type": "input_image",
+                            "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII="
+                        }
+                    ]
+                },
+                {
+                    "type": "message",
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "input_text",
+                            "text": "volatile tail of call 2"
+                        }
+                    ]
+                }
+            ],
+            "tools": [
+                {
+                    "type": "function",
+                    "name": "viewScreen",
+                    "parameters": {
+                        "type": "object"
+                    },
+                    "strict": false
+                },
+                {
+                    "type": "function",
+                    "name": "shell",
+                    "parameters": {
+                        "type": "object"
+                    },
+                    "strict": false
+                }
+            ],
+            "parallel_tool_calls": true,
+            "temperature": 0,
+            "store": false
+        },
+        "responses.call3.reasoningCutRecorded": {
+            "model": "probe/model",
+            "input": [
+                {
+                    "type": "message",
+                    "role": "developer",
+                    "content": [
+                        {
+                            "type": "input_text",
+                            "text": "persona and rules ",
+                            "prompt_cache_breakpoint": {
+                                "mode": "explicit"
+                            }
+                        },
+                        {
+                            "type": "input_text",
+                            "text": "loaded skills summary"
+                        }
+                    ]
+                },
+                {
+                    "type": "message",
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "input_text",
+                            "text": "compare the two screenshots",
+                            "prompt_cache_breakpoint": {
+                                "mode": "explicit"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "type": "function_call",
+                    "call_id": "call_a",
+                    "name": "viewScreen",
+                    "arguments": "{}"
+                },
+                {
+                    "type": "function_call_output",
+                    "call_id": "call_a",
+                    "output": [
+                        {
+                            "type": "input_text",
+                            "text": "screen A\n\n[this picture is attached only while among the newest results and then removed: write down in your visible text what you see in it and what you decided, with your next tool call at the latest — later steps keep only that text]"
+                        },
+                        {
+                            "type": "input_image",
+                            "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII="
+                        }
+                    ]
+                },
+                {
+                    "type": "function_call",
+                    "call_id": "call_b",
+                    "name": "viewScreen",
+                    "arguments": "{}"
+                },
+                {
+                    "type": "function_call_output",
+                    "call_id": "call_b",
+                    "output": [
+                        {
+                            "type": "input_text",
+                            "text": "screen B\n\n[this picture is attached only while among the newest results and then removed: write down in your visible text what you see in it and what you decided, with your next tool call at the latest — later steps keep only that text]",
+                            "prompt_cache_breakpoint": {
+                                "mode": "explicit"
+                            }
+                        },
+                        {
+                            "type": "input_image",
+                            "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII="
+                        }
+                    ]
+                },
+                {
+                    "type": "function_call",
+                    "call_id": "call_shell",
+                    "name": "shell",
+                    "arguments": "{}"
+                },
+                {
+                    "type": "function_call_output",
+                    "call_id": "call_shell",
+                    "output": [
+                        {
+                            "type": "input_text",
+                            "text": "diff: 3 pixels",
+                            "prompt_cache_breakpoint": {
+                                "mode": "explicit"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "type": "message",
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "input_text",
+                            "text": "volatile tail of call 3"
+                        }
+                    ]
+                }
+            ],
+            "tools": [
+                {
+                    "type": "function",
+                    "name": "viewScreen",
+                    "parameters": {
+                        "type": "object"
+                    },
+                    "strict": false
+                },
+                {
+                    "type": "function",
+                    "name": "shell",
+                    "parameters": {
+                        "type": "object"
+                    },
+                    "strict": false
+                }
+            ],
+            "parallel_tool_calls": true,
+            "temperature": 0,
+            "store": false
+        },
+        "chatCompletionsAnthropic.call1": {
+            "model": "probe/model",
+            "max_tokens": null,
+            "temperature": 0,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "persona and rules ",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            }
+                        },
+                        {
+                            "type": "text",
+                            "text": "loaded skills summary",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "user",
+                    "content": "compare the two screenshots"
+                },
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "call_a",
+                            "type": "function",
+                            "function": {
+                                "name": "viewScreen",
+                                "arguments": "{}"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "tool",
+                    "tool_call_id": "call_a",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "screen A\n\n[this picture is attached only while among the newest results and then removed: write down in your visible text what you see in it and what you decided, with your next tool call at the latest — later steps keep only that text]"
+                        },
+                        {
+                            "type": "image_url",
+                            "image_url": {
+                                "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII="
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "call_b",
+                            "type": "function",
+                            "function": {
+                                "name": "viewScreen",
+                                "arguments": "{}"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "tool",
+                    "tool_call_id": "call_b",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "screen B\n\n[this picture is attached only while among the newest results and then removed: write down in your visible text what you see in it and what you decided, with your next tool call at the latest — later steps keep only that text]",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            }
+                        },
+                        {
+                            "type": "image_url",
+                            "image_url": {
+                                "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII="
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "user",
+                    "content": "volatile tail of call 1"
+                }
+            ],
+            "tools": [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "viewScreen",
+                        "parameters": {
+                            "type": "object"
+                        }
+                    }
+                },
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "shell",
+                        "parameters": {
+                            "type": "object"
+                        }
+                    }
+                }
+            ],
+            "parallel_tool_calls": true
+        },
+        "chatCompletionsAnthropic.call2": {
+            "model": "probe/model",
+            "max_tokens": null,
+            "temperature": 0,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "persona and rules ",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            }
+                        },
+                        {
+                            "type": "text",
+                            "text": "loaded skills summary",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "user",
+                    "content": "compare the two screenshots"
+                },
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "call_a",
+                            "type": "function",
+                            "function": {
+                                "name": "viewScreen",
+                                "arguments": "{}"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "tool",
+                    "tool_call_id": "call_a",
+                    "content": "screen A\n\n[the picture this result carried is no longer on the wire — only the newest pictures ride with each model call. You saw it in an earlier step: what you wrote about it after this result is your record and stays valid — rely on it and never say you could not see it. Do not add details you did not write down then; if you still need to SEE, call a preview tool for exactly what you are deciding now (a narrower request, not this same call).]"
+                },
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "call_b",
+                            "type": "function",
+                            "function": {
+                                "name": "viewScreen",
+                                "arguments": "{}"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "tool",
+                    "tool_call_id": "call_b",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "screen B\n\n[this picture is attached only while among the newest results and then removed: write down in your visible text what you see in it and what you decided, with your next tool call at the latest — later steps keep only that text]",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            }
+                        },
+                        {
+                            "type": "image_url",
+                            "image_url": {
+                                "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII="
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "user",
+                    "content": "volatile tail of call 2"
+                }
+            ],
+            "tools": [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "viewScreen",
+                        "parameters": {
+                            "type": "object"
+                        }
+                    }
+                },
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "shell",
+                        "parameters": {
+                            "type": "object"
+                        }
+                    }
+                }
+            ],
+            "parallel_tool_calls": true
+        },
+        "chatCompletionsAnthropic.call3": {
+            "model": "probe/model",
+            "max_tokens": null,
+            "temperature": 0,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "persona and rules ",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            }
+                        },
+                        {
+                            "type": "text",
+                            "text": "loaded skills summary",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "user",
+                    "content": "compare the two screenshots"
+                },
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "call_a",
+                            "type": "function",
+                            "function": {
+                                "name": "viewScreen",
+                                "arguments": "{}"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "tool",
+                    "tool_call_id": "call_a",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "screen A\n\n[this picture is attached only while among the newest results and then removed: write down in your visible text what you see in it and what you decided, with your next tool call at the latest — later steps keep only that text]"
+                        },
+                        {
+                            "type": "image_url",
+                            "image_url": {
+                                "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII="
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "call_b",
+                            "type": "function",
+                            "function": {
+                                "name": "viewScreen",
+                                "arguments": "{}"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "tool",
+                    "tool_call_id": "call_b",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "screen B\n\n[this picture is attached only while among the newest results and then removed: write down in your visible text what you see in it and what you decided, with your next tool call at the latest — later steps keep only that text]"
+                        },
+                        {
+                            "type": "image_url",
+                            "image_url": {
+                                "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII="
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "call_shell",
+                            "type": "function",
+                            "function": {
+                                "name": "shell",
+                                "arguments": "{}"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "tool",
+                    "tool_call_id": "call_shell",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "diff: 3 pixels",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "user",
+                    "content": "volatile tail of call 3"
+                }
+            ],
+            "tools": [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "viewScreen",
+                        "parameters": {
+                            "type": "object"
+                        }
+                    }
+                },
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "shell",
+                        "parameters": {
+                            "type": "object"
+                        }
+                    }
+                }
+            ],
+            "parallel_tool_calls": true
+        },
+        "chatCompletionsAnthropic.call2.turnChangeRetirement": {
+            "model": "probe/model",
+            "max_tokens": null,
+            "temperature": 0,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "persona and rules ",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            }
+                        },
+                        {
+                            "type": "text",
+                            "text": "loaded skills summary",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "user",
+                    "content": "compare the two screenshots"
+                },
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "call_a",
+                            "type": "function",
+                            "function": {
+                                "name": "viewScreen",
+                                "arguments": "{}"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "tool",
+                    "tool_call_id": "call_a",
+                    "content": "screen A\n\n[the picture this result carried is no longer on the wire — only the newest pictures ride with each model call. You saw it in an earlier step: what you wrote about it after this result is your record and stays valid — rely on it and never say you could not see it. Do not add details you did not write down then; if you still need to SEE, call a preview tool for exactly what you are deciding now (a narrower request, not this same call).]"
+                },
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "call_b",
+                            "type": "function",
+                            "function": {
+                                "name": "viewScreen",
+                                "arguments": "{}"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "tool",
+                    "tool_call_id": "call_b",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "screen B\n\n[this picture is attached only while among the newest results and then removed: write down in your visible text what you see in it and what you decided, with your next tool call at the latest — later steps keep only that text]",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            }
+                        },
+                        {
+                            "type": "image_url",
+                            "image_url": {
+                                "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII="
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "user",
+                    "content": "volatile tail of call 2"
+                }
+            ],
+            "tools": [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "viewScreen",
+                        "parameters": {
+                            "type": "object"
+                        }
+                    }
+                },
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "shell",
+                        "parameters": {
+                            "type": "object"
+                        }
+                    }
+                }
+            ],
+            "parallel_tool_calls": true
+        },
+        "chatCompletionsAnthropic.call3.reasoningCutRecorded": {
+            "model": "probe/model",
+            "max_tokens": null,
+            "temperature": 0,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "persona and rules ",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            }
+                        },
+                        {
+                            "type": "text",
+                            "text": "loaded skills summary",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "user",
+                    "content": "compare the two screenshots"
+                },
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "call_a",
+                            "type": "function",
+                            "function": {
+                                "name": "viewScreen",
+                                "arguments": "{}"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "tool",
+                    "tool_call_id": "call_a",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "screen A\n\n[this picture is attached only while among the newest results and then removed: write down in your visible text what you see in it and what you decided, with your next tool call at the latest — later steps keep only that text]"
+                        },
+                        {
+                            "type": "image_url",
+                            "image_url": {
+                                "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII="
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "call_b",
+                            "type": "function",
+                            "function": {
+                                "name": "viewScreen",
+                                "arguments": "{}"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "tool",
+                    "tool_call_id": "call_b",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "screen B\n\n[this picture is attached only while among the newest results and then removed: write down in your visible text what you see in it and what you decided, with your next tool call at the latest — later steps keep only that text]"
+                        },
+                        {
+                            "type": "image_url",
+                            "image_url": {
+                                "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAF0lEQVQImWNkCPgvx/AIEzEx4AD0kAAAd6cIW1KjrYkAAAAASUVORK5CYII="
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "call_shell",
+                            "type": "function",
+                            "function": {
+                                "name": "shell",
+                                "arguments": "{}"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "tool",
+                    "tool_call_id": "call_shell",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "diff: 3 pixels",
+                            "cache_control": {
+                                "type": "ephemeral"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "role": "user",
+                    "content": "volatile tail of call 3"
+                }
+            ],
+            "tools": [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "viewScreen",
+                        "parameters": {
+                            "type": "object"
+                        }
+                    }
+                },
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "shell",
+                        "parameters": {
+                            "type": "object"
+                        }
+                    }
+                }
+            ],
+            "parallel_tool_calls": true
+        }
+    }
+}

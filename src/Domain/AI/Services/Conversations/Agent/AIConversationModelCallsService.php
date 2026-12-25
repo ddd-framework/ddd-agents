@@ -814,15 +814,18 @@ class AIConversationModelCallsService extends Service
                 $imageStoreSettings->retentionPicturesAfterCut
             );
             // the cache anchors before the oldest picture result on the wire — this call's and the previous call's: the
-            // next step cut changes the history there first
-            $agentContext->assignPromptCacheAnchorImageToolCallIds(
-                $toolCallImageWireSelection,
-                $candidatePictureSlots,
-                $candidateMessageIndexes,
-                AgentModelInput::findPreviousCallsInputEndMessageIndex($agentContext->messages),
-                $imageStoreSettings->retentionMaxPicturesOnWire,
-                $imageStoreSettings->retentionPicturesAfterCut
-            );
+            // next step cut changes the history there first. Opt-in (`retention.promptCacheAnchor`): without it no anchor
+            // is named and every wire carries the markers it carries without pictures
+            if ($imageStoreSettings->retentionPromptCacheAnchor) {
+                $agentContext->assignPromptCacheAnchorImageToolCallIds(
+                    $toolCallImageWireSelection,
+                    $candidatePictureSlots,
+                    $candidateMessageIndexes,
+                    AgentModelInput::findPreviousCallsInputEndMessageIndex($agentContext->messages),
+                    $imageStoreSettings->retentionMaxPicturesOnWire,
+                    $imageStoreSettings->retentionPicturesAfterCut
+                );
+            }
         } else {
             $maxImagesOnWire = isset($conversation->contextRetentionSettings)
                 ? $conversation->contextRetentionSettings->getMaxToolCallImagesOnWire()

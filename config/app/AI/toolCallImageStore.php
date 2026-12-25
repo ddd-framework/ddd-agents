@@ -40,6 +40,12 @@ declare(strict_types=1);
  * the oldest results leave until at most `picturesAfterCut` remain. The turn cut moves only at a turn change, so the
  * prompt cache keeps its prefix within a turn. A picture the store cannot deliver any more also leaves (its result
  * carries the marker) and rewrites the cache from there: a run that must keep its pictures needs the object store.
+ * `retention.promptCacheAnchor` (default false): a prompt cache marker before the oldest picture result on the wire, so
+ * the call whose step cut takes pictures off reads the cache up to the change instead of only the system prefix. Off,
+ * the markers are those of a call without the anchor. Over OpenRouter without an explicit Anthropic route every Claude
+ * call with a picture in the context failed with an upstream `authentication_error` while it was on: switch it on only
+ * with the model's route pinned to Anthropic (`providerFilters` of the model in `config/app/AI/models.php`:
+ * `order: ['anthropic']`, `allowFallbacks: false`).
  */
 return [
     'enabled' => true,
@@ -72,5 +78,6 @@ return [
         'newestImageResults' => 4,
         'maxPicturesOnWire' => 20,
         'picturesAfterCut' => 10,
+        'promptCacheAnchor' => false,
     ],
 ];
