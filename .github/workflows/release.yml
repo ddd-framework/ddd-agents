@@ -74,7 +74,8 @@ jobs:
       - name: Publish (trusted publishing, provenance)
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          case "$VERSION" in *-*) DIST_TAG=next ;; *) DIST_TAG=latest ;; esac
+          # maintenance line release/3.5.x: never move `latest` back to an older line
+          case "$VERSION" in *-*) DIST_TAG=next ;; 3.5.*) DIST_TAG=release-3.5 ;; *) DIST_TAG=latest ;; esac
           unset NODE_AUTH_TOKEN
           if npm view "@mgamadeus/ddd-agents@${VERSION}" version --registry https://registry.npmjs.org >/dev/null 2>&1; then
             echo "@mgamadeus/ddd-agents@${VERSION} is already on npm, nothing to publish"

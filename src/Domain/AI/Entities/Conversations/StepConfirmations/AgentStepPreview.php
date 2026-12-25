@@ -22,16 +22,16 @@ class AgentStepPreview extends ValueObject
     public const string KIND_DRIVE_ITEM_CHANGE = 'DRIVE_ITEM_CHANGE';
 
     /**
-     * @var string A post into a chat channel (`postChatMessage`): `channelId`, `channelLabel`, `threadId` and `files`
-     *     (each `name`, `sizeBytes`) as the tool resolved them; the chat's approval card names the files by it. The
-     *     package's frontend does not draw it yet (the two lines show)
+     * @var string A post into a chat channel (`postChatMessage`): `channelId`, `channelLabel`, `threadId`,
+     *     `connectionName`, `provider`, `text` (the whole post; `isTextCut` when it was too long to store) and `files`
+     *     (each `name`, `sizeBytes`) as the tool resolved them; the chat's approval card names the files by it
      */
     public const string KIND_CHAT_POST = 'CHAT_POST';
 
     /** @var string[] The kinds the package's frontend draws */
-    public const array KINDS = [self::KIND_DRIVE_ITEM_CHANGE];
+    public const array KINDS = [self::KIND_DRIVE_ITEM_CHANGE, self::KIND_CHAT_POST];
 
-    /** @var int The most bytes the stored data may take (a preview names items, it never carries their content) */
+    /** @var int The most bytes the stored data may take (a preview names items and shows a text to confirm, never the content of files) */
     public const int MAX_DATA_BYTES = 16000;
 
     /** @var string The shape of {@see $data} (e.g. DRIVE_ITEM_CHANGE) */
@@ -49,9 +49,19 @@ class AgentStepPreview extends ValueObject
     {
         $agentStepPreview = new static();
         $agentStepPreview->kind = $kind;
-        $encodedData = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $agentStepPreview->data = is_string($encodedData) && strlen($encodedData) <= static::MAX_DATA_BYTES ? $data : [];
+        $agentStepPreview->data = static::fitsDataLimit($data) ? $data : [];
         return $agentStepPreview;
+    }
+
+    /**
+     * Whether the data is stored as it is: encodable and at most {@see MAX_DATA_BYTES} as JSON.
+     *
+     * @param array<string, mixed> $data
+     */
+    public static function fitsDataLimit(array $data): bool
+    {
+        $encodedData = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        return is_string($encodedData) && strlen($encodedData) <= static::MAX_DATA_BYTES;
     }
 
     public function uniqueKey(): string

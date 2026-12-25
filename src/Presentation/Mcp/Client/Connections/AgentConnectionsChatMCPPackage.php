@@ -24,6 +24,7 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepPreview;
 use DDD\Domain\AI\Entities\MCPPackages\MCPTool;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolRequiresOwnerConfirmation;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsUntrustedContent;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolSummary;
 use DDD\Domain\AI\Services\Connections\Adapters\ChatAgentConnectionAdapter;
@@ -126,6 +127,8 @@ class AgentConnectionsChatMCPPackage extends AgentConnectionsBaseMCPPackage
     #[MCPTool]
     #[AgentConnectionToolOperation(AgentConnectionAction::OPERATION_SEND)]
     #[MCPToolEffect(MCPToolEffect::WRITE, identicalRepeatDoesNewWork: true, isOutwardAction: true)]
+    // the owner's order in the message of this turn ("post a thank-you into #support") is the yes, also after the channel was read
+    #[MCPToolRequiresOwnerConfirmation]
     #[MCPToolSummary('Post a message, optionally with files (several in one message), into a chat channel or thread of a connected workspace.')]
     public function postChatMessage(AgentConnectionChatPostRequestDto $requestDto, AgentToolCallProvenance $callProvenance): AgentConnectionResultMcpResponseDto
     {
@@ -148,10 +151,17 @@ class AgentConnectionsChatMCPPackage extends AgentConnectionsBaseMCPPackage
         $channelLabel = $this->findChannelLabel($agentConnection, $channelId);
         $agentConnectionOperation->recipientLabels = [$channelLabel];
         $agentConnectionOperation->approvalSummary = 'Post into ' . $channelLabel;
+        // the consent step names the kind of the place, and the files, so an order of a text alone never covers them
+        $agentConnectionOperation->consentStepLine = 'Post a message into the chat channel ' . $channelLabel
+            . ($chatPost->hasFiles() ? ' with the files ' . implode(', ', $chatPost->findFileNames()) : '');
+        if ($chatPost->hasFileRequiringOwnerConsent()) {
+            // the application's flow rule wants a yes for a file: the step always asks
+            $callProvenance->ownerOrderMayConsent = false;
+        }
         $agentConnectionOperation->approvalContent = $chatPost->describeForApproval();
         $agentConnectionOperation->stepArguments->chatPost = $chatPost;
         // what the owner's approval card names (the files by their names; the arguments carry only references)
-        $agentConnectionOperation->stepPreview = AgentStepPreview::of(AgentStepPreview::KIND_CHAT_POST, $chatPost->buildStepPreviewData($channelLabel));
+        $agentConnectionOperation->stepPreview = AgentStepPreview::of(AgentStepPreview::KIND_CHAT_POST, $chatPost->buildStepPreviewData($channelLabel, $agentConnection->getLabel(), $agentConnection->provider));
         // only a turn that came in through a chat connection runs in a chat thread (no lookup for any other call)
         $conversationId = $callProvenance->rootConversationId ?? $callProvenance->conversationId;
         $agentConnectionOperation->isAnswerInOwnChatThread = $conversationId !== null && AgentConnectionOperationsService::isChatConnectionCall($callProvenance)

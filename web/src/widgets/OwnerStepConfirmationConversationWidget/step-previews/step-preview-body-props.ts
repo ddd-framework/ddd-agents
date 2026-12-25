@@ -42,6 +42,8 @@ export interface StepPreviewHeader {
   capability: string;
   /** The step removes something: the mark takes the danger tone. */
   isDestructive: boolean;
+  /** The title already says whom the step reaches: the consequence line is left out. */
+  includesConsequence?: boolean;
 }
 
 /** Reads the head of one preview kind from its data; null keeps the two consent lines. */

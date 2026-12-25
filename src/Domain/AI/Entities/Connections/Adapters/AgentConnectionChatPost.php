@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Connections\Adapters;
 
+use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepPreview;
 use DDD\Domain\Base\Entities\ValueObject;
+use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
 
 /**
  * A chat post the agent sends: exactly what a person approves.
@@ -50,19 +52,47 @@ class AgentConnectionChatPost extends ValueObject
         return false;
     }
 
+    /** @return string[] The names of the post's files, text-direction and invisible characters shown as `<U+XXXX>` */
+    public function findFileNames(): array
+    {
+        $fileNames = [];
+        foreach ($this->files?->getElements() ?? [] as $chatPostFile) {
+            $fileNames[] = UnsafeNameCharacters::escapeUnsafeNameCharacters($chatPostFile->name);
+        }
+        return $fileNames;
+    }
+
     /**
-     * The data of the step preview `CHAT_POST` (the approval card in a chat thread names the files by it): the target and
-     * the files as resolved, never their content.
+     * The data of the step preview `CHAT_POST` (the step widget shows the whole post by it, the approval card in a chat
+     * thread names the files): the account and the target, the text the owner confirms and the files as resolved, never
+     * their content. A text that would take the data over {@see AgentStepPreview::MAX_DATA_BYTES} is cut and marked
+     * (`isTextCut`), so the owner's screen says that it shows the start only.
      *
      * @return array<string, mixed>
      */
-    public function buildStepPreviewData(string $channelLabel): array
+    public function buildStepPreviewData(string $channelLabel, ?string $connectionName = null, ?string $provider = null): array
     {
         $previewFiles = [];
         foreach ($this->files?->getElements() ?? [] as $chatPostFile) {
             $previewFiles[] = ['name' => $chatPostFile->name, 'sizeBytes' => $chatPostFile->sizeBytes];
         }
-        return ['channelId' => $this->channelId, 'channelLabel' => $channelLabel, 'threadId' => $this->threadId, 'files' => $previewFiles];
+        $previewData = [
+            'channelId' => $this->channelId,
+            'channelLabel' => $channelLabel,
+            'threadId' => $this->threadId,
+            'connectionName' => $connectionName,
+            'provider' => $provider,
+            'files' => $previewFiles,
+            'text' => $this->text,
+            'isTextCut' => false,
+        ];
+        $textBytes = strlen($this->text);
+        while ($textBytes > 0 && !AgentStepPreview::fitsDataLimit($previewData)) {
+            $textBytes = intdiv($textBytes * 3, 4);
+            $previewData['text'] = mb_strcut($this->text, 0, $textBytes, 'UTF-8');
+            $previewData['isTextCut'] = true;
+        }
+        return $previewData;
     }
 
     public function describeForApproval(): string

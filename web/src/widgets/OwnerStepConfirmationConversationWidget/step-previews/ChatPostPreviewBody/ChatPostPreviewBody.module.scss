@@ -1,0 +1,33 @@
+@import "../../../../styles/spacings";
+
+// The post as the channel will read it: the whole text, then its files. Phone width first: everything wraps.
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: $x1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.text {
+  padding: $x1 $x1_5;
+  border-left: $x0_5 solid var(--agents-divider-gl);
+  background: var(--agents-bg-var);
+  white-space: pre-wrap;
+}
+
+.files {
+  display: flex;
+  flex-direction: column;
+  gap: $x0_5;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file {
+  display: flex;
+  align-items: center;
+  gap: $x0_5;
+  min-width: 0;
+}
