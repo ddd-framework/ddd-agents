@@ -67,4 +67,35 @@ class PictureAnchorSkipsSystemNotesTest extends UnitTestCase
         $argusAIAgentConversation->addPromptCacheBreakpointToLastTextMessageBefore($wireMessages, 5, false);
         self::assertArrayHasKey('prompt_cache_breakpoint', $wireMessages[4]['content'][0], 'the other markers keep their rule');
     }
+
+    /**
+     * Every marker rule skips a note the provider clears: Anthropic refuses cache_control on a turn-scoped system
+     * message. This is the rule of the marker before a picture retired at a turn change, which runs with the picture
+     * anchor on or off.
+     */
+    public function testNoMarkerOfAnyRuleLandsOnANoteWithClearAt(): void
+    {
+        $wireMessages = static::buildWireMessages();
+        $wireMessages[4] = ['role' => 'user', 'content' => [['type' => 'text', 'text' => '[SIGNAL:plan] old plan note']], AgentMessagesRequestComposer::KEY_AS_SYSTEM_MESSAGE => true, AgentMessagesRequestComposer::KEY_CLEAR_AT => 'next_user_message'];
+        /** @var ArgusAIAgentConversation $argusAIAgentConversation */
+        $argusAIAgentConversation = (new ReflectionClass(ArgusAIAgentConversation::class))->newInstanceWithoutConstructor();
+        $argusAIAgentConversation->addPromptCacheBreakpointToLastTextMessageBefore($wireMessages, 5, false);
+        self::assertArrayNotHasKey('prompt_cache_breakpoint', $wireMessages[4]['content'][0]);
+        self::assertSame(static::buildWireMessages()[3], $wireMessages[3], 'the marker falls back to the note before it, which carries one already');
+    }
+
+    /** The conversion to cache_control drops a marker that sits on a note with clear_at anyway (safety net) */
+    public function testTheCacheControlConversionNeverMarksANoteWithClearAt(): void
+    {
+        $wireMessages = [
+            ['role' => 'user', 'content' => [['type' => 'text', 'text' => 'measure', 'prompt_cache_breakpoint' => ArgusAIAgentConversation::PROMPT_CACHE_BREAKPOINT]]],
+            ['role' => 'user', 'content' => [['type' => 'text', 'text' => '[SIGNAL:plan]', 'prompt_cache_breakpoint' => ArgusAIAgentConversation::PROMPT_CACHE_BREAKPOINT]], AgentMessagesRequestComposer::KEY_AS_SYSTEM_MESSAGE => true, AgentMessagesRequestComposer::KEY_CLEAR_AT => 'next_user_message'],
+        ];
+        /** @var ArgusAIAgentConversation $argusAIAgentConversation */
+        $argusAIAgentConversation = (new ReflectionClass(ArgusAIAgentConversation::class))->newInstanceWithoutConstructor();
+        $convertedMessages = $argusAIAgentConversation->convertPromptCacheBreakpointsToAnthropicCacheControl($wireMessages);
+        self::assertArrayHasKey('cache_control', $convertedMessages[0]['content'][0]);
+        self::assertArrayNotHasKey('cache_control', $convertedMessages[1]['content'][0]);
+        self::assertArrayNotHasKey('prompt_cache_breakpoint', $convertedMessages[1]['content'][0]);
+    }
 }
