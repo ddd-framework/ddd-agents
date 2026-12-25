@@ -70,6 +70,8 @@ use DDD\Domain\AI\Entities\Conversations\Agent\AgentRunRelease;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentWorkerJobReceipt;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentRunReport;
 use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationTurnBudget;
+use DDD\Domain\AI\Entities\Models\AIModel;
+use DDD\Domain\AI\Services\AIModelsService;
 use DDD\Domain\AI\Entities\Conversations\Agent\Turns\AIConversationTurnOptions;
 use DDD\Domain\AI\Entities\Conversations\Agent\TaskPlan;
 use DDD\Domain\AI\Entities\Conversations\Agent\Tools\SendOwnerReportTool;
@@ -2474,10 +2476,31 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             // Cost cap: the turn's Σ (own steps + settled children's slice costs, estimate fallback for
             // cost-less providers) is re-derived each step boundary; a breach is a GRACEFUL terminal, never silent.
             // The cap itself is re-derived too — a plan-raised turn without an explicit cap gets the default one.
-            $maxTurnCostUsd = $this->buildTurnBudget($conversation)->maxTurnCostUsd;
-            if ($maxTurnCostUsd !== null && $conversation->messages->buildCurrentTurn()->getCostInUSD() >= $maxTurnCostUsd) {
-                $loopStopReason = AgentLoopStopReason::costCapReached();
-                break;
+            // Before the cap is spent: the step's WORST case (the whole context written to the prompt cache again) is
+            // counted too — a step that would cross the cap runs as the tool-less closing step (below), so the turn ends
+            // with the model's report instead of the template; from the reserve share on the model is told once to
+            // wrap up. A spent cap, or a crossing step after the closing step was granted, is the hard stop.
+            $turnBudgetOfStep = $this->buildTurnBudget($conversation);
+            $maxTurnCostUsd = $turnBudgetOfStep->maxTurnCostUsd;
+            $costClosingStepDue = false;
+            if ($maxTurnCostUsd !== null) {
+                $turnCostInUsd = $conversation->messages->buildCurrentTurn()->getCostInUSD();
+                if ($turnCostInUsd >= $maxTurnCostUsd) {
+                    $loopStopReason = AgentLoopStopReason::costCapReached();
+                    break;
+                }
+                $worstCaseStepCostInUsd = $this->findWorstCaseCostOfNextStepInUsd($conversation, $modelNameOverride);
+                if ($turnBudgetOfStep->wouldStepCrossTheCostCap($turnCostInUsd, $worstCaseStepCostInUsd)
+                    && AIConversationTurnBudget::isClosingStepGrantedInCurrentTurn($conversation)
+                ) {
+                    $this->aiTrace('turn.costCap.stoppedBeforeCrossing', ['conversationId' => $conversation->id ?? null, 'turnCostInUsd' => round($turnCostInUsd, 4), 'worstCaseStepCostInUsd' => $worstCaseStepCostInUsd, 'maxTurnCostUsd' => $maxTurnCostUsd]);
+                    $loopStopReason = AgentLoopStopReason::costCapReached();
+                    break;
+                }
+                $costClosingStepDue = $turnBudgetOfStep->isCostClosingStepDue($conversation, $turnCostInUsd, $worstCaseStepCostInUsd);
+                if (!$costClosingStepDue && $turnBudgetOfStep->isCostReserveReached($turnCostInUsd)) {
+                    $aIConversationTurnSignalsService->appendCostReserveSignalOncePerTurn($agentRun, $conversation, $transientMessageIds, $consoleStream, $emitRealtimeSignal, $turnCostInUsd, $maxTurnCostUsd);
+                }
             }
 
             // A platform sub-agent run the purpose asked this turn to wait for (a read the next step builds on) ends
@@ -2625,9 +2648,12 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             // has. Reserved INSIDE the budget (the plan budget's base steps include the final synthesis); once per
             // owner turn across chunks (the stamp on the working state); exempt from the stall ladder below (the
             // one-time prose exemption) and from the plan-open bounce (an honest partial answer is the point).
-            $loopCorrectionState->startStep($this->buildTurnBudget($conversation)->isClosingStepDue($conversation));
+            // … and the closing step the turn's cost cap brings about: the step's worst case would cross the cap
+            // (decided at the step head above, once per owner turn — the same stamp as the step budget's closing step)
+            $stepBudgetClosingStepDue = $this->buildTurnBudget($conversation)->isClosingStepDue($conversation);
+            $loopCorrectionState->startStep($stepBudgetClosingStepDue || $costClosingStepDue);
             if ($loopCorrectionState->budgetClosingStep) {
-                $aIConversationTurnSignalsService->armBudgetClosingStep($agentRun, $conversation, $transientMessageIds, $consoleStream, $emitRealtimeSignal, $this->buildTurnBudget($conversation)->totalMaxSteps);
+                $aIConversationTurnSignalsService->armBudgetClosingStep($agentRun, $conversation, $transientMessageIds, $consoleStream, $emitRealtimeSignal, $this->buildTurnBudget($conversation)->totalMaxSteps, !$stepBudgetClosingStepDue);
             }
             // the steps with tools left before the closing step: the tail warns the model to deliver first
             $agentRun->toolStepsLeftBeforeClosingStep = $loopCorrectionState->budgetClosingStep
@@ -2777,7 +2803,8 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
                     $emitRealtimeSignal
                 );
                 $this->aiTrace('turn.budgetClosing.stalled', ['conversationId' => $conversation->id ?? null, 'emittedNoText' => $stallClassification->emittedNoText]);
-                $loopStopReason = AgentLoopStopReason::budgetClosingStalled();
+                // a closing step the cost cap brought about ends as the cost cap (its report, never a yield)
+                $loopStopReason = $stepBudgetClosingStepDue ? AgentLoopStopReason::budgetClosingStalled() : AgentLoopStopReason::costCapReached();
                 break;
             }
 
@@ -2906,12 +2933,14 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
                 // A delegation child's text is a verdict to its parent, never an owner message — no footer, no marking.
                 if ($conversation->closingTextNeedsPauseFooter((string)($modelResponse->text ?? ''))) {
                     // Autonomous work remains: the pause footer, and the pause report's source — the owner's next
-                    // row is a "continue" (retention + the resume record).
+                    // row is a "continue" (retention + the resume record). A closing step the cost cap brought about
+                    // names the spending limit, not the step budget.
+                    $closingStepStopReason = $stepBudgetClosingStepDue ? AgentRunReport::STOP_REASON_STEP_BUDGET_USED_UP : AgentRunReport::STOP_REASON_COST_BUDGET_USED_UP;
                     $closingTextSignalSource = AIConversationMessage::SIGNAL_SOURCE_OWNER_REPORT;
                     $modelResponse->text = ((string)($modelResponse->text ?? '')) . "\n\n"
-                        . AgentRunReport::composeFromConversation($conversation, AgentRunReport::STOP_REASON_STEP_BUDGET_USED_UP)
+                        . AgentRunReport::composeFromConversation($conversation, $closingStepStopReason)
                             ->toPauseFooterText(invitesOwnerToContinue: $conversation->getOwnerPresence() !== OwnerPresence::ABSENT_SCHEDULED_RUN);
-                    $aIConversationPurposeRunsService->recordPurposeRunStop($conversation, AgentRunReport::STOP_REASON_STEP_BUDGET_USED_UP, $runToken);
+                    $aIConversationPurposeRunsService->recordPurposeRunStop($conversation, $closingStepStopReason, $runToken);
                 } else {
                     // The text hands the turn to the owner (a question, an asking widget) or the plan is done: the
                     // owner's answer is a real reply — retention keeps the paused turn's results, but no resume note.
@@ -3172,6 +3201,44 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
         /** @var AIConversationSubAgentPicturesGalleryService $aIConversationSubAgentPicturesGalleryService */
         $aIConversationSubAgentPicturesGalleryService = DDDService::instance()->getService(AIConversationSubAgentPicturesGalleryService::class);
         $aIConversationSubAgentPicturesGalleryService->appendGalleryWhenThePictureRunsEnded($conversation);
+    }
+
+    /**
+     * The worst case of the next model call of the turn in USD ({@see AIConversationTurnBudget::estimateWorstCaseStepCostInUsd()}):
+     * the model of the newest call stamped with its usage (its request snapshot), else `$modelNameOverride`, at the
+     * prompt cache lifetime that call wrote with. Null when no call is stamped yet, the model is unknown or has no
+     * price; a failure to estimate is never an error of the turn.
+     */
+    protected function findWorstCaseCostOfNextStepInUsd(AIConversation $conversation, ?string $modelNameOverride): ?float
+    {
+        try {
+            $contextRows = array_values($conversation->messages->getElements());
+            $newestStampedRow = null;
+            for ($position = count($contextRows) - 1; $position >= 0; $position--) {
+                if (($contextRows[$position]->inputTokens ?? 0) > 0) {
+                    $newestStampedRow = $contextRows[$position];
+                    break;
+                }
+            }
+            if ($newestStampedRow === null) {
+                return null;
+            }
+            $requestSnapshot = isset($newestStampedRow->requestSnapshot) ? $newestStampedRow->requestSnapshot : null;
+            $modelName = $requestSnapshot->modelName ?? $modelNameOverride ?? $conversation->aiModelNameOverride ?? null;
+            if ($modelName === null || $modelName === '') {
+                return null;
+            }
+            /** @var AIModelsService $aIModelsService */
+            $aIModelsService = DDDService::instance()->getService(AIModelsService::class);
+            return AIConversationTurnBudget::estimateWorstCaseStepCostInUsd(
+                $contextRows,
+                $aIModelsService->getAIModelByName($modelName),
+                $requestSnapshot->promptCacheWriteTtl ?? AIModel::PROMPT_CACHE_WRITE_TTL_DEFAULT
+            );
+        } catch (Throwable $estimateError) {
+            $this->aiTrace('turn.costCap.worstCaseEstimateFailed', ['conversationId' => $conversation->id ?? null, 'message' => $estimateError->getMessage()]);
+            return null;
+        }
     }
 
     protected function buildTurnBudget(AIConversation $conversation): AIConversationTurnBudget

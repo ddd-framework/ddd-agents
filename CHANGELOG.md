@@ -4,6 +4,20 @@
 
 ### Fixed
 
+- **A turn with a cost cap ends with the model's report, not past the cap with the pause text.** The cap was checked
+  only at the head of a step, against what was spent: one expensive step (a prompt-cache rewrite of a large context)
+  overshot it (a cap of 8 USD ended at 10.74) and the turn ended with the template pause text. Now, with a cap
+  (`RunSettings::$maxTurnCostUsd`, `--max-turn-cost`, a purpose's or the working-turn cap): from
+  `AI.contextRetention.turnCostReserveShare` (new, default 0.8) of the cap the model gets one `COST_RESERVE` note to
+  wrap up and report (`AIConversationTurnSignalsService::COST_RESERVE_NOTE`, tools stay offered); before each step the
+  loop counts the step's worst case — the whole context written to the prompt cache again at the model's catalog write
+  price (`AIConversationTurnBudget::estimateWorstCaseStepCostInUsd()`) — and when spend plus worst case reaches the
+  cap, the step runs as the tool-less closing step (`isCostClosingStepDue()`, `COST_CLOSING_NOTE`) whose text is the
+  owner's message, with the spending-limit pause footer when work remains. A spent cap, and a crossing step after the
+  closing step, still stop the turn (`costCapReached()`). New signal source `COST_RESERVE` (`AIConversationSignalSource`,
+  web trace label). Hosts: an own `contextRetention.php` without the key keeps 0.8; a value outside 0 … 1 switches the
+  note off.
+
 - **A step cut of the tool pictures no longer writes the whole history to the cache again.** Since 3.29.0 pictures
   leave the wire in steps on any call of a turn (`retention.maxPicturesOnWire` / `retention.picturesAfterCut`). The
   cut changes the history at the oldest picture result, far back; the markers sat on the system content, the newest

@@ -66,7 +66,28 @@ class AIConversationTurnSignalsService extends Service
      * itself when autonomous work remains, so the model never asks for "continue".
      */
     public const string BUDGET_CLOSING_NOTE = 'FINAL MESSAGE OF THIS REPLY — your step budget for this reply is used up; '
-        . 'this call runs WITHOUT tools and its text goes to the owner as it is. Write, in the owner\'s language, the message '
+        . self::CLOSING_NOTE_INSTRUCTIONS;
+
+    /**
+     * The note of a closing step the turn's COST cap brought about: the next call with tools could cross the cap
+     * ({@see \DDD\Domain\AI\Entities\Conversations\Agent\AIConversationTurnBudget::isCostClosingStepDue()}); the same
+     * instructions as {@see BUDGET_CLOSING_NOTE}.
+     */
+    public const string COST_CLOSING_NOTE = 'FINAL MESSAGE OF THIS REPLY — the spend limit of this reply is reached; '
+        . self::CLOSING_NOTE_INSTRUCTIONS;
+
+    /**
+     * The note once the turn's spend reached the cost reserve (a share of the cap,
+     * {@see \DDD\Domain\AI\Entities\Conversations\Agent\AIConversationTurnBudget::isCostReserveReached()}): the tools stay
+     * offered, the model brings the work to a point it can report and then writes the report.
+     */
+    public const string COST_RESERVE_NOTE = 'WRAP UP NOW — this reply has spent most of what it may spend. Finish only the '
+        . 'step that is already under way (at most one or two more tool calls, no new reads, no new sub-agents), then write '
+        . 'the owner\'s message: what was done and saved, what is not done yet, and the one decision the owner has to take, '
+        . 'if any. Do not mention a budget, a limit or costs to the owner.';
+
+    /** The instructions of a closing step, behind the sentence that names why the step closes the reply. */
+    public const string CLOSING_NOTE_INSTRUCTIONS = 'this call runs WITHOUT tools and its text goes to the owner as it is. Write, in the owner\'s language, the message '
         . 'the owner needs now, from the record below and the results above: (1) a draft that is still owed — write the actual '
         . 'draft with the known values, proposed values marked as proposals; (2) what was SAVED — the confirmed values or the '
         . 'changed fields, never a validated, blocked, refused or merely proposed change as saved; (3) one sentence for each '
@@ -888,7 +909,8 @@ class AIConversationTurnSignalsService extends Service
         AgentTransientMessageIds $transientMessageIds,
         ?AgentConsoleStream $consoleStream,
         bool $emitRealtimeSignal,
-        int $totalMaxStepsPerTurn
+        int $totalMaxStepsPerTurn,
+        bool $closesForCost = false
     ): void {
         $agentWorkingState = $conversation->getAgentWorkingState() ?? new AgentWorkingState();
         $agentWorkingState->budgetClosingStepTurnInitiatorMessageIndex = $conversation->messages->getNewestInitiatorMessageIndex() ?? -1;
@@ -904,7 +926,7 @@ class AIConversationTurnSignalsService extends Service
             $conversation,
             $transientMessageIds,
             AIConversationMessage::MESSAGE_SIGNAL,
-            self::BUDGET_CLOSING_NOTE . ($turnRecord->isEmpty() ? '' : "\n\n" . $turnRecord->toSignalText()),
+            ($closesForCost ? self::COST_CLOSING_NOTE : self::BUDGET_CLOSING_NOTE) . ($turnRecord->isEmpty() ? '' : "\n\n" . $turnRecord->toSignalText()),
             role: AIConversationMessage::ROLE_SYSTEM,
             authorType: AIConversationMessage::AUTHOR_AGENT,
             signalSource: AIConversationMessage::SIGNAL_SOURCE_BUDGET_CLOSING
@@ -914,7 +936,45 @@ class AIConversationTurnSignalsService extends Service
             'conversationId' => $conversation->id ?? null,
             'stepsConsumed' => $conversation->messages->buildCurrentTurn()->countModelCallStepsAgainstTheBudget(),
             'budget' => $totalMaxStepsPerTurn,
+            'closesForCost' => $closesForCost,
         ]);
+    }
+
+    /**
+     * The turn's spend reached the cost reserve: append the wrap-up note ({@see COST_RESERVE_NOTE}) once per owner
+     * turn (the turn's rows tell whether it was written; chunk-proof). The tools stay offered; the closing step at the
+     * cap and the hard stop are the loop's.
+     *
+     * @throws AgentRunClaimLostException the run claim was lost while a claim-fenced write ran
+     */
+    public function appendCostReserveSignalOncePerTurn(
+        AgentRun $agentRun,
+        AIConversation $conversation,
+        AgentTransientMessageIds $transientMessageIds,
+        ?AgentConsoleStream $consoleStream,
+        bool $emitRealtimeSignal,
+        float $turnCostInUsd,
+        float $maxTurnCostUsd
+    ): bool {
+        if ($conversation->messages->buildCurrentTurn()->hasSignalOfSource(AIConversationMessage::SIGNAL_SOURCE_COST_RESERVE)) {
+            return false;
+        }
+        $costReserveSignal = $this->messagesService()->appendNewMessage(
+            $conversation,
+            $transientMessageIds,
+            AIConversationMessage::MESSAGE_SIGNAL,
+            self::COST_RESERVE_NOTE,
+            role: AIConversationMessage::ROLE_SYSTEM,
+            authorType: AIConversationMessage::AUTHOR_AGENT,
+            signalSource: AIConversationMessage::SIGNAL_SOURCE_COST_RESERVE
+        );
+        $this->messagesService()->persistMessageUnderRun($agentRun, $costReserveSignal, $consoleStream, $emitRealtimeSignal);
+        $this->aiTrace('turn.costReserve.signalled', [
+            'conversationId' => $conversation->id ?? null,
+            'turnCostInUsd' => round($turnCostInUsd, 4),
+            'maxTurnCostUsd' => $maxTurnCostUsd,
+        ]);
+        return true;
     }
 
     /**

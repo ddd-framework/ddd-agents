@@ -90,6 +90,8 @@ enum AIConversationSignalSource: string implements ConversationSignalSource
     case PLATFORM_WIDGET_EMITTED = 'PLATFORM_WIDGET_EMITTED';
     case CONTINUE_AFTER_PAUSE = 'CONTINUE_AFTER_PAUSE';
     case BUDGET_CLOSING = 'BUDGET_CLOSING';
+    /** The loop's note once the turn's spend reached the cost reserve: wrap up and report now (tools stay offered). */
+    case COST_RESERVE = 'COST_RESERVE';
     /** The note before the forced `send_owner_report` step of an EMAIL run: the text just written is the report the call binds. */
     case OWNER_REPORT_FORCED_CALL = 'OWNER_REPORT_FORCED_CALL';
     /** A MARKER on a TEXT row: the closing text that hands the turn to the owner. */
@@ -161,7 +163,7 @@ enum AIConversationSignalSource: string implements ConversationSignalSource
             self::SUB_AGENT_RUN_ENDED_REPLAY, self::SUB_AGENT_RUN_ENDED_WITHOUT_RESUME_REPLAY,
             self::BACKGROUND_JOB_ENDED_REPLAY, self::BACKGROUND_JOB_ENDED_WITHOUT_RESUME_REPLAY,
             self::TASK_PLAN_OPEN_BOUNCE, self::TASK_PLAN_OPEN_BOUNCE_DECISION, self::TURN_OBLIGATION_BOUNCE, self::PLAN_BOOKKEEPING,
-            self::OWNER_QUESTION_PICK, self::CONTINUE_AFTER_PAUSE, self::BUDGET_CLOSING, self::OWNER_REPORT_FORCED_CALL,
+            self::OWNER_QUESTION_PICK, self::CONTINUE_AFTER_PAUSE, self::BUDGET_CLOSING, self::COST_RESERVE, self::OWNER_REPORT_FORCED_CALL,
             self::REPEATED_TEXT_SUPPRESSED, self::WIDGET_TREE_FINDINGS, self::WIDGET_RENDER_REPORT_IN_TURN,
             self::WIDGET_JSON_REPAIR => ConversationSignalSpeaker::LOOP,
             self::INJECTION_REMOVED, self::MEMORY_CONFLICT, self::MEMORY_CLARIFY,

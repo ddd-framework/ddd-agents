@@ -37,6 +37,10 @@ declare(strict_types=1);
  * turn or sub-agents it started — gets at least these steps (under the ceiling and a purpose's own ceiling) and, without
  * a cap of its own, this cost brake, its sub-agents' spend included: cheap cached steps of a long job are no reason to
  * stop it, its cost is (`AIConversationTurnBudget::buildForConversation()`).
+ * `turnCostReserveShare` (default 0.8): from this share of a turn's cost cap the model is told ONCE to wrap up and
+ * report (a `COST_RESERVE` signal); a value outside 0 … 1 (exclusive) switches the note off. Independent of it, a step
+ * whose worst case (the whole context written to the prompt cache again at the model's write price) would cross the cap
+ * runs as the tool-less closing step, and a spent cap still stops the turn (`AIConversationTurnBudget`).
  * `oneHourPromptCacheForWaitingTurns` (default true): a turn whose first Anthropic call offers `delegate` writes its
  * cache entries for one hour instead of five minutes — the wait for the runs it starts would otherwise expire the prefix
  * and the next step writes it again in full. A turn keeps the lifetime its first call chose to its end, chunks included
@@ -63,5 +67,6 @@ return [
     'maxStepsPerTurnCeiling' => 120,
     'workingTurnMaxSteps' => 80,
     'workingTurnMaxCostUsd' => 4.00,
+    'turnCostReserveShare' => 0.8,
     'oneHourPromptCacheForWaitingTurns' => true,
 ];

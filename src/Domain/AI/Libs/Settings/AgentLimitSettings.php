@@ -157,6 +157,12 @@ class AgentLimitSettings
     /** @var string The cost brake of a working turn without its own cap, in USD, its sub-agents' spend included (default 4.00) */
     public const string WORKING_TURN_MAX_COST_USD = 'AI.contextRetention.workingTurnMaxCostUsd';
 
+    /**
+     * @var string The share of a turn's cost cap from which the model is told once to wrap up and report (default
+     *      0.8; a value outside 0 … 1, exclusive, switches the note off). The closing step at the cap stays either way.
+     */
+    public const string TURN_COST_RESERVE_SHARE = 'AI.contextRetention.turnCostReserveShare';
+
     /** @var int The most filters a screen call takes whatever the setting says: what the web client applies */
     public const int MAX_SCREEN_FILTERS_CEILING = 20;
 

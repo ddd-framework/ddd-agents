@@ -16,6 +16,9 @@ use DDD\Domain\AI\Services\Conversations\AIConversationAgentService;
  */
 class LoopExitAgentServiceDouble extends AIConversationAgentService
 {
+    /** @var float|null The worst case of the next step the loop reads at every step head (null = no estimate, as without a priced call) */
+    public ?float $worstCaseStepCostInUsd = null;
+
     public function __construct()
     {
         // The parent service is container-managed and holds no constructor state.
@@ -34,5 +37,10 @@ class LoopExitAgentServiceDouble extends AIConversationAgentService
             $asyncDelegations,
             $runToken
         );
+    }
+
+    protected function findWorstCaseCostOfNextStepInUsd(AIConversation $conversation, ?string $modelNameOverride): ?float
+    {
+        return $this->worstCaseStepCostInUsd;
     }
 }

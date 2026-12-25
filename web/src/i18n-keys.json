@@ -27016,6 +27016,16 @@
       "hint": "Admin screen 'Connections' › the Slack bot of the AI assistant (%botName% / %agentName% = the bot's name, e.g. the assistant's name), Slack colleague mode: channel form: title of the switch. Keep 'Slack' untranslated."
     },
     {
+      "key": "Spend limit almost reached",
+      "defaultText": "Spend limit almost reached",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/chat/trace/trace-labels.ts"
+      ],
+      "hint": "In the step-by-step view of a conversation with the assistant (an AI agent of the admin; staff read what the agent did in a run, in the chat's verbose view and in the conversation analysis): name of a signal, a note the platform wrote into the conversation for the agent; shown after the word \"Signal · \". Meaning: the run has spent most of the money it may spend on this request; the agent is told to wrap up and report now. Short technical label, no full stop."
+    },
+    {
       "key": "Split",
       "defaultText": "Split",
       "placeholders": [],

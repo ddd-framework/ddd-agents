@@ -66,6 +66,7 @@ Defaults changed in 0.41.0 are marked with the old value.
 | `AI.contextRetention.maxStepsPerTurnCeiling` | 120 | ≥ 1 | `RunSettings::getMaxStepsPerTurnCeiling()` |
 | `AI.contextRetention.workingTurnMaxSteps` | 80 | ≥ 12, under `maxStepsPerTurnCeiling` | `AIConversationTurnBudget::getWorkingTurnMaxSteps()` (a turn with a task plan or with sub-agents it started; a purpose's own step budget wins) |
 | `AI.contextRetention.workingTurnMaxCostUsd` | 4.00 | ≥ 0.01 | `AIConversationTurnBudget::getWorkingTurnMaxCostUsd()` (its sub-agents' spend included) |
+| `AI.contextRetention.turnCostReserveShare` | 0.8 | 0 … 1 exclusive; outside switches the note off | `AIConversationTurnBudget::getCostReserveShare()` (from this share of a turn's cost cap the model is told once to wrap up and report) |
 | `AI.concurrency.maxConcurrentSubAgents` | 5 | ≥ 1 | `AIConversationRunClaimsService::getDelegationConcurrencyCap()` (the sub-agents with a model) |
 | `AI.concurrency.maxConcurrentToolRuns` | 12 | ≥ 1 | `AIConversationRunClaimsService::getToolRunConcurrencyCap()` (the model-less tool runs, a pool of their own) |
 | `AI.concurrency.maxConcurrentToolCallChildProcesses` | 6 | ≥ 1 | `AgentToolCallForkJoinService::getMaxConcurrentChildProcesses()` |

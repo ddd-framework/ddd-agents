@@ -19,6 +19,7 @@ use DDD\Domain\AI\Services\Conversations\Agent\AgentToolCallExecutionService;
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationDelegationSpawnService;
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationModelCallsService;
 use DDD\Domain\AI\Services\Conversations\Agent\AIConversationOwnerReportDeliveryService;
+use DDD\Domain\AI\Services\Conversations\Agent\AIConversationTurnSignalsService;
 use DDD\Domain\AI\Services\Conversations\AIConversationAgentService;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use DDD\Domain\AI\Services\Conversations\AIConversationRealtimeSignalService;
@@ -125,6 +126,7 @@ EOT;
         $stepTerminal = 'Turn step budget reached before completion.';
         $reportEvents = ['stampReportOwed', 'persist TEXT OWNER_REPORT', 'stampReportDelivered'];
         $repeatReport = "I paused here: I kept repeating the same step without making progress — I may be missing information I would need (you can rephrase or narrow the task down).\n\nSaved in this stretch: Probe reading.\n\nJust reply \"continue\" and I will pick up exactly where I stopped.";
+        $costPauseFooter = "\n\nI paused here: I reached the spending limit for one continuous stretch of work — a safety brake, nothing went wrong.\nJust reply \"continue\" and I will pick up exactly where I stopped.";
         $costReport = "I paused here: I reached the spending limit for one continuous stretch of work — a safety brake, nothing went wrong.\n\nSaved in this stretch: A.\n\nJust reply \"continue\" and I will pick up exactly where I stopped.";
         $budgetReport = "I paused here: the monthly AI budget of your plan is used up — it resets at the start of next month.\n\nJust reply \"continue\" and I will pick up exactly where I stopped.";
         $providerReport = "I paused here: a technical problem stopped me (the AI service returned an error).\n\nJust reply \"continue\" and I will pick up exactly where I stopped.";
@@ -184,6 +186,27 @@ EOT;
                 [$costReport, false, false],
                 [['ERROR', null, 'Turn cost budget (maxTurnCostUsd) reached before completion.'], ['TEXT', 'OWNER_REPORT', $costReport]],
                 array_merge(['persist ERROR'], $reportEvents),
+                null,
+            ],
+            'cost reserve reached: the wrap-up note once, the tools stay, then the final text' => [
+                ['modelResponses' => [['toolCalls' => [['probeA', []]], 'costInUSD' => 0.85], ['toolCalls' => [['probeB', []]], 'costInUSD' => 0.01], ['text' => 'Done.']], 'maxTurnCostUsd' => 1.0],
+                ['Done.', true, false],
+                [['SIGNAL', 'COST_RESERVE', AIConversationTurnSignalsService::COST_RESERVE_NOTE], ['TEXT', null, 'Done.']],
+                ['persist SIGNAL COST_RESERVE', 'persist TEXT'],
+                null,
+            ],
+            'cost closing step: the step whose worst case would cross the cap runs without tools and its text is the report' => [
+                ['modelResponses' => [['toolCalls' => [['probeA', []]], 'costInUSD' => 0.3], ['text' => 'Here is where I stand.']], 'maxTurnCostUsd' => 1.0, 'worstCaseStepCostInUsd' => 0.8],
+                ['Here is where I stand.' . $costPauseFooter, true, false],
+                [self::buildCostClosingSignalRow("\nRECORD: probeA @1 SAVED: result:probeA"), ['TEXT', 'OWNER_REPORT', 'Here is where I stand.' . $costPauseFooter]],
+                array_merge(['persist SIGNAL BUDGET_CLOSING'], $reportEvents),
+                null,
+            ],
+            'cost closing step stalled (a tool call, no tool runs): the cost terminal and the cost report, never the step report' => [
+                ['modelResponses' => [['toolCalls' => [['probeA', []]], 'costInUSD' => 0.3], ['toolCalls' => [['probeB', []]], 'costInUSD' => 0.1], ['text' => 'never']], 'maxTurnCostUsd' => 1.0, 'worstCaseStepCostInUsd' => 0.8],
+                [$costReport, false, false],
+                [self::buildCostClosingSignalRow("\nRECORD: probeA @1 SAVED: result:probeA"), ['SIGNAL', 'BUDGET_CLOSING', $closingStalled], ['ERROR', null, 'Turn cost budget (maxTurnCostUsd) reached before completion.'], ['TEXT', 'OWNER_REPORT', $costReport]],
+                array_merge(['persist SIGNAL BUDGET_CLOSING', 'persist SIGNAL BUDGET_CLOSING', 'persist ERROR'], $reportEvents),
                 null,
             ],
             'claim lost in a tool call: silent, the in-flight signal settled, the token forgotten, nothing appended' => [
@@ -257,6 +280,12 @@ EOT;
                 null,
             ],
         ];
+    }
+
+    /** @return array{0: string, 1: string, 2: string} the cost closing step's signal row: the cost note, the owner's line, then the record lines of the turn */
+    protected static function buildCostClosingSignalRow(string $recordLinesAfterTheOwner): array
+    {
+        return ['SIGNAL', 'BUDGET_CLOSING', str_replace('your step budget for this reply is used up', 'the spend limit of this reply is reached', self::BUDGET_CLOSING_INSTRUCTION) . "\nRECORD: owner @0 wrote: \"Please help me.\"" . $recordLinesAfterTheOwner];
     }
 
     /** @return array{0: string, 1: string, 2: string} the closing step's signal row: the instruction, the owner's line, then the record lines of the turn */
@@ -611,6 +640,7 @@ EOT;
             $conversation->runSettings = $runSettings;
         }
 
+        $this->agentService->worstCaseStepCostInUsd = $scenario['worstCaseStepCostInUsd'] ?? null;
         $this->modelCallsService->modelResponses = $scenario['modelResponses'] ?? [];
         $this->modelCallsService->sameToolCallEveryStep = $scenario['sameToolCallEveryStep'] ?? null;
         $this->modelCallsService->differentToolCallEveryStep = $scenario['differentToolCallEveryStep'] ?? false;

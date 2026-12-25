@@ -968,6 +968,12 @@ class AIConversationMessage extends Entity
      */
     public const string SIGNAL_SOURCE_BUDGET_CLOSING = 'BUDGET_CLOSING';
     /**
+     * The note once the turn's spend reached the cost reserve (a share of its cost cap,
+     * {@see \DDD\Domain\AI\Entities\Conversations\Agent\AIConversationTurnBudget::isCostReserveReached()}): wrap up and
+     * report now. Once per owner turn; the tools stay offered. Written by the loop (authorType AGENT).
+     */
+    public const string SIGNAL_SOURCE_COST_RESERVE = 'COST_RESERVE';
+    /**
      * The note before the forced `send_owner_report` step of an unattended EMAIL run
      * ({@see \DDD\Domain\AI\Services\Conversations\Agent\AIConversationOwnerReportDeliveryService::FORCED_OWNER_REPORT_CALL_NOTE}):
      * the text the model just wrote is the report REPORT sends. Written by the loop (authorType AGENT).

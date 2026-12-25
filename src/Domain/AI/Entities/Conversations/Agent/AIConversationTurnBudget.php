@@ -7,7 +7,9 @@ namespace DDD\Domain\AI\Entities\Conversations\Agent;
 use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
 use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
+use DDD\Domain\AI\Entities\Models\AIModel;
 use DDD\Domain\Base\Entities\ValueObject;
 
 /**
@@ -63,6 +65,9 @@ class AIConversationTurnBudget extends ValueObject
 
     /** The cost brake of a working turn when the setting names none ({@see AgentLimitSettings::WORKING_TURN_MAX_COST_USD}) */
     public const float WORKING_TURN_DEFAULT_MAX_COST_USD = 4.00;
+
+    /** The share of the cost cap from which the model is told once to wrap up, when the setting names none ({@see AgentLimitSettings::TURN_COST_RESERVE_SHARE}) */
+    public const float DEFAULT_COST_RESERVE_SHARE = 0.8;
 
     /** The effective step budget of the whole owner turn, across all of its chunked worker invocations. */
     public int $totalMaxSteps = self::MAX_STEPS;
@@ -238,9 +243,7 @@ class AIConversationTurnBudget extends ValueObject
      */
     public function isClosingStepDue(AIConversation $conversation): bool
     {
-        $currentTurnInitiatorMessageIndex = $conversation->messages->getNewestInitiatorMessageIndex() ?? -1;
-        $agentWorkingState = $conversation->getAgentWorkingState();
-        if ($agentWorkingState?->budgetClosingStepTurnInitiatorMessageIndex === $currentTurnInitiatorMessageIndex) {
+        if (static::isClosingStepGrantedInCurrentTurn($conversation)) {
             return false; // granted once per owner turn, chunk-proof
         }
         $stepsConsumedInTurn = $conversation->messages->buildCurrentTurn()->countModelCallStepsAgainstTheBudget();
@@ -253,6 +256,105 @@ class AIConversationTurnBudget extends ValueObject
             return true;
         }
         return $stepsConsumedInTurn >= 1 && $stepsConsumedInTurn === $this->totalMaxSteps - 1;
+    }
+
+    /** Whether the turn's closing step was granted already (the working-state stamp of the current turn's initiator; chunk-proof). */
+    public static function isClosingStepGrantedInCurrentTurn(AIConversation $conversation): bool
+    {
+        $currentTurnInitiatorMessageIndex = $conversation->messages->getNewestInitiatorMessageIndex() ?? -1;
+        return $conversation->getAgentWorkingState()?->budgetClosingStepTurnInitiatorMessageIndex === $currentTurnInitiatorMessageIndex;
+    }
+
+    /**
+     * The cost reserve's share of the cap: the setting `AI.contextRetention.turnCostReserveShare`, else
+     * {@see DEFAULT_COST_RESERVE_SHARE}. A value outside 0 … 1 (exclusive) switches the wrap-up note off.
+     */
+    public static function getCostReserveShare(): float
+    {
+        return AgentLimitSettings::readFloat(AgentLimitSettings::TURN_COST_RESERVE_SHARE, self::DEFAULT_COST_RESERVE_SHARE);
+    }
+
+    /**
+     * Whether the turn's spend reached the cost reserve: `$turnCostInUsd` at or above the reserve share of the cap
+     * (and still below the cap). The loop then tells the model ONCE to wrap up and report
+     * ({@see \DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage::SIGNAL_SOURCE_COST_RESERVE}). False
+     * without a cap or with the note switched off.
+     */
+    public function isCostReserveReached(float $turnCostInUsd): bool
+    {
+        $costReserveShare = static::getCostReserveShare();
+        return $this->maxTurnCostUsd !== null
+            && $costReserveShare > 0.0 && $costReserveShare < 1.0
+            && $turnCostInUsd >= $this->maxTurnCostUsd * $costReserveShare
+            && $turnCostInUsd < $this->maxTurnCostUsd;
+    }
+
+    /**
+     * Whether the next step's worst case (`$worstCaseStepCostInUsd`, {@see estimateWorstCaseStepCostInUsd()}) added to
+     * the turn's spend reaches the cap. False without a cap or without an estimate.
+     */
+    public function wouldStepCrossTheCostCap(float $turnCostInUsd, ?float $worstCaseStepCostInUsd): bool
+    {
+        return $this->maxTurnCostUsd !== null
+            && $worstCaseStepCostInUsd !== null
+            && $turnCostInUsd + $worstCaseStepCostInUsd >= $this->maxTurnCostUsd;
+    }
+
+    /**
+     * Whether THIS step is the turn's closing step because of its cost: the cap is not reached yet, the step's worst
+     * case would reach it ({@see wouldStepCrossTheCostCap()}), the turn already made a model call (a turn's first step
+     * is never turned into the closing step: it did no work to report on) and no closing step was granted in this
+     * owner turn. The step then runs without tools and writes the owner's message, like the step budget's closing step
+     * ({@see isClosingStepDue()}), instead of a spent cap ending the turn with the template report.
+     */
+    public function isCostClosingStepDue(AIConversation $conversation, float $turnCostInUsd, ?float $worstCaseStepCostInUsd): bool
+    {
+        return $this->maxTurnCostUsd !== null
+            && $turnCostInUsd < $this->maxTurnCostUsd
+            && $this->wouldStepCrossTheCostCap($turnCostInUsd, $worstCaseStepCostInUsd)
+            && $conversation->messages->buildCurrentTurn()->countModelCallStepsAgainstTheBudget() >= 1
+            && !static::isClosingStepGrantedInCurrentTurn($conversation);
+    }
+
+    /**
+     * The worst case of the next model call in USD — pure: the whole context written to the prompt cache again at the
+     * model's write price ({@see AIModel::calculateEstimatedCostAmount()} with every input token written for
+     * `$cacheWriteTtl`), plus the previous call's output once more. The context is the input of the newest call
+     * stamped with its usage (its `inputTokens`: the uncached part plus what it read and wrote) plus that call's output
+     * and the text of every row after it (characters / 4; pictures are not counted). Null without a stamped call, a
+     * model or a price — the caller then has only the spent cap as its brake.
+     *
+     * @param AIConversationMessage[] $contextRows the rows of the context, oldest first
+     */
+    public static function estimateWorstCaseStepCostInUsd(array $contextRows, ?AIModel $aiModel, string $cacheWriteTtl = AIModel::PROMPT_CACHE_WRITE_TTL_DEFAULT): ?float
+    {
+        if ($aiModel === null || !isset($aiModel->settings)) {
+            return null;
+        }
+        $contextRows = array_values($contextRows);
+        $newestStampedPosition = null;
+        for ($position = count($contextRows) - 1; $position >= 0; $position--) {
+            if (($contextRows[$position]->inputTokens ?? 0) > 0) {
+                $newestStampedPosition = $position;
+                break;
+            }
+        }
+        if ($newestStampedPosition === null) {
+            return null;
+        }
+        $newestStampedRow = $contextRows[$newestStampedPosition];
+        $previousOutputTokens = max(0, (int)($newestStampedRow->outputTokens ?? 0));
+        $charactersAfterTheCall = 0;
+        for ($position = $newestStampedPosition + 1; $position < count($contextRows); $position++) {
+            $contextRow = $contextRows[$position];
+            $charactersAfterTheCall += strlen((string)($contextRow->message ?? ''));
+            if (isset($contextRow->toolCall)) {
+                $charactersAfterTheCall += strlen((string)($contextRow->toolCall->result ?? ''));
+                $charactersAfterTheCall += strlen((string)json_encode($contextRow->toolCall->arguments));
+            }
+        }
+        $inputTokens = (int)$newestStampedRow->inputTokens + $previousOutputTokens + intdiv($charactersAfterTheCall, 4);
+        return $aiModel->calculateEstimatedCostAmount($inputTokens, $previousOutputTokens, null, 0, 0, $inputTokens, $cacheWriteTtl);
     }
 
     /**

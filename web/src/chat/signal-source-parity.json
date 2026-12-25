@@ -84,6 +84,14 @@
             "owesWork": true,
             "marksAnOwnerReport": false
         },
+        "COST_RESERVE": {
+            "enum": "AIConversationSignalSource",
+            "speaker": "LOOP",
+            "carriesAnOwnerStatement": false,
+            "isPhoneCallLifecycle": false,
+            "owesWork": true,
+            "marksAnOwnerReport": false
+        },
         "DASHBOARD_WIDGET_CONTEXT": {
             "enum": "AIConversationSignalSource",
             "speaker": "PLATFORM",

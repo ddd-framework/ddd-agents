@@ -136,6 +136,7 @@ export const TRACE_SIGNAL_SOURCE_LABELS: Readonly<Record<string, string>> = {
   PLATFORM_WIDGET_EMITTED: textKey("Widget of the platform"),
   CONTINUE_AFTER_PAUSE: textKey("Continued after a pause"),
   BUDGET_CLOSING: textKey("Budget almost used up"),
+  COST_RESERVE: textKey("Spend limit almost reached"),
   OWNER_REPORT_FORCED_CALL: textKey("Forced report to the owner"),
   OWNER_REPORT_WITH_QUESTION: textKey("Report with a question"),
   TURN_STOPPED_BY_OWNER: textKey("Stopped by the owner"),
