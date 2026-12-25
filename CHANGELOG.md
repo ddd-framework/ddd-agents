@@ -1,5 +1,36 @@
 # Changelog
 
+## 3.5.3 (2026-12-25)
+
+Maintenance release on the 3.5 line (branch `release/3.5.x` from `v3.5.2`); the same change is in the main line's next
+release.
+
+### Fixed
+
+- **An ordered chat post goes out without a second yes.** `postChatMessage` carries `MCPToolRequiresOwnerConfirmation`:
+  the owner's own message of the turn that orders the post ("post a thank-you into #support") is the consent, also after
+  the channel was read in the same turn. Before, the tool had no attribute, so the order was never judged
+  (`OwnerConsentsService::OWNER_ORDER_SKIP_TOOL_OPTED_OUT`) and every such post showed a card. A post with a file the
+  application's flow rule wants a yes for (`AgentConnectionChatPost::hasFileRequiringOwnerConsent()`) still always asks;
+  a run without the owner, a conversation answered in a chat thread and an order of another channel ask as before. The
+  consent step names the place and the files ("Post a message into the chat channel #support with the files …").
+  Hosts with `writeAfterUntrustedRead` on `refuse` or `ownerConsent`: the gate after an untrusted read no longer stops
+  `postChatMessage`, because the tool asks for its own step (the order or the card).
+- **The step card of a chat post shows the whole text.** The preview `AgentStepPreview::KIND_CHAT_POST` carries `text`,
+  `isTextCut`, `connectionName` and `provider` (`AgentConnectionChatPost::buildStepPreviewData()`), and the
+  `OwnerStepConfirmation` widget draws it (`ChatPostPreviewBody`): the channel as title, the text, the file names and the
+  button "Post". Before, the card named only the channel. A step stored earlier shows its title without a text. New text
+  keys: "Post into %channel%", "Reply in a thread of %channel%", "Post", "The text is longer. Only its start is shown
+  here.".
+
+### Changed
+
+- The owner-order decision (`ArgusAgentOwnerOrderDecision`) carries the questions of the main line (3.28.0 plus this
+  change): a step that does a part of the ordered work is covered, one part of a swap or transfer is not, and
+  `QUESTION_TARGET_COVERED` covers a place the owner names by its
+  everyday name and refers back to later in the same message ("read the support channel … then post a thank-you in the
+  channel"). Fixture cases `chatPost.*`; the whole fixture on Jev 1.16: 123 of 123 (3 rounds).
+
 ## 3.5.2 (2026-12-20)
 
 - **A typed message that asks to change a waiting step is no longer taken as its yes.** With

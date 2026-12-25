@@ -1,75 +1,58 @@
-# Knowledge check 3.5.2
+# Knowledge check 3.5.3
 
-Version: 3.5.2
-Since: v3.5.1
+Version: 3.5.3
+Since: v3.5.2
 
 ## Changelog entries
 
-- **A typed message that asks to change a waiting step is no longer taken as its yes.** With `typedAgreementAlsoConfirms` on, "Sende das in meinem Namen." to a step that sends as someone else ran the step as stored. The `ownerAgreed` question now names a change request as a no: a message that asks for the step with another value than its step line states (another sender or name to act as, recipient, text, amount, date or status), also when it starts with an order to carry it out. Hosts whose step line states such values (the sender, the recipient) get the protection without a change. — skill `ddd-module-agents-decisions-and-guards-specialist` › references/owner-consent.md › the typed-agreement table, row "Below the threshold, any failure of the decision, or a message that asks for a change" (names the order with another sender, recipient, text, amount, date or status and `ArgusAgentOwnerConsentDecision::buildQuestions()`), and "What never counts" (a yes with a change, also an order that names another value than the step). The SKILL.md routing row already names "the owner typed "yes" to a waiting step and it ran, or did not (`typedAgreementAlsoConfirms`, STEP_NOT_CONFIRMED_BY_MESSAGE)"; hosts change nothing
-- **A change asked for after a waiting step is issued in the same turn.** The not-confirmed signal now tells the model to call the tool again at once with the changed arguments (the changed step of the same target replaces the waiting one), and that the earlier "do not call this tool again in this turn" held only for its own turn; the step answer says the same (`SIGNAL_NOT_CONFIRMED_BY_MESSAGE`, `CALL_AGAIN_WHILE_WAITING_TEXT`). Before, a model refused to call the tool again in later turns. The changed step now replaces the waiting one whatever its target key: when this owner turn holds the not-confirmed signal and the same tool opens a step with other arguments, the step the signal names is SUPERSEDED (`AgentStepConfirmationsService::supersedeOpenStepAskedToChangeInThisTurn()`, never a step of a list). Before, a send (its key is the hash of all its arguments) left the old card clickable beside the changed one, and the next typed message met two waiting steps; the first changed call is no longer held for that step either. — same reference, same table row (the signal tells the model to call the tool again in this turn; the changed call of the same tool supersedes the step the signal names, whatever its target key, through `supersedeOpenStepAskedToChangeInThisTurn()`, `findStepIdAskedToChangeInThisOwnerTurn()`, `findStepIdOfNotConfirmedSignalText()`; without the signal in the loaded rows only `supersedeOpenOfTarget()` applies), the "A call with other arguments" row of the waiting-steps table (the step asked to change holds no changed call, `findEarlierWaitingStepOfSameToolToNameFirst()`), and the paragraph on the held call (`OwnerConsentVerdict::CALL_AGAIN_WHILE_WAITING_TEXT`: a limit that ends with the turn; a change the owner asks for is called with the changed arguments) with its "show it again" sentence
+- **An ordered chat post goes out without a second yes.** `postChatMessage` carries `MCPToolRequiresOwnerConfirmation`; a file the flow rule wants a yes for still asks; the consent step names the place and the files; the gate after an untrusted read lets the tool through into its own step. — skill `ddd-module-agents-decisions-and-guards-specialist` › references/owner-consent.md › "Asking stays" paragraph (the chat post carries the attribute, `AgentConnectionChatPost::hasFileRequiringOwnerConsent()` keeps the card, the consent step line with `AgentConnectionChatPost::findFileNames()`, the `writeAfterUntrustedRead` note pointing at the attribute row of injection-defence.md); skill `ddd-module-agents-tools-specialist` › references/slack-colleague-mode.md › "Posts into the own thread" (outside the own thread the order is the consent) and references/agent-connections.md › "The post card names the channel" (the consent step line). The model-facing skill text `config/app/AI/Skills/Agent/Connections/Chat.md` ("What needs the owner's yes") was changed in the code commit.
+- **The step card of a chat post shows the whole text.** `AgentStepPreview::KIND_CHAT_POST` carries `text`, `isTextCut`, `connectionName`, `provider`; `ChatPostPreviewBody` draws it; new text keys. — skill `ddd-module-agents-widgets-specialist` › references/widget-classes-and-wire-names.md (the `OwnerStepConfirmation` row: `CHAT_POST`, head, `includesConsequence`, the "Post" button; the web pieces paragraph: `ChatPostPreviewBody`, `parseChatPostPreview()`, test ids `-preview-text`, `-text-cut`, `-files`); `ddd-module-agents-tools-specialist` › references/slack-colleague-mode.md › "The approval card in the thread" (the preview data, the cut by `AgentStepPreview::fitsDataLimit()` under `MAX_DATA_BYTES`); web/README.md (step previews: the package draws `DRIVE_ITEM_CHANGE` and `CHAT_POST`); the widget description `OwnerStepConfirmationConversationWidget.md` (changed in the code commit).
+- **The owner-order decision carries the questions of the main line** (a part of the ordered work is covered, one part of a swap or transfer is not; `QUESTION_TARGET_COVERED` covers a place named by its everyday name and referred back to; fixture cases `chatPost.*`). — owner-consent.md › the same paragraph (everyday channel name, `QUESTION_TARGET_COVERED`, fixture `OwnerConsent.OwnerOrder.json`); the part-of-the-work and swap rules are prompt criteria of `ArgusAgentOwnerOrderDecision::buildQuestions()` and its class docblock, and the threat-case paragraph of owner-consent.md already names orders of another set as not covered.
 
 ## New symbols
 
-- `AgentStepConfirmationsService::findStepIdAskedToChangeInThisOwnerTurn()` (public static, pure: the step id named by a `SIGNAL_NOT_CONFIRMED_BY_MESSAGE` row at or after the newest owner turn start of the loaded rows) — owner-consent.md › typed-agreement table, row "Below the threshold …"
-- `AgentStepConfirmationsService::findStepIdOfNotConfirmedSignalText()` (public static: the step number of the single-step signal text) — same row
-- `AgentStepConfirmationsService::supersedeOpenStepAskedToChangeInThisTurn()` (protected, an extension point called by `openForStep()`) — same row and the "A call with other arguments" row
+| Symbol | Declared in | Knowledge |
+|---|---|---|
+| `AgentConnectionChatPost::findFileNames()` | src/Domain/AI/Entities/Connections/Adapters/AgentConnectionChatPost.php | .claude/skills/ddd-module-agents-decisions-and-guards-specialist/references/owner-consent.md, .claude/skills/ddd-module-agents-tools-specialist/references/agent-connections.md |
+| `AgentStepPreview::fitsDataLimit()` | src/Domain/AI/Entities/Conversations/StepConfirmations/AgentStepPreview.php | .claude/skills/ddd-module-agents-tools-specialist/references/slack-colleague-mode.md |
 
-The texts of `AgentStepConfirmationsService::SIGNAL_NOT_CONFIRMED_BY_MESSAGE`, `OwnerConsentVerdict::CALL_AGAIN_WHILE_WAITING_TEXT` and the `ownerAgreed` criteria of `ArgusAgentOwnerConsentDecision::buildQuestions()` changed; the web side is unchanged.
+`AgentConnectionChatPost::buildStepPreviewData()` gained two optional parameters (`connectionName`, `provider`); the
+web side adds `ChatPostPreviewBody`, `parseChatPostPreview()` (named in widget-classes-and-wire-names.md) and the
+internal readers `readChatPostHeader` / `readChatPostRunAction` (registered through `PACKAGE_STEP_PREVIEW_*`, not
+exported separately).
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
 - Skills new or updated, their `description` triggers: updated `ddd-module-agents-decisions-and-guards-specialist`
-  (references/owner-consent.md). The SKILL.md routing row of owner-consent.md already names typed agreement and
-  STEP_NOT_CONFIRMED_BY_MESSAGE; no new skill, no description change. The commit also reworded the props sentence of
-  `ddd-module-agents-specialist` › references/admin-views.md (`title`, `description`, `headerActions`, `belowHeader`
-  named as optional props instead of `title?` …): wording only, same content.
-- Checked against the code:
-  - `ArgusAgentOwnerConsentDecision::buildQuestions()`: `ownerAgreed` `true` now requires that no OWNER line asks for
-    the step with another value than the step line states; `false` names "asks for this step CHANGED" with the
-    examples "Sende das in meinem Namen" and "send it, but to Anna". As documented.
-  - The replacement claim ("the changed step replaces the waiting one", in `SIGNAL_NOT_CONFIRMED_BY_MESSAGE` and
-    `CALL_AGAIN_WHILE_WAITING_TEXT`) first held only under a condition: `supersedeOpenOfTarget()` marks SUPERSEDED only
-    OPEN steps of the same tool with the same `targetKey` outside a list, and a connection operation (the send case of
-    this change, file writes) passes `AgentConnectionOperation::getContentHash()`, a hash over all its step arguments,
-    so a changed sender or recipient left the old card OPEN and clickable beside the new one, and the next typed message
-    met two waiting steps. Found in this pass and fixed in code before the tag:
-    `openForStep()` now also calls `supersedeOpenStepAskedToChangeInThisTurn()`, which supersedes the step named by the
-    not-confirmed signal of the newest owner turn when the same tool opens a step with other arguments (compare-and-set
-    on OPEN, not for a step of a list, not for the same content hash), and `findEarlierWaitingStepOfSameToolToNameFirst()`
-    no longer holds the changed call for that step. Checked in the diff; the reference states both paths and their
-    limit (only while the signal row is among the call's loaded rows of this owner turn, and only the newest such
-    signal; in a later turn only `supersedeOpenOfTarget()` applies). The model-facing texts are now accurate within
-    that turn, which is where they tell the model to call again.
-- References and READMEs updated: owner-consent.md (four places: the held-call paragraph, the "show it again"
-  sentence, the typed-agreement table row, the "A call with other arguments" row); CHANGELOG `## Unreleased` names the
-  replacement for any target key. README.md (section on `typedAgreementAlsoConfirms`) describes only when the
-  typed agreement runs a step, not what counts as no; no change. web/README.md and the widget description of
-  `OwnerStepConfirmation` describe the card, which did not change; no change. host-duties.md (the typed-agreement row)
-  stays true.
+  (owner-consent.md), `ddd-module-agents-tools-specialist` (slack-colleague-mode.md, agent-connections.md),
+  `ddd-module-agents-widgets-specialist` (widget-classes-and-wire-names.md). No new skill, no description change: the
+  routing rows already name the owner's order that still got a card (decisions SKILL.md) and the typed step preview
+  with `registerStepPreviewBody()` (widgets SKILL.md).
+- Checked against the code: the attribute and `$callProvenance->ownerOrderMayConsent = false` for a file requiring consent in
+  `AgentConnectionsChatMCPPackage::postChatMessage()`; the consent step line "Post a message into the chat channel …
+  with the files …" built from `findFileNames()` (escaped with `UnsafeNameCharacters`); `buildStepPreviewData()` cuts
+  the text by a quarter per round until `fitsDataLimit()` holds and sets `isTextCut`; `AgentStepPreview::KINDS` now
+  lists `CHAT_POST`; the web head "Post into %channel%" / "Reply in a thread of %channel%" with
+  `includesConsequence: true`, the body test ids `owner-step-confirmation-widget-preview-text`, `-text-cut`, `-files`;
+  the injection-defence table row "a tool declaring `MCPToolRequiresOwnerConfirmation` | runs into its own consent
+  step" is what lets `postChatMessage` through the write gate. All as documented.
+- References and READMEs updated: owner-consent.md, slack-colleague-mode.md (two places), agent-connections.md,
+  widget-classes-and-wire-names.md (two places), web/README.md; ported from the main line's documentation of the same
+  change, limited to what this branch has. README.md (root) describes no chat-post consent; no change.
 - Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): no symbol renamed or
-  removed. Searched `CALL_AGAIN_WHILE_WAITING`, `SIGNAL_NOT_CONFIRMED_BY_MESSAGE`, `typedAgreementAlsoConfirms`,
-  `yes with a change`, `supersede` across all .md files outside node_modules: the two sentences of owner-consent.md
-  that said only "call it with exactly the same arguments in a later one" now name the change request; the rest is
-  consistent. No other package's knowledge describes these texts.
-- ddd-standards: no token, link or HMAC format, no secret, no env variable, no new setting. Untrusted input: the owner's
-  message is read by the decision model as before (prompt criteria only); no new sink.
+  removed. The old docblock "the package's frontend does not draw it yet" of `KIND_CHAT_POST` was replaced in the code
+  commit; the old sentence "connection steps (their tools carry no attribute)" of owner-consent.md was rewritten there
+  too. Searched `CHAT_POST`, `postChatMessage`, "does not draw it yet", "their tools carry no" across all .md files
+  outside node_modules: the remaining mentions (Agent/Tasks.md, mandates.md, eval-safety.md, the `CONNECTION_CHAT_POST`
+  action class in web/README.md) concern scheduled-order permissions and test sinks and stay true.
+- ddd-standards: no token, link or HMAC format, no secret, no env variable, no new setting. Untrusted input: file
+  names reach the consent line escaped with `UnsafeNameCharacters`; the post text is drawn as plain text
+  (`ModelText`), never markup; no new sink.
 - Trigger questions (a fresh session picks the right skill):
-  - "The owner answered the send card with 'send it in my name' and the agent sent it as the other sender — why did a
-    typed message run the step?" → `ddd-module-agents-decisions-and-guards-specialist` (references/owner-consent.md ›
-    typed agreement: since 3.5.2 an order that names another value than the step line is a change request, not a yes;
-    the step stays OPEN and the model is told to call the tool again with the changed arguments).
-  - "After the owner asked for another recipient, the old send card was still clickable beside the new one." →
-    same skill and section (since 3.5.2 the changed call of the same tool in the turn of the not-confirmed signal
-    supersedes the step the signal names, whatever its target key: `supersedeOpenStepAskedToChangeInThisTurn()`).
-
-## Tests
-
-Full `vendor/bin/phpunit`: 11330 tests green; integration suite (`phpunit.integration.xml`) 476 tests green on MariaDB
-and on PostgreSQL. New pins: `ArgusAgentOwnerConsentDecisionTest::testAChangeRequestIsNeverAYesEvenWhenItStartsWithTheOrder()`
-(the `ownerAgreed` criteria name the change request, the "Sende das in meinem Namen" example and the sender case, and
-the `true` side excludes a line that asks for another value); `OwnerConsentTypedAgreementTest` (the not-confirmed
-signal says "call the tool again NOW, in this turn" and that the earlier limit "held only for the turn it was said in";
-`CALL_AGAIN_WHILE_WAITING_TEXT` says "this limit ends with the turn"); the database test
-tests/Integration/Conversations/StepConfirmations/AgentStepConfirmationChangeRequestDatabaseTest.php (`testTheChangedStepReplacesTheStepTheOwnerAskedToChange`,
-`testWithoutTheSignalTheCallIsHeldForTheWaitingStep`, `testASignalAboutAnotherStepSupersedesNothing`,
-`testTheStepNumberIsReadFromTheSignalText`).
+  - "The owner wrote 'post a thank-you into #support' and still got a card to click — why?" →
+    `ddd-module-agents-decisions-and-guards-specialist` (owner-consent.md: since 3.5.3 `postChatMessage` carries
+    `MCPToolRequiresOwnerConfirmation`; a file the flow rule wants a yes for, a run without the owner or a chat-thread
+    conversation still ask).
+  - "The chat post card shows only the channel, not the text I am confirming." →
+    `ddd-module-agents-widgets-specialist` (widget-classes-and-wire-names.md: `ChatPostPreviewBody` draws `CHAT_POST`;
+    a step stored before 3.5.3 has no `text` and shows its title only).
