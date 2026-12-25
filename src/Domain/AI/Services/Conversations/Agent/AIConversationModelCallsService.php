@@ -819,7 +819,7 @@ class AIConversationModelCallsService extends Service
                 $imageStoreSettings->retentionPicturesAfterCut
             );
             // the cache anchors before the oldest picture result on the wire — this call's and the previous call's: the
-            // next step cut changes the history there first. Opt-in (`retention.promptCacheAnchor`): without it no anchor
+            // next step cut changes the history there first. On by default (`retention.promptCacheAnchor`): off, no anchor
             // is named and every wire carries the markers it carries without pictures
             if ($imageStoreSettings->retentionPromptCacheAnchor) {
                 $agentContext->assignPromptCacheAnchorImageToolCallIds(

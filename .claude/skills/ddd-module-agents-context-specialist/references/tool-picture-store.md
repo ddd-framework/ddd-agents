@@ -46,15 +46,15 @@ The key of 0.3.7–0.3.11, `AI.toolCallImageSpool`, is still read and mapped (`c
    picture that leaves rewrites the prompt cache from its place on; leaving one by one rewrote it on nearly every
    call after the 20th picture, the steps rewrite it once per step. The cut follows from the candidates alone, so
    every worker finds the same one. `picturesAfterCut` equal to `maxPicturesOnWire` is the one-by-one behaviour.
-   A step cut can fall on any call of a turn, far back in the history. With `retention.promptCacheAnchor` on (opt-in,
-   default false, `AgentToolCallImageStoreSettings::$retentionPromptCacheAnchor`) every call puts a cache marker right
-   before the oldest picture result on the wire (on the newest tool result or owner message with text, never a system note) (the picture anchor, `AgentModelInput::$promptCacheAnchorImageToolCallId`),
+   A step cut can fall on any call of a turn, far back in the history. With `retention.promptCacheAnchor` on (the
+   default since 3.31.3, `AgentToolCallImageStoreSettings::$retentionPromptCacheAnchor`) every call puts a cache marker right
+   before the oldest picture result on the wire (on the newest tool result or owner message with text, never a system
+   note nor a harness note flagged as system message or with `clear_at`) (the picture anchor, `AgentModelInput::$promptCacheAnchorImageToolCallId`),
    reads that entry and keeps it alive; the cut call reads it and anchors the new oldest result. Without it a cut call
    reads only the markers before the change that are still alive (often only the system prefix) and writes the rest
-   again. It is off by default because over OpenRouter, without a route of the host's own, every Claude call with a
-   picture in the context failed with an upstream `authentication_error` while it was on; switch it on only with the
-   model's route pinned to Anthropic (`providerFilters` in `config/app/AI/models.php`: `order: ['anthropic']`,
-   `allowFallbacks: false`). Off, the cache markers of every wire are those of a call without the anchor. Slot budget,
+   again. Until 3.31.2 it was off by default: anchored on a harness note, every Claude call with a picture failed
+   upstream (`authentication_error`); since the anchor skips those notes it needs no pinned provider route. Set it
+   false to keep the cache markers of 3.30.1. Off, the cache markers of every wire are those of a call without the anchor. Slot budget,
    wires and the measurement: [prompt-cache-and-stable-prefix.md](prompt-cache-and-stable-prefix.md), section 2,
    "The picture anchor".
    The cut moves only at a turn change, so every call of a turn renders the same history; the call that moves it
@@ -131,13 +131,13 @@ return [
 ];
 ```
 
-**Example — the picture anchor on** (only with the model's route pinned to Anthropic, see section 1.3):
+**Example — the picture anchor off** (on by default since 3.31.3; off keeps the cache markers of 3.30.1, section 1.3):
 
 ```php
 return [
     'sharedCache' => ['cacheGroup' => 'redis', 'ttlSeconds' => 1800],
     'objectStore' => ['objectStorage' => 'agentToolImages', 'keyPrefix' => 'agent-tool-images/'],
-    'retention' => ['promptCacheAnchor' => true],
+    'retention' => ['promptCacheAnchor' => false],
 ];
 ```
 

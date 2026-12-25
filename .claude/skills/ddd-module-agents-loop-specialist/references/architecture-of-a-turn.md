@@ -251,8 +251,10 @@ then marks the waiting resuming ends of background work read (sub-agent run ends
      (more time since the newest model call, its request snapshot's `sentAt`, than the lifetime recorded for the turn:
      `AIConversationModelCallsService::findPromptCacheWriteTtlRecordedInCurrentTurn()`, 5 minutes or 1 hour,
      `AIConversationTurnBudget::PROMPT_CACHE_LIFETIME_SECONDS`, `AIConversationTurnBudget::findPromptCacheLifetimeSeconds()`,
-     `AIConversationTurnBudget::isPromptCacheExpiredBeforeNextStep()`), or a picture step cut is due on this call (known
-     before it: `AgentModelInput::isPictureStepCutDueOnNextCall()`). It is priced at the lifetime the turn uses
+     `AIConversationTurnBudget::isPromptCacheExpiredBeforeNextStep()`), or a picture step cut is due on this call while the
+     picture anchor is off (known before it: `AgentModelInput::isPictureStepCutDueOnNextCall()`; with
+     `AI.toolCallImageStore.retention.promptCacheAnchor` on, the default, the cut call writes only what follows the
+     anchor and the step margin covers it). It is priced at the lifetime the turn uses
      (`AIModel::calculateEstimatedCostAmount()` of ddd-ai's catalog prices). Null (no brake from it) without a stamped
      call, or without a measured cost and a priced model. Measured with the whole context counted on every step (the
      rule of 3.31.0): a cap of 0.24 USD ended at 0.097 with about 44k tokens of context, and on Opus at 420k tokens the

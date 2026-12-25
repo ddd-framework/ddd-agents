@@ -370,8 +370,8 @@ class AIConversationTurnBudget extends ValueObject
      * newest row stamped with its usage: its `costInUSD`, else its tokens at the model's prices) times `$margin`
      * ({@see getStepCostEstimateMargin()}), plus the text of the rows after that call written to the prompt cache
      * (characters / 4 at the model's write price; pictures not counted). With `$countsFullContextRewrite` — the cache
-     * may have expired ({@see isPromptCacheExpiredBeforeNextStep()}) or a picture step cut is due on this call
-     * ({@see AgentModelInput::isPictureStepCutDueOnNextCall()}) — the whole context written again
+     * may have expired ({@see isPromptCacheExpiredBeforeNextStep()}) or a picture step cut is due on this call while the
+     * picture anchor is off ({@see AgentModelInput::isPictureStepCutDueOnNextCall()}) — the whole context written again
      * ({@see estimateWorstCaseStepCostInUsd()}) counts when it is larger. Null without a stamped call, or without a
      * measured cost and a priced model.
      *
