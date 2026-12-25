@@ -528,6 +528,24 @@ class AgentModelInput extends ValueObject
     public array $newlyRetiredImageToolCallIds = [];
 
     /**
+     * @var string|null The `tool_call_id` of the OLDEST picture result whose pictures ride on this call while the
+     *      image retention cuts in steps ({@see selectToolCallImagesForWireCuttingInSteps()}): the place where the next
+     *      step cut changes the history first. The egress anchors a cache marker right before it on every call, so the
+     *      entry there is read (and kept alive) by each call and a cut call still reads up to it. Null = no picture
+     *      rides, the retention is off, or the model is blind. Set by resolveToolCallImages(); never persisted.
+     */
+    public ?string $promptCacheAnchorImageToolCallId = null;
+
+    /**
+     * @var string|null The same anchor as the PREVIOUS model call placed it: the oldest picture result of the selection
+     *      over the results that call saw (rows before the newest row a call stamped with its usage). It differs from
+     *      {@see $promptCacheAnchorImageToolCallId} only on a call whose step cut takes pictures off the wire: there it
+     *      is the first result that changes, and the entry the previous calls kept alive sits right before it. Null =
+     *      no previous call or it sent no picture. Set by resolveToolCallImages(); never persisted.
+     */
+    public ?string $previousCallsPromptCacheAnchorImageToolCallId = null;
+
+    /**
      * @var int|null On the Anthropic Messages API: the row index from which the history is frozen
      *      ({@see \DDD\Domain\AI\Entities\Conversations\Agent\Wire\AgentMessagesWireReplay::$frozenFromMessageIndex});
      *      a result there rides in full whatever the token budget says, so its pictures ride too
@@ -782,6 +800,63 @@ class AgentModelInput extends ValueObject
             $keptOldestFirst[$onlyToolCallId] = array_slice($keptOldestFirst[$onlyToolCallId], 0, $mostPicturesOnWire);
         }
         return AgentToolCallImageWireSelection::forImagesOnWireAndDroppedToolCallIds($keptOldestFirst, array_reverse($dropped));
+    }
+
+    /**
+     * The anchors of the prompt cache before the oldest picture result on the wire — pure. Sets
+     * {@see $promptCacheAnchorImageToolCallId} (the oldest result kept by `$toolCallImageWireSelection`, this call's
+     * selection) and {@see $previousCallsPromptCacheAnchorImageToolCallId} (the oldest result kept by the same step cut
+     * over the candidates the previous call saw: those whose row lies before `$previousCallsInputEndMessageIndex`, the
+     * newest row a model call stamped with its usage). The step cut follows from the candidates alone, so the
+     * selection over the previous call's candidates is the one that call sent.
+     *
+     * @param array<string, array<int, mixed>> $candidatesNewestFirst tool_call_id ⇒ one entry per picture, newest result first
+     * @param array<string, int> $messageIndexesByToolCallId the row index of each candidate's call
+     */
+    public function assignPromptCacheAnchorImageToolCallIds(
+        AgentToolCallImageWireSelection $toolCallImageWireSelection,
+        array $candidatesNewestFirst,
+        array $messageIndexesByToolCallId,
+        ?int $previousCallsInputEndMessageIndex,
+        int $mostPicturesOnWire,
+        int $picturesAfterCut
+    ): void {
+        $oldestKeptToolCallId = array_key_first($toolCallImageWireSelection->imagesOnWireByToolCallId);
+        $this->promptCacheAnchorImageToolCallId = $oldestKeptToolCallId !== null ? (string)$oldestKeptToolCallId : null;
+        $this->previousCallsPromptCacheAnchorImageToolCallId = null;
+        if ($previousCallsInputEndMessageIndex === null) {
+            return;
+        }
+        $candidatesSeenByPreviousCall = [];
+        foreach ($candidatesNewestFirst as $toolCallId => $toolResultImages) {
+            if (($messageIndexesByToolCallId[(string)$toolCallId] ?? PHP_INT_MAX) < $previousCallsInputEndMessageIndex) {
+                $candidatesSeenByPreviousCall[(string)$toolCallId] = $toolResultImages;
+            }
+        }
+        if ($candidatesSeenByPreviousCall === []) {
+            return;
+        }
+        $previousCallsSelection = self::selectToolCallImagesForWireCuttingInSteps($candidatesSeenByPreviousCall, $mostPicturesOnWire, $picturesAfterCut);
+        $previousCallsOldestKeptToolCallId = array_key_first($previousCallsSelection->imagesOnWireByToolCallId);
+        $this->previousCallsPromptCacheAnchorImageToolCallId = $previousCallsOldestKeptToolCallId !== null ? (string)$previousCallsOldestKeptToolCallId : null;
+    }
+
+    /**
+     * Where the previous model call's input ended: the row index of the newest row of the context a call stamped with
+     * its usage (a step's first row, or the signal row of a discarded step) — that call read every row before it. Null
+     * when no row carries a usage (the conversation's first call). Pure.
+     *
+     * @param AIConversationMessage[] $messages the rows of the context, oldest first
+     */
+    public static function findPreviousCallsInputEndMessageIndex(array $messages): ?int
+    {
+        $messages = array_values($messages);
+        for ($position = count($messages) - 1; $position >= 0; $position--) {
+            if (($messages[$position]->inputTokens ?? 0) > 0 && ($messages[$position]->indexInConversation ?? null) !== null) {
+                return $messages[$position]->indexInConversation;
+            }
+        }
+        return null;
     }
 
     /**

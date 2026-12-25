@@ -893,6 +893,22 @@ class ArgusAIAgentConversation extends ArgusAIConversation
     public ?int $imageRetentionCutWirePosition = null;
 
     /**
+     * @var int|null The wire position of the oldest tool result whose pictures ride on this call while the image
+     *      retention cuts in steps ({@see AgentModelInput::$promptCacheAnchorImageToolCallId}): the next step cut changes
+     *      the history there first, so every call marks the entry right before it (the picture anchor; written once,
+     *      read and kept alive by each later call). Null = no such result on this wire.
+     */
+    public ?int $pictureAnchorWirePosition = null;
+
+    /**
+     * @var int|null The wire position of the result the PREVIOUS call anchored
+     *      ({@see AgentModelInput::$previousCallsPromptCacheAnchorImageToolCallId}). Before {@see $pictureAnchorWirePosition}
+     *      only on a call whose step cut takes pictures off the wire: the history changes at that result, and the
+     *      entry right before it is the one the earlier calls kept alive. Null = no such result on this wire.
+     */
+    public ?int $previousCallsPictureAnchorWirePosition = null;
+
+    /**
      * @var string|null Why the LAST Responses answer carries neither text nor a call — a refusal or an answer cut off
      *      (`status: incomplete`; {@see AgentResponsesResponse::findUnusableAnswerReason()}); null otherwise and on Chat
      *      Completions. The loop fails the call with it, named, instead of reading an empty answer as a stall.
@@ -1272,23 +1288,36 @@ class ArgusAIAgentConversation extends ArgusAIConversation
                 $this->addPromptCacheBreakpointsAtPreviousReasoningCut($wireMessages, $usesResponsesApi);
             }
             if ($usesResponsesApi && !$movesThePreviousReasoningCut && $freeMarkerSlots >= 1) {
+                // the fourth marker: a fallback entry before a place a later call may change
+                $fallbackWirePosition = null;
                 if ($this->imageRetentionCutWirePosition !== null) {
                     // the image retention changed the history at this result: the previous call's entry is not
                     // read, the marker goes right before the change (written now, read by the calls of this turn)
                     $this->addPromptCacheBreakpointToLastTextMessageBefore($wireMessages, $this->imageRetentionCutWirePosition, true);
+                    $fallbackWirePosition = $this->previousReasoningAnchorCutWirePosition ?? $this->pictureAnchorWirePosition;
+                } elseif ($this->takesPicturesOffTheWireOnThisCall() && !$this->marksOnlySystemContentForPromptCache) {
+                    // the step cut of the pictures changed the history at the result the previous call anchored: the
+                    // previous call's entry lies behind it; read the anchor the earlier calls kept alive and anchor the
+                    // new oldest picture result for the calls after this one
+                    $this->addPromptCacheBreakpointToLastTextMessageBefore($wireMessages, min((int)$this->previousCallsPictureAnchorWirePosition, $this->stableWireMessageCount ?? count($wireMessages), count($wireMessages)), true);
+                    $fallbackWirePosition = $this->pictureAnchorWirePosition;
                 } else {
                     // a Responses request reads the cache only at breakpoints it carries itself: it re-marks the
                     // item the previous call marked, so the entry that call wrote is looked up
                     $this->addPromptCacheBreakpointToPreviousCallsWireMessage($wireMessages);
+                    // the entry before the reasoning cut the earlier calls kept (the cut call that set it wrote the cache
+                    // there) and the one before the oldest picture result (the next step cut changes the history
+                    // there): the earlier of the two survives a change at either place
+                    $fallbackWirePosition = self::findEarlierWirePosition($this->previousReasoningAnchorCutWirePosition, $this->pictureAnchorWirePosition);
                 }
-                // the entry before the reasoning cut the earlier calls kept: the cut call that set it wrote the cache
-                // there, and the history up to it stays the same until the cut moves again. A call whose other
-                // markers find no entry (the history changed behind the cut) still reads up to the cut instead of
-                // only the base prompt.
-                if ($freeMarkerSlots >= 2 && $this->previousReasoningAnchorCutWirePosition !== null) {
+                // A call whose other markers find no entry (the history changed behind the cut or the oldest picture)
+                // still reads up to the fallback instead of only the base prompt.
+                if ($freeMarkerSlots >= 2 && $fallbackWirePosition !== null
+                    && ($fallbackWirePosition === $this->previousReasoningAnchorCutWirePosition || !$this->marksOnlySystemContentForPromptCache)
+                ) {
                     $this->addPromptCacheBreakpointToLastTextMessageBefore(
                         $wireMessages,
-                        min($this->previousReasoningAnchorCutWirePosition, $this->stableWireMessageCount ?? count($wireMessages), count($wireMessages)),
+                        min($fallbackWirePosition, $this->stableWireMessageCount ?? count($wireMessages), count($wireMessages)),
                         true
                     );
                 }
@@ -1308,6 +1337,14 @@ class ArgusAIAgentConversation extends ArgusAIConversation
             // before the two cuts (the earlier cut: read the entry the cut call before wrote; the new one: write it). The
             // first cut has no earlier cut: its read marker goes before the oldest step it cuts, where the call that
             // produced that step wrote its entry.
+            // The picture anchor: while the image retention cuts in steps, a marker right before the oldest picture
+            // result on the wire, on every call — the next step cut changes the history there first, and Anthropic
+            // finds an entry only about 20 blocks back from a marker and keeps it 5 minutes (or 1 hour) after its last
+            // read. Read on each call, the entry stays alive; on the call that takes pictures off the wire the marker
+            // before the result the previous calls anchored reads it, and the marker before the new oldest result
+            // writes the next anchor. Its slot is the base prompt's (the system content keeps its end marker); on the
+            // cut call the previous call's marker, which lies behind the change, gives its slot to the new anchor. A
+            // call that moves the reasoning cut keeps its own four markers: no picture anchor on it.
             $this->addPromptCacheBreakpointToLastStableWireMessage($wireMessages);
             $marksPreviousReasoningCut = $this->addPromptCacheBreakpointsAtPreviousReasoningCut($wireMessages, false);
             // the split of the system parts follows the wire's layout, never the call's markers
@@ -1317,14 +1354,15 @@ class ArgusAIAgentConversation extends ArgusAIConversation
                 if ($this->imageRetentionCutWirePosition !== null) {
                     // the image retention changed the history at this result: the marker goes right before it
                     $this->addPromptCacheBreakpointToLastTextMessageBefore($wireMessages, $this->imageRetentionCutWirePosition, false);
-                } else {
+                } elseif (!$this->takesPicturesOffTheWireOnThisCall()) {
                     $this->addPromptCacheBreakpointToPreviousCallsMessagesWireMessage($wireMessages);
                 }
             }
+            $marksPictureAnchors = !$marksPreviousReasoningCut && $this->addPromptCacheBreakpointsAtPictureAnchors($wireMessages, false);
             array_unshift($wireMessages, ['role' => 'system', 'content' => $this->buildSystemContentPartsWithPromptCacheBreakpoints(
                 $this->lastSystemSegments,
                 !$usesMessagesWirePreviousCallLayout,
-                !$marksPreviousReasoningCut
+                !$marksPreviousReasoningCut && !$marksPictureAnchors
             )]);
             return $this->convertPromptCacheBreakpointsToAnthropicCacheControl($wireMessages);
         }
@@ -1560,6 +1598,49 @@ class ArgusAIAgentConversation extends ArgusAIConversation
         }
         $this->addPromptCacheBreakpointToLastTextMessageBefore($wireMessages, min($this->previousReasoningNewCutWirePosition, $stableWireMessageCount), $skipsAssistantMessages);
         return true;
+    }
+
+    /**
+     * Whether this call takes pictures off the wire that the previous call sent (a step cut of the image retention):
+     * the result the previous call anchored lies before this call's oldest picture result. The history changes at that
+     * result, so the previous call's entry (behind it) is not read.
+     */
+    public function takesPicturesOffTheWireOnThisCall(): bool
+    {
+        return $this->previousCallsPictureAnchorWirePosition !== null
+            && $this->pictureAnchorWirePosition !== null
+            && $this->previousCallsPictureAnchorWirePosition < $this->pictureAnchorWirePosition;
+    }
+
+    /**
+     * The picture anchors on a wire with Anthropic cache control: a breakpoint before the oldest picture result on the
+     * wire ({@see $pictureAnchorWirePosition}) and, on a call that takes pictures off the wire, one before the result
+     * the previous call anchored ({@see $previousCallsPictureAnchorWirePosition}; the earlier calls kept the entry
+     * there alive, and the history before it is unchanged) — unless the image retention changed the history before it
+     * at this turn change (its own marker reads there). False when no anchor was placed.
+     *
+     * @param array<int, array<string, mixed>> $wireMessages
+     */
+    public function addPromptCacheBreakpointsAtPictureAnchors(array &$wireMessages, bool $skipsAssistantMessages): bool
+    {
+        if ($this->marksOnlySystemContentForPromptCache || $this->pictureAnchorWirePosition === null) {
+            return false;
+        }
+        $stableWireMessageCount = min($this->stableWireMessageCount ?? count($wireMessages), count($wireMessages));
+        if ($this->takesPicturesOffTheWireOnThisCall() && $this->imageRetentionCutWirePosition === null) {
+            $this->addPromptCacheBreakpointToLastTextMessageBefore($wireMessages, min((int)$this->previousCallsPictureAnchorWirePosition, $stableWireMessageCount), $skipsAssistantMessages);
+        }
+        $this->addPromptCacheBreakpointToLastTextMessageBefore($wireMessages, min($this->pictureAnchorWirePosition, $stableWireMessageCount), $skipsAssistantMessages);
+        return true;
+    }
+
+    /** The earlier of two wire positions; null only when both are null. */
+    protected static function findEarlierWirePosition(?int $firstWirePosition, ?int $secondWirePosition): ?int
+    {
+        if ($firstWirePosition === null || $secondWirePosition === null) {
+            return $firstWirePosition ?? $secondWirePosition;
+        }
+        return min($firstWirePosition, $secondWirePosition);
     }
 
     /**
@@ -2138,6 +2219,24 @@ class ArgusAIAgentConversation extends ArgusAIConversation
                 if (($entry['role'] ?? null) === 'tool' && $agentContext->toolResultImagesRetiredOnThisCall((string)($entry['tool_call_id'] ?? ''))) {
                     $this->imageRetentionCutWirePosition = $entryPosition;
                     break;
+                }
+            }
+        }
+        // where the step cut of the image retention changes the history next (and, on a cut call, where it changes now):
+        // the tool results the picture anchors of this call and of the previous call name
+        $this->pictureAnchorWirePosition = null;
+        $this->previousCallsPictureAnchorWirePosition = null;
+        if ($agentContext !== null && !$agentContext->imageWireTailFallback && $agentContext->promptCacheAnchorImageToolCallId !== null) {
+            foreach ($entries as $entryPosition => $entry) {
+                if (($entry['role'] ?? null) !== 'tool') {
+                    continue;
+                }
+                $entryToolCallId = (string)($entry['tool_call_id'] ?? '');
+                if ($this->pictureAnchorWirePosition === null && $entryToolCallId === $agentContext->promptCacheAnchorImageToolCallId) {
+                    $this->pictureAnchorWirePosition = $entryPosition;
+                }
+                if ($this->previousCallsPictureAnchorWirePosition === null && $entryToolCallId === $agentContext->previousCallsPromptCacheAnchorImageToolCallId) {
+                    $this->previousCallsPictureAnchorWirePosition = $entryPosition;
                 }
             }
         }

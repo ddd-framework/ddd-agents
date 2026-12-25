@@ -6,6 +6,7 @@ namespace DDD\Tests\Agents\Domain\AI\Services\Conversations;
 
 use DDD\Domain\AI\Entities\MCPPackages\ToolResultImage;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentModelInput;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Tests\Agents\Support\UnitTestCase;
 
 /**
@@ -102,5 +103,48 @@ class ToolCallImageWireSelectionTest extends UnitTestCase
         );
         self::assertSame(['b', 'c'], array_keys($selection->imagesOnWireByToolCallId));
         self::assertSame(['a'], $selection->droppedToolCallIds);
+    }
+
+    /**
+     * The picture anchors: this call's anchor is its oldest kept result; the previous call's anchor is the oldest
+     * result the same step cut keeps over the results that call saw. Equal on a call without a cut; on the cut call the
+     * previous anchor names the first result that changes.
+     */
+    public function testThePictureAnchorsNameTheOldestKeptResultOfThisCallAndOfThePreviousCall(): void
+    {
+        $results = [];
+        $messageIndexes = [];
+        $anchorsPerCall = [];
+        for ($call = 1; $call <= 7; $call++) {
+            $results = ["call$call" => $this->pictures(2, "c$call")] + $results; // newest first
+            $messageIndexes["call$call"] = $call * 2;
+            $agentModelInput = new AgentModelInput();
+            $agentModelInput->assignPromptCacheAnchorImageToolCallIds(
+                AgentModelInput::selectToolCallImagesForWireCuttingInSteps($results, 10, 4),
+                $results,
+                $messageIndexes,
+                $call * 2,   // the previous call's input ended before this call's newest result
+                10,
+                4
+            );
+            $anchorsPerCall[$call] = [$agentModelInput->previousCallsPromptCacheAnchorImageToolCallId, $agentModelInput->promptCacheAnchorImageToolCallId];
+        }
+        self::assertSame([null, 'call1'], $anchorsPerCall[1], 'the first picture: no previous call saw a picture');
+        self::assertSame(['call1', 'call1'], $anchorsPerCall[5], 'no cut: both anchors on the oldest result');
+        self::assertSame(['call1', 'call5'], $anchorsPerCall[6], 'the cut call: the previous anchor names the first result that changes');
+        self::assertSame(['call5', 'call5'], $anchorsPerCall[7], 'after the cut: the new anchor');
+    }
+
+    public function testThePreviousCallsInputEndsAtTheNewestRowStampedWithAUsage(): void
+    {
+        $rows = [];
+        foreach ([[0, 0], [1, 1200], [2, 0], [3, 1500], [4, 0]] as [$indexInConversation, $inputTokens]) {
+            $row = new AIConversationMessage();
+            $row->indexInConversation = $indexInConversation;
+            $row->inputTokens = $inputTokens;
+            $rows[] = $row;
+        }
+        self::assertSame(3, AgentModelInput::findPreviousCallsInputEndMessageIndex($rows));
+        self::assertNull(AgentModelInput::findPreviousCallsInputEndMessageIndex([$rows[0]]));
     }
 }

@@ -764,6 +764,8 @@ class AIConversationModelCallsService extends Service
         $candidatePictureCounts = [];
         $retiredImageToolCallIds = [];
         $newlyRetiredImageToolCallIds = [];
+        /** @var array<string, int> $candidateMessageIndexes */
+        $candidateMessageIndexes = [];
         for ($position = count($agentContext->messages) - 1; $position >= 0; $position--) {
             $message = $agentContext->messages[$position];
             $toolCall = isset($message->toolCall) ? $message->toolCall : null;
@@ -791,6 +793,7 @@ class AIConversationModelCallsService extends Service
             }
             $candidateCallsNewestFirst[$toolCallId] = $toolCall;
             $candidatePictureCounts[$toolCallId] = $carriedThisInvocation !== [] ? count($carriedThisInvocation) : count($toolCall->imageReferences);
+            $candidateMessageIndexes[$toolCallId] = $messageIndex;
         }
         $agentContext->retiredImageToolCallIds = $retiredImageToolCallIds;
         $agentContext->newlyRetiredImageToolCallIds = $newlyRetiredImageToolCallIds;
@@ -807,6 +810,16 @@ class AIConversationModelCallsService extends Service
             // pictures leave in steps (most / after the cut): one cache rewrite per step, not one per new picture
             $toolCallImageWireSelection = AgentModelInput::selectToolCallImagesForWireCuttingInSteps(
                 $candidatePictureSlots,
+                $imageStoreSettings->retentionMaxPicturesOnWire,
+                $imageStoreSettings->retentionPicturesAfterCut
+            );
+            // the cache anchors before the oldest picture result on the wire — this call's and the previous call's: the
+            // next step cut changes the history there first
+            $agentContext->assignPromptCacheAnchorImageToolCallIds(
+                $toolCallImageWireSelection,
+                $candidatePictureSlots,
+                $candidateMessageIndexes,
+                AgentModelInput::findPreviousCallsInputEndMessageIndex($agentContext->messages),
                 $imageStoreSettings->retentionMaxPicturesOnWire,
                 $imageStoreSettings->retentionPicturesAfterCut
             );

@@ -55,7 +55,52 @@ before it is not needed: two in the system content (after the base prompt, at th
 newest stable message and the one the previous call marked
 (`addPromptCacheBreakpointToPreviousCallsMessagesWireMessage()`; Anthropic looks an entry up only about 20 blocks back
 from a marker, and one step with many parallel calls adds more blocks than that). Without markers a Claude
-model caches nothing. The writes are booked at the default lifetime (5 min, 1.25x the input rate); the usage maps
+model caches nothing.
+
+**The picture anchor** (`ArgusAIAgentConversation::addPromptCacheBreakpointsAtPictureAnchors()`). While the image
+retention cuts pictures in steps ([tool-picture-store.md](tool-picture-store.md), section 1.3), a step cut changes the
+history at the oldest picture result on the wire, mid-turn, on any call. Without a marker near that place the cut call
+read only the system markers: the entries before the picture were written long ago and expired 5 minutes (or 1 hour)
+after their last read, and Anthropic finds an entry only about 20 blocks back from a marker. Measured (Opus 5.6, one
+turn of 33 calls with many picture results, system and tools unchanged): one cut call read 329k of 381k, a later one
+read 26k (the system) and wrote 390k. So every call marks the last text entry before the oldest tool result whose
+pictures still ride (`$pictureAnchorWirePosition`, from `AgentModelInput::$promptCacheAnchorImageToolCallId`): each call
+reads that entry and keeps it alive. The call whose step cut takes pictures off the wire
+(`takesPicturesOffTheWireOnThisCall()`: the result the previous call anchored, `$previousCallsPictureAnchorWirePosition`
+from `AgentModelInput::$previousCallsPromptCacheAnchorImageToolCallId`, lies before this call's oldest picture result)
+marks the entry before the result the previous call anchored (the bytes before it are unchanged, the read reaches it)
+and the entry before the new oldest result (written now, read by the calls after it). The previous call's anchor is
+derived, not stored: the step cut follows from the candidates alone, so the cut over the picture results before the
+newest row a call stamped with its usage (`AgentModelInput::findPreviousCallsInputEndMessageIndex()`) is the one that
+call sent (`AgentModelInput::assignPromptCacheAnchorImageToolCallIds()`).
+
+The slot budget (at most four, `ANTHROPIC_MAX_CACHE_MARKERS`; the converter keeps the first four in message order, so a
+fifth would silently drop the newest stable marker):
+
+| Call (Messages API, `conversationAppend`) | System content | History |
+|---|---|---|
+| no picture on the wire (as before) | base prompt, end | newest stable, previous call's entry |
+| pictures on the wire | end | newest stable, previous call's entry, picture anchor |
+| the step cut takes pictures off the wire | end | newest stable, anchor the previous calls kept (read), new anchor (write) — the previous call's entry lies behind the change |
+| the image retention retires pictures at a turn change | end | newest stable, entry before the retired result (read), new anchor |
+| the reasoning cut moves | end | newest stable, the two cut markers — no picture anchor on this call (one skipped read does not expire the anchor's entry) |
+
+The anchor takes the base prompt's slot: the end-of-system marker still covers tools and system content, and under
+append-only loading the system content changes only at a new epoch, where the history changes too. On Chat Completions
+with Claude (the swap: three system markers) a call with an anchor leaves out the two inner system markers (end, newest
+stable and up to two anchors). The split of the system parts never changes, only its markers.
+
+On the Responses API the system markers are part of the cache key and never change, so the anchor takes the fourth
+slot: a normal call marks the earlier of the reasoning anchor and the picture anchor (an entry before both survives a
+change at either place); a cut call marks the anchor the previous calls kept (instead of the previous call's entry) and
+the new one; a turn-change retirement keeps the reasoning anchor first. The Chat Completions wire with explicit
+breakpoints has no free slot (three system markers and the stable message) and carries no anchor.
+
+The thinking blocks after a removed picture are still dropped (`prefix_binding_mismatch`, section 5a): the anchor
+keeps the cache read up to the change, not the thinking after it. What a host should measure on a long picture run:
+`cache_read` on the calls whose snapshot names a `pictureLeftWire` (`app:agent:cache-diff`) — it should reach the
+entry before the first changed result, not only the system prefix — and whether the anchor's write on the call after
+a cut is billed (it lies inside the read prefix). The writes are booked at the default lifetime (5 min, 1.25x the input rate); the usage maps
 OpenRouter's `prompt_tokens_details.cached_tokens` / `cache_write_tokens`. Anthropic caches tools before the system
 content, so under the swap a skill load (new top-level tools) writes the whole prefix again; reordering the system
 segments cannot keep the cache across a load. A model with `automaticPrefix` (Kimi K3.1 Pro) gets no markers.
@@ -375,7 +420,9 @@ without an object store, or the picture cap pushes the picture off. Both conditi
 the issues log ([tool-picture-store.md](tool-picture-store.md)). With the image retention on, the ceiling cuts in steps
 (above `maxPicturesOnWire` the oldest results leave until `picturesAfterCut` remain,
 `AgentModelInput::selectToolCallImagesForWireCuttingInSteps()`): such a drop happens once per step, not on every call
-past the ceiling. The image retention moves its turn cut only at a turn
+past the ceiling. The cut call still reads the cache up to the first changed result: every call anchors a marker before
+the oldest picture result on the wire, and the cut call reads the anchor the calls before it kept alive (section 2,
+"The picture anchor"); the thinking after the change is dropped as described here. The image retention moves its turn cut only at a turn
 change; the call that moves it changes the history at the first retired result and therefore marks the cache on the
 last text entry before it, on both wires, instead of on the previous call's entry (which lies behind the change):
 the calls of the new turn then read the prefix up to there. A tool may also return its own durable

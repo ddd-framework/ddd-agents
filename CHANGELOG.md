@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **A step cut of the tool pictures no longer writes the whole history to the cache again.** Since 3.29.0 pictures
+  leave the wire in steps on any call of a turn (`retention.maxPicturesOnWire` / `retention.picturesAfterCut`). The
+  cut changes the history at the oldest picture result, far back; the markers sat on the system content, the newest
+  stable message and the previous call's entry — all of them either before the system end or behind the change — and
+  the entries near the change had expired. On the Anthropic Messages API one cut call read 26k (the system) and wrote
+  390k. Every call now marks the entry right before the oldest picture result still on the wire (the picture anchor,
+  `ArgusAIAgentConversation::addPromptCacheBreakpointsAtPictureAnchors()`, `AgentModelInput::$promptCacheAnchorImageToolCallId`),
+  so the entry is read and kept alive on each call; the call that takes pictures off reads the anchor the previous
+  calls kept (`$previousCallsPromptCacheAnchorImageToolCallId`, derived from the same step cut over the results the
+  previous call saw) and writes the new one instead of marking the previous call's entry. Slot budget: on the Messages
+  API the anchor takes the base prompt's marker (the end of the system content keeps its); a call that moves the
+  reasoning cut keeps its own markers; on the Responses API the anchor takes the fourth slot (the earlier of it and the
+  reasoning anchor). The thinking blocks after a removed picture are still dropped (`prefix_binding_mismatch`). No
+  host change.
+
 ## 3.30.1 (2026-12-25)
 
 ### Fixed
