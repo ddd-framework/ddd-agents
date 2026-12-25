@@ -231,9 +231,10 @@ brake `AI.contextRetention.workingTurnMaxCostUsd` (4.00, its sub-agents' spend i
 `maxTurnCostUsd`; explicit
 `RunSettings::$maxStepsPerTurn` and `$maxTurnCostUsd` always win. Near the cost cap the turn wraps up instead of
 being cut off: a wrap-up note at `AI.contextRetention.turnCostReserveShare` (0.8) of the cap, a tool-less closing step
-when the next step's worst case (the whole context written to the prompt cache again) would cross it, the hard stop
-only after that ([architecture-of-a-turn](architecture-of-a-turn.md) §7, "Cost cap: reserve, worst case, closing
-step"). The budget is re-derived at every step, so a plan
+when the next step's estimate (the newest measured step times `AI.contextRetention.turnCostStepEstimateMargin`, 1.5,
+plus the text added since; the whole context written to the prompt cache again only when the cache may have expired or
+a picture step cut is due) would cross it, the hard stop only after that
+([architecture-of-a-turn](architecture-of-a-turn.md) §7, "Cost cap: reserve, estimate, closing step"). The budget is re-derived at every step, so a plan
 created at step 1 raises its own turn and a shrinking plan lowers it. Steps consumed are counted from the persisted
 usage-stamped rows.
 

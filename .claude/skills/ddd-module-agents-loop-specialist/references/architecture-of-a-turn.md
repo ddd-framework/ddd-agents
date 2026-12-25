@@ -124,15 +124,15 @@ bookkeeping, owner-question picks, owner widget edits, the purpose widget, conti
 
 1. Heartbeat (worker path) — false → `AgentRunClaimLostException`.
 2. Cost cap (only with a cap): the current turn's cost ≥ `maxTurnCostUsd` → `AgentLoopStopReason::costCapReached()`
-   (the hard stop). Below the cap the loop counts the step's worst case too
+   (the hard stop). Below the cap the loop counts the step's estimate too
    (`AIConversationAgentService::findWorstCaseCostOfNextStepInUsd()` →
-   `AIConversationTurnBudget::estimateWorstCaseStepCostInUsd()`): spend + worst case ≥ cap makes this step the
+   `AIConversationTurnBudget::estimateNextStepCostInUsd()`): spend + estimate ≥ cap makes this step the
    tool-less closing step (`AIConversationTurnBudget::isCostClosingStepDue()`, step 4), or, once a closing step was
    granted in this owner turn (`AIConversationTurnBudget::isClosingStepGrantedInCurrentTurn()`), the hard stop
    (`AIConversationTurnBudget::wouldStepCrossTheCostCap()`). From the reserve share of the cap
    (`AIConversationTurnBudget::isCostReserveReached()`) the model gets the wrap-up note once
    (`AIConversationTurnSignalsService::appendCostReserveSignalOncePerTurn()`). Details: section 7, "Cost cap: reserve,
-   worst case, closing step".
+   estimate, closing step".
 3. Boundary work: the bounded wait for a platform sub-agent run the purpose asked for, the hand-over of signals that
    arrived during the turn (`appendSignalsThatArrivedDuringTheTurn()`), then the result rows of background tool calls
    whose notification this turn read (`AgentToolCallBackgroundJobsService::appendResultRowsOfReadJobEnds()`, one
@@ -230,7 +230,7 @@ then marks the waiting resuming ends of background work read (sub-agent run ends
   autonomous work-signal turn on an untouched plan included — has no cost cap.
 - `deriveInvocationStepLimit()`: a worker invocation runs at most `MAX_STEPS` steps; a sync path runs the remainder.
 - `isClosingStepDue()`: one step before the budget, once per owner turn, the last call runs without tools.
-- **Cost cap: reserve, worst case, closing step.** A cap checked only at the step head let one expensive step overshoot
+- **Cost cap: reserve, estimate, closing step.** A cap checked only at the step head let one expensive step overshoot
   it and end the turn with the template pause text (measured: a cap of 8 USD, 7.57 spent at the head of the last step,
   that step 3.17 — a prompt-cache rewrite of a 416k context — 10.74 and no report of the work). Now, with a cap:
   1. **Reserve.** From `AI.contextRetention.turnCostReserveShare` (default
@@ -239,19 +239,37 @@ then marks the waiting resuming ends of background work read (sub-agent run ends
      (`AIConversationMessage::SIGNAL_SOURCE_COST_RESERVE`, `AIConversationSignalSource::COST_RESERVE`, text `AIConversationTurnSignalsService::COST_RESERVE_NOTE`):
      wrap up, finish the step under way, then write the owner's message. The tools stay offered. Once per owner turn,
      derived from the turn's rows (chunk-proof).
-  2. **Worst case.** Before each step: the whole context written to the prompt cache again — the input of the newest
-     call stamped with its usage, its output and the text of the rows after it (characters / 4, pictures not counted),
-     every token at the write price of that call's model and cache lifetime (`AIModel::calculateEstimatedCostAmount()`
-     of ddd-ai's catalog prices, `RequestSnapshot::$promptCacheWriteTtl`), plus the output once more. Null (no brake from
-     it) without a stamped call, a known model or a price. When spend + worst case reaches the cap, the step is the
-     closing step (`AIConversationTurnBudget::isCostClosingStepDue()`; never the turn's first step, once per owner turn, the same working-state
-     stamp as the step budget's closing step): it runs without tools behind `AIConversationTurnSignalsService::COST_CLOSING_NOTE` (the instructions
-     `AIConversationTurnSignalsService::CLOSING_NOTE_INSTRUCTIONS` of `BUDGET_CLOSING_NOTE`, signal source `BUDGET_CLOSING`), and its text is the owner's message — with the pause footer
-     of the spending limit (`AgentRunReport::STOP_REASON_COST_BUDGET_USED_UP`) when work remains. A stalled cost closing
-     step ends as `costCapReached()` (the cost report), not as `budgetClosingStalled()`.
-  3. **Hard stop.** A spent cap at the step head, and a step whose worst case reaches the cap after the closing step
-     was granted, stop the turn with `costCapReached()` and the template report. The closing step itself may cost up to
-     its worst case beyond the spend (it is usually read from the cache); nothing else runs past the cap.
+  2. **Estimate.** Before each step (`AIConversationTurnBudget::estimateNextStepCostInUsd()`): the cost of the newest
+     measured step — the newest row stamped with its usage (`AIConversationTurnBudget::findNewestRowStampedWithUsage()`),
+     its `costInUSD`, else its tokens at the catalog prices —
+     times the margin `AI.contextRetention.turnCostStepEstimateMargin` (default
+     `AIConversationTurnBudget::DEFAULT_STEP_COST_ESTIMATE_MARGIN` 1.5, `AgentLimitSettings::TURN_COST_STEP_ESTIMATE_MARGIN`,
+     below 1 counts as 1), plus the text of the rows after that call written to the cache (characters / 4, pictures
+     not counted). The whole context written to the prompt cache again (`AIConversationTurnBudget::estimateWorstCaseStepCostInUsd()`:
+     the input of the newest stamped call, its output and the text after it, every token at the write price, plus the
+     output once more) counts — when it is larger — only where the cache really is rewritten: the cache may have expired
+     (more time since the newest model call, its request snapshot's `sentAt`, than the lifetime recorded for the turn:
+     `AIConversationModelCallsService::findPromptCacheWriteTtlRecordedInCurrentTurn()`, 5 minutes or 1 hour,
+     `AIConversationTurnBudget::PROMPT_CACHE_LIFETIME_SECONDS`, `AIConversationTurnBudget::findPromptCacheLifetimeSeconds()`,
+     `AIConversationTurnBudget::isPromptCacheExpiredBeforeNextStep()`), or a picture step cut is due on this call (known
+     before it: `AgentModelInput::isPictureStepCutDueOnNextCall()`). It is priced at the lifetime the turn uses
+     (`AIModel::calculateEstimatedCostAmount()` of ddd-ai's catalog prices). Null (no brake from it) without a stamped
+     call, or without a measured cost and a priced model. Measured with the whole context counted on every step (the
+     rule of 3.31.0): a cap of 0.24 USD ended at 0.097 with about 44k tokens of context, and on Opus at 420k tokens the
+     rewrite alone is about 3.40 USD, so an 8 USD cap closed at about 4.60. When spend + estimate reaches the cap, the
+     step is the closing step (`AIConversationTurnBudget::isCostClosingStepDue()`; never the turn's first step, once per
+     owner turn, the same working-state stamp as the step budget's closing step): it runs without tools behind
+     `AIConversationTurnSignalsService::COST_CLOSING_NOTE` (the instructions
+     `AIConversationTurnSignalsService::CLOSING_NOTE_INSTRUCTIONS` of `BUDGET_CLOSING_NOTE`, signal source
+     `BUDGET_CLOSING`), and its text is the owner's message — with the pause footer of the spending limit
+     (`AgentRunReport::STOP_REASON_COST_BUDGET_USED_UP`) when work remains. A stalled cost closing step ends as
+     `costCapReached()` (the cost report), not as `budgetClosingStalled()`. The trace line
+     `turn.costCap.fullContextRewriteCounted` names a step whose estimate counted the rewrite and why. A host changes the
+     inputs through a same-path subclass of `AIConversationAgentService` (protected: `findAIModelForStepCostEstimate()`,
+     `findCurrentUnixSecondsForStepCostEstimate()`, `isPictureStepCutDueOnNextCall()`).
+  3. **Hard stop.** A spent cap at the step head, and a step whose estimate reaches the cap after the closing step
+     was granted, stop the turn with `costCapReached()` and the template report. The closing step itself may cost more
+     than its estimate (a rewrite the estimate did not foresee); nothing else runs past the cap.
 - A notification is no turn initiator, so the strand a background-work end opens belongs to the owner's turn before
   it. On a strand opened by such ends alone the budget counts only the steps since the newest turn end
   (`AIConversationTurnMessages::countModelCallStepsAgainstTheBudget()`; a turn end is a completed

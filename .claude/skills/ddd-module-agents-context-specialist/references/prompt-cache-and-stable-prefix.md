@@ -55,10 +55,26 @@ before it is not needed: two in the system content (after the base prompt, at th
 the base prompt's marker goes to the picture anchor, below) and two in the history — the
 newest stable message and the one the previous call marked
 (`addPromptCacheBreakpointToPreviousCallsMessagesWireMessage()`; Anthropic looks an entry up only about 20 blocks back
-from a marker, and one step with many parallel calls adds more blocks than that). Without markers a Claude
+from a marker, and one step with many parallel calls adds more blocks than that). With the picture anchor off (the
+default) this layout holds whether pictures ride or not. Without markers a Claude
 model caches nothing.
 
-**The picture anchor** (`ArgusAIAgentConversation::addPromptCacheBreakpointsAtPictureAnchors()`). While the image
+**The picture anchor — opt-in, off by default** (`AI.toolCallImageStore.retention.promptCacheAnchor`,
+`AgentToolCallImageStoreSettings::$retentionPromptCacheAnchor`; `ArgusAIAgentConversation::addPromptCacheBreakpointsAtPictureAnchors()`).
+Off, `AIConversationModelCallsService` names no anchor (`AgentModelInput::$promptCacheAnchorImageToolCallId` stays
+null) and every wire carries the markers of a call without the anchor — the layout before the anchor, checked byte for
+byte against bodies composed on that release (`PictureAnchorOffKeepsTheWireLayoutTest`). Why off: over OpenRouter on
+the Messages API, with the anchor on and no route of the host's own, every Claude call with a picture in the context
+(Sonnet 5.5, Opus 5.6) failed with the upstream answer `authentication_error` / `invalid x-api-key`; text-only calls,
+other models with pictures and the same build with the anchor off answered. With the console's
+`--provider=anthropic` the anchored calls answered and the anchor did what it is for (the cut call read the history up
+to the change, the next call wrote only its normal growth). The cause is not known: the Messages call already carries
+`ArgusAIAgentConversation::ANTHROPIC_PROVIDER_PIN` (`only: ["anthropic"]`, no fallback), and `--provider` replaces that
+pin with an `order` and also sends no carried thinking on its calls (`ArgusAIAgentConversation::hasConsoleProviderOrder()`),
+so either difference may be the one that counts. Switch the anchor on only together with a pinned Anthropic route —
+the model's `providerFilters` in the host's `config/app/AI/models.php` (`order: ["anthropic"]`, `allowFallbacks:
+false`; `AIModelProviderFilters` of mgamadeus/ddd-ai), or `--provider=anthropic` for a console run — and watch the
+first picture calls for that error. With the anchor on: while the image
 retention cuts pictures in steps ([tool-picture-store.md](tool-picture-store.md), section 1.3), a step cut changes the
 history at the oldest picture result on the wire, mid-turn, on any call. Without a marker near that place the cut call
 read only the system markers: the entries before the picture were written long ago and expired 5 minutes (or 1 hour)
@@ -76,12 +92,12 @@ derived, not stored: the step cut follows from the candidates alone, so the cut 
 newest row a call stamped with its usage (`AgentModelInput::findPreviousCallsInputEndMessageIndex()`) is the one that
 call sent (`AgentModelInput::assignPromptCacheAnchorImageToolCallIds()`).
 
-The slot budget (at most four, `ANTHROPIC_MAX_CACHE_MARKERS`; the converter keeps the first four in message order, so a
-fifth would silently drop the newest stable marker):
+The slot budget with the anchor on (at most four, `ANTHROPIC_MAX_CACHE_MARKERS`; the converter keeps the first four in
+message order, so a fifth would silently drop the newest stable marker):
 
 | Call (Messages API, `conversationAppend`) | System content | History |
 |---|---|---|
-| no picture on the wire (as before) | base prompt, end | newest stable, previous call's entry |
+| no picture on the wire, or the anchor off | base prompt, end | newest stable, previous call's entry |
 | pictures on the wire | end | newest stable, previous call's entry, picture anchor |
 | the step cut takes pictures off the wire | end | newest stable, anchor the previous calls kept (read), new anchor (write) — the previous call's entry lies behind the change |
 | the image retention retires pictures at a turn change | end | newest stable, entry before the retired result (read), new anchor |
@@ -92,14 +108,17 @@ append-only loading the system content changes only at a new epoch, where the hi
 with Claude (the swap: three system markers) a call with an anchor leaves out the two inner system markers (end, newest
 stable and up to two anchors). The split of the system parts never changes, only its markers.
 
-On the Responses API the system markers are part of the cache key and never change, so the anchor takes the fourth
+On the Responses API (anchor on) the system markers are part of the cache key and never change, so the anchor takes the fourth
 slot: a normal call marks the earlier of the reasoning anchor and the picture anchor (an entry before both survives a
 change at either place); a cut call marks the anchor the previous calls kept (instead of the previous call's entry) and
 the new one; a turn-change retirement keeps the reasoning anchor first. The Chat Completions wire with explicit
 breakpoints has no free slot (three system markers and the stable message) and carries no anchor.
 
 The thinking blocks after a removed picture are still dropped (`prefix_binding_mismatch`, section 5a): the anchor
-keeps the cache read up to the change, not the thinking after it. What a host should measure on a long picture run:
+keeps the cache read up to the change, not the thinking after it. Without the anchor a step cut call reads only up to
+the markers before the change that are still alive (often only the system content) and writes the rest again; the
+turn's cost estimate counts that rewrite on such a step (`AgentModelInput::isPictureStepCutDueOnNextCall()`, loop
+skill › architecture-of-a-turn, section 7). What a host should measure on a long picture run (anchor on):
 the tokens read from the cache on the calls whose snapshot names a `pictureLeftWire` (`app:agent:cache-diff`) — it should reach the
 entry before the first changed result, not only the system prefix — and whether the anchor's write on the call after
 a cut is billed (it lies inside the read prefix). The writes are booked at the default lifetime (5 min, 1.25x the input rate); the usage maps
@@ -423,9 +442,10 @@ without an object store, or the picture cap pushes the picture off. Both conditi
 the issues log ([tool-picture-store.md](tool-picture-store.md)). With the image retention on, the ceiling cuts in steps
 (above `maxPicturesOnWire` the oldest results leave until `picturesAfterCut` remain,
 `AgentModelInput::selectToolCallImagesForWireCuttingInSteps()`): such a drop happens once per step, not on every call
-past the ceiling. The cut call still reads the cache up to the first changed result: every call anchors a marker before
-the oldest picture result on the wire, and the cut call reads the anchor the calls before it kept alive (section 2,
-"The picture anchor"); the thinking after the change is dropped as described here. The image retention moves its turn cut only at a turn
+past the ceiling. With the picture anchor on (opt-in, section 2, "The picture anchor") the cut call still reads the
+cache up to the first changed result: every call anchors a marker before the oldest picture result on the wire, and the
+cut call reads the anchor the calls before it kept alive; off (the default), the cut call reads only what the markers
+before the change still hold. Either way the thinking after the change is dropped as described here. The image retention moves its turn cut only at a turn
 change; the call that moves it changes the history at the first retired result and therefore marks the cache on the
 last text entry before it, on both wires, instead of on the previous call's entry (which lies behind the change):
 the calls of the new turn then read the prefix up to there. A tool may also return its own durable
@@ -451,7 +471,9 @@ temperature; a forced tool choice goes out as `auto` plus the `[SIGNAL:tool-expe
 
 **Provider pin.** A Messages call is pinned to Anthropic (`ArgusAIAgentConversation::ANTHROPIC_PROVIDER_PIN`: `only`,
 no fallback): the signatures are valid on the host that minted them and the cache is per provider. Nothing automatic
-leaves the pin. An operator's console provider order (`forceProviderOrder()`, `hasConsoleProviderOrder()`) is itself a
+leaves the pin. A host adds its own route per model with `providerFilters` (`config/app/AI/models.php`, merged into the
+same `provider` block); a failed call's ERROR row names the upstream provider the router's error answer names
+(`ModelResponse::$upstreamProviderName`). An operator's console provider order (`forceProviderOrder()`, `hasConsoleProviderOrder()`) is itself a
 pin for one process and replaces it; the egress then sends no carried reasoning on that call (the same holds for the
 OpenAI pin of a call that carries reasoning items).
 

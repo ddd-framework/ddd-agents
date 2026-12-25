@@ -46,11 +46,17 @@ The key of 0.3.7–0.3.11, `AI.toolCallImageSpool`, is still read and mapped (`c
    picture that leaves rewrites the prompt cache from its place on; leaving one by one rewrote it on nearly every
    call after the 20th picture, the steps rewrite it once per step. The cut follows from the candidates alone, so
    every worker finds the same one. `picturesAfterCut` equal to `maxPicturesOnWire` is the one-by-one behaviour.
-   A step cut can fall on any call of a turn, far back in the history: every call therefore puts a cache marker right
+   A step cut can fall on any call of a turn, far back in the history. With `retention.promptCacheAnchor` on (opt-in,
+   default false, `AgentToolCallImageStoreSettings::$retentionPromptCacheAnchor`) every call puts a cache marker right
    before the oldest picture result on the wire (the picture anchor, `AgentModelInput::$promptCacheAnchorImageToolCallId`),
    reads that entry and keeps it alive; the cut call reads it and anchors the new oldest result. Without it a cut call
-   read only the system prefix and wrote the whole history again. Slot budget and wires:
-   [prompt-cache-and-stable-prefix.md](prompt-cache-and-stable-prefix.md), section 2, "The picture anchor".
+   reads only the markers before the change that are still alive (often only the system prefix) and writes the rest
+   again. It is off by default because over OpenRouter, without a route of the host's own, every Claude call with a
+   picture in the context failed with an upstream `authentication_error` while it was on; switch it on only with the
+   model's route pinned to Anthropic (`providerFilters` in `config/app/AI/models.php`: `order: ['anthropic']`,
+   `allowFallbacks: false`). Off, the cache markers of every wire are those of a call without the anchor. Slot budget,
+   wires and the measurement: [prompt-cache-and-stable-prefix.md](prompt-cache-and-stable-prefix.md), section 2,
+   "The picture anchor".
    The cut moves only at a turn change, so every call of a turn renders the same history; the call that moves it
    puts its cache marker on the last text entry before the first newly retired result (instead of the previous
    call's entry, which lies behind the change). Only the pictures still in context are read on a resume.
@@ -122,6 +128,16 @@ return [
     'sharedCache' => ['cacheGroup' => 'redis', 'ttlSeconds' => 7200, 'extendTtlOnRead' => true],
     'objectStore' => ['enabled' => false],   // no "object store missing" warning
     'retention' => ['newestImageResults' => 2],
+];
+```
+
+**Example — the picture anchor on** (only with the model's route pinned to Anthropic, see section 1.3):
+
+```php
+return [
+    'sharedCache' => ['cacheGroup' => 'redis', 'ttlSeconds' => 1800],
+    'objectStore' => ['objectStorage' => 'agentToolImages', 'keyPrefix' => 'agent-tool-images/'],
+    'retention' => ['promptCacheAnchor' => true],
 ];
 ```
 

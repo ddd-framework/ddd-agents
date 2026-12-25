@@ -44,6 +44,16 @@ model returned nothing" apart from "the model returned a call the loop failed to
 Argus requests (see tool timings) follows only the conversation's `ContextRetentionSettings::$storeRequestSnapshot`,
 not the run setting.
 
+**A call that failed** (the router answered an error body instead of a completion) writes an ERROR row
+(`AIConversationOwnerReportDeliveryService::failFastOnProviderError()`). Its text, and the message of the thrown
+`AIModelCallFailedException`, name the upstream provider when the router's error answer names one (`Model call failed
+— provider error (upstream provider: <name>): <error body>`, `AIConversationOwnerReportDeliveryService::composeProviderErrorText()`;
+`ModelResponse::$upstreamProviderName`, read by
+`ModelResponse::findUpstreamProviderNameOfErrorAnswer()` from OpenRouter's `error.metadata.provider_name`). With full
+snapshots on, the ERROR row carries the failed call's request snapshot — the sent body and the raw error answer — so
+`app:agent:inspect <id> --snapshots --full` shows what the failed call sent. A transfer that failed without an answer
+(`AIModelCallTransportFailedException` after the retries) writes no such row.
+
 ## The reconstructed payload
 
 Without the stored payload, `AIConversationModelCallsService::reconstructSentPayloadForDisplay($conversation,

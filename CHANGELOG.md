@@ -1,5 +1,42 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **The picture anchor of the prompt cache is off by default (opt-in).** With 3.31.0's anchor on, every Claude call with
+  a picture in the context failed over OpenRouter on the Messages API with the upstream answer `authentication_error` /
+  `invalid x-api-key` (Sonnet 5.5 and Opus 5.6; text-only calls, other models with pictures and the same build without
+  the anchor answered; with the console's `--provider=anthropic` the anchored calls answered). The cause is not known.
+  The anchor now follows `AI.toolCallImageStore.retention.promptCacheAnchor` (new, default `false`,
+  `AgentToolCallImageStoreSettings::$retentionPromptCacheAnchor`). Off, no anchor is named and the cache markers of
+  every wire are byte for byte those of 3.30.1 (checked against bodies composed on 3.30.1 for the Messages API, the
+  Responses API and Chat Completions with Anthropic cache control). Hosts: nothing to do to get the 3.30.1 behaviour
+  back. To switch the anchor on, set `'retention' => ['promptCacheAnchor' => true]` in the application's
+  `config/app/AI/toolCallImageStore.php` — only together with the model's route pinned to Anthropic
+  (`providerFilters` of the model in `config/app/AI/models.php`: `order: ['anthropic']`, `allowFallbacks: false`, or
+  `--provider=anthropic` for a console run), and watch the first picture calls for that error.
+
+- **A turn with a cost cap no longer closes far below the cap.** 3.31.0 priced every next step as the whole context
+  written to the prompt cache again at the turn's write price (at 420k tokens on Opus about 3.40 USD at the one-hour
+  price): a cap of 0.24 USD closed at 0.097 with about 44k tokens of context, an 8 USD cap would close at about 4.60.
+  The estimate is now the cost of the newest measured step (its usage row) times
+  `AI.contextRetention.turnCostStepEstimateMargin` (new, default 1.5, below 1 counts as 1) plus the text added since
+  (`AIConversationTurnBudget::estimateNextStepCostInUsd()`). The whole context written again counts only when the
+  cache may have expired — more time since the newest model call than the cache lifetime recorded for the turn (5
+  minutes or 1 hour, `AIConversationTurnBudget::isPromptCacheExpiredBeforeNextStep()`) — or when a picture step cut is
+  due on that step (`AgentModelInput::isPictureStepCutDueOnNextCall()`), priced at the lifetime in use. Unchanged: the
+  `COST_RESERVE` note, the tool-less closing step once per turn, never on the turn's first step, the hard stop at a
+  spent cap. Hosts: an own `contextRetention.php` without the key keeps 1.5.
+
+- **A failed model call leaves something to inspect.** With full request snapshots on (`app:agent:chat
+  --store-snapshot`, `storeRequestSnapshot`), the ERROR row of a call the router answered with an error now carries
+  the call's request snapshot (the sent body and the raw error answer; `app:agent:inspect <id> --snapshots --full`).
+  The ERROR row's text and the `AIModelCallFailedException` message name the upstream provider when the router's error
+  answer names one (`Model call failed — provider error (upstream provider: <name>): …`,
+  `ModelResponse::$upstreamProviderName`, from OpenRouter's `error.metadata.provider_name`). A host that matches the
+  ERROR text on the exact prefix `Model call failed — provider error: ` sees the provider in between when one is named.
+
 ## 3.31.0 (2026-12-25)
 
 ### Fixed
