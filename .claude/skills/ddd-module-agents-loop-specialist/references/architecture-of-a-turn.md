@@ -190,7 +190,7 @@ bookkeeping, owner-question picks, owner widget edits, the purpose widget, conti
 | `WAITING_FOR_SUB_AGENTS` | a completed `wait_for_sub_agents` call | no |
 | `CLAIM_LOST` | heartbeat, a fenced write or a duplicate index under a claim (`claimLostAfter()` keeps an earlier answer) | no |
 | `REPEATED_CALL_ABORTED` | the repeat guard | yes |
-| `COST_CAP_REACHED` | the turn's cost cap | yes |
+| `COST_CAP_REACHED` | the turn's cost cap: spent at a step head, or a step after the cost closing step would cross it (below it the turn ends with the closing step's report, section 7) | yes |
 | `BUDGET_CLOSING_STALLED` | the budget closing step produced no owner message | yes (may yield) |
 | `STEP_BUDGET_REACHED` | the loop ran out of steps without another reason | yes (may yield) |
 

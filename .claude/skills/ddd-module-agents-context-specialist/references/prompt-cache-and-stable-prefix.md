@@ -51,7 +51,8 @@ tokens and wrote 80k, although the system and the tools were the same and the ca
 earlier. On Chat Completions (so
 `systemPromptSwap`) they sit as in the Chat Completions row above: three in the system content, one on the newest
 stable message. On the Messages API under `conversationAppend` the loaded-skills segment is fixed, so the marker
-before it is not needed: two in the system content (after the base prompt, at the end) and two in the history — the
+before it is not needed: two in the system content (after the base prompt, at the end; while a picture rides the wire
+the base prompt's marker goes to the picture anchor, below) and two in the history — the
 newest stable message and the one the previous call marked
 (`addPromptCacheBreakpointToPreviousCallsMessagesWireMessage()`; Anthropic looks an entry up only about 20 blocks back
 from a marker, and one step with many parallel calls adds more blocks than that). Without markers a Claude
@@ -311,7 +312,8 @@ and whose system markers differed did not share an entry, so the call after each
 The system item therefore carries ONE marker on every call, on the base prompt, never on its end. Normal call: the base
 prompt, the newest stable message, the previous call's message and, while a reasoning cut is recorded, the entry before
 that cut (four: the cut call that set it wrote there, so a call whose other markers find nothing still reads up to the
-cut instead of only the base prompt). The previous call's message is the last text entry before the newest row a call
+cut instead of only the base prompt; while a picture rides the wire the fourth is the earlier of that entry and the
+picture anchor, section 2). The previous call's message is the last text entry before the newest row a call
 stamped with its usage (`ArgusAIAgentConversation::$previousCallsStampedRowWirePosition`), not before the newest
 assistant entry: after a discarded step (a task-plan bounce) the stamped row is the signal row and the discarded
 answer is not on the wire; the newest assistant entry was an older step, and every call after a bounce read only the
