@@ -939,7 +939,9 @@ channel count and the released channels with a posting use other than NONE (`Age
   channel's `displayName` reaches the model or a consent card (`findChatChannelNamesById()`) it is escaped with
   Core's `UnsafeNameCharacters::escapeUnsafeNameCharacters()`.
 - **The post card names the channel.** `postChatMessage` shows "Post into #support" and "It reaches #support."
-  instead of the id: `AgentConnectionsBaseMCPPackage::findChannelLabel()` takes the released address's display name,
+  instead of the id (the app's step widget draws the `CHAT_POST` preview instead: the head "Post into #support", the
+  whole text, the files; the consent step line is "Post a message into the chat channel #support with the files …",
+  the names from `AgentConnectionChatPost::findFileNames()`, escaped): `AgentConnectionsBaseMCPPackage::findChannelLabel()` takes the released address's display name,
   else (Slack) `AgentConnectionSlackWorkspaceService::findChannelName()` (the cached channel read, else
   `SlackAgentConnectionAdapter::findChannelName()` — `conversations.info` once, kept for a day; nothing while a 429's
   wait runs; a miss kept 5 minutes; never counted), escaped with `UnsafeNameCharacters`; the id when no name is known.

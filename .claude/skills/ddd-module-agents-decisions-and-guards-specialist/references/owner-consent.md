@@ -181,7 +181,13 @@ text source the typed agreement excludes; a tool or step that opted out; the con
 attribute (mails, events, contacts, drive writes), so a mail the owner has not seen keeps its card. A chat post
 (`postChatMessage`) carries the attribute: an ordered post into a named channel goes out at once, also after the channel
 was read in the turn; a file the flow rule wants a yes for (`AgentConnectionChatPost::hasFileRequiringOwnerConsent()`)
-keeps its card.
+keeps its card. Its consent step line names the kind of place and the files ("Post a message into the chat channel
+#support with the files …", `AgentConnectionChatPost::findFileNames()`), so an order of a text alone never covers
+files. A channel the owner names by its everyday name ("the support channel") and refers back to later in the same
+message ("… then post a thank-you in the channel") counts as named when it is the only one of its kind
+(`QUESTION_TARGET_COVERED`); fixture cases `chatPost.*` in `OwnerConsent.OwnerOrder.json`. Under
+`writeAfterUntrustedRead` `refuse` or `ownerConsent` the gate after an untrusted read lets `postChatMessage` through
+into its own step (injection-defence.md, the attribute row).
 
 **Threat cases** (unit-tested in `OwnerOrderConsentTest`, measured with the fixture): text in a quoted mail or ticket
 that reads like an order (`QUESTION_ORDER_ONLY_QUOTED`; a long paste is not judged at all); an order of set A while the

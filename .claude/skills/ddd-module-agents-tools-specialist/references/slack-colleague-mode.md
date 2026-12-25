@@ -218,7 +218,11 @@ same connection, conversation, opener, channel and thread, the row not ended) se
 `AgentConnectionOperationsService::mayPostIntoOwnChatThreadWithoutApproval()`: a text post (never files), from the
 conversation itself (never a sub-task), in a turn without an untrusted read. Level, stage guard and limits run first;
 removals and every other target keep the approval: the step is stored for the owner's click and gets its
-[approval card in the thread](#the-approval-card-in-the-thread).
+[approval card in the thread](#the-approval-card-in-the-thread). Outside the own thread, `postChatMessage` carries
+`MCPToolRequiresOwnerConfirmation`: a post the owner ordered in the message of the turn (in the app's chat, not in a
+chat thread) goes out on the order, also after the channel was read; a file the flow rule wants a yes for
+(`AgentConnectionChatPost::hasFileRequiringOwnerConsent()`) keeps the card (skill
+`ddd-module-agents-decisions-and-guards-specialist` › owner-consent).
 
 ## The approval card in the thread
 
@@ -232,7 +236,10 @@ called by `AgentConnectionThreadRepliesService::postNewAnswers()`; Slack only, `
   of the action (`AgentConnectionStepApprovalSettings::findActionOfTool()`: POST for `postToolNames`, REMOVE for a DELETE
   tool, else APPROVE), and per step — a post: the target channel as `<#C…>`, "in the thread", the quoted text (at most
   `AgentConnectionChatStepCardsService::MAXIMUM_PREVIEW_CHARACTERS`), the file names (the step preview
-  `AgentStepPreview::KIND_CHAT_POST` that `postChatMessage` writes, `AgentConnectionChatPost::buildStepPreviewData()`;
+  `AgentStepPreview::KIND_CHAT_POST` that `postChatMessage` writes, `AgentConnectionChatPost::buildStepPreviewData()`:
+  channel, thread, `connectionName`, `provider`, the whole `text` and the files; a text that would take the data over
+  `AgentStepPreview::MAX_DATA_BYTES` is cut until `AgentStepPreview::fitsDataLimit()` holds and marked `isTextCut`; the
+  `OwnerStepConfirmation` widget draws it in the app);
   an older step names its references); any other step its two lines; a list (bundle) each step, numbered.
 - **Buttons** (`AgentConnectionChatStepCardsService::buildCardButtons()`): the values approval, the token and APPROVE or
   REJECT, joined by colons; the token random (32 hex), never an id. The card is kept on the step
