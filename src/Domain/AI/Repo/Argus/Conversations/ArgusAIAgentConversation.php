@@ -1376,6 +1376,10 @@ class ArgusAIAgentConversation extends ArgusAIConversation
                     continue;
                 }
                 unset($wireMessages[$messagePosition]['content'][$partPosition]['prompt_cache_breakpoint']);
+                // never on a note the provider clears: Anthropic refuses cache_control on a turn-scoped system message
+                if (isset($wireMessage[AgentMessagesRequestComposer::KEY_CLEAR_AT])) {
+                    continue;
+                }
                 if ($cacheMarkerCount < self::ANTHROPIC_MAX_CACHE_MARKERS) {
                     $wireMessages[$messagePosition]['content'][$partPosition]['cache_control'] = $this->buildAnthropicCacheControl();
                     $cacheMarkerCount++;
@@ -1572,6 +1576,11 @@ class ArgusAIAgentConversation extends ArgusAIConversation
     {
         for ($position = $endPosition - 1; $position >= 0; $position--) {
             if ($skipsAssistantMessages && ($wireMessages[$position]['role'] ?? null) === 'assistant') {
+                continue;
+            }
+            // Anthropic refuses `cache_control` on a turn-scoped system message ("cache_control is not permitted on a
+            // turn-scoped system message (clear_at: 'next_user_message')"): a note the provider clears never carries one
+            if (isset($wireMessages[$position][AgentMessagesRequestComposer::KEY_CLEAR_AT])) {
                 continue;
             }
             $content = $wireMessages[$position]['content'] ?? null;
