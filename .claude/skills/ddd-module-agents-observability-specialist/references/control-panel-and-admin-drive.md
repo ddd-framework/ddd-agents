@@ -71,7 +71,7 @@ The reads are fleet-wide: the trait's access hook refuses by default, the host o
 | runs as | the conversation's account, else `$runAsAccount` (a parameter of `driveConversation()` only; the `driveAdminConversation()` wrapper does not pass it), else the owner of the space (impersonated, restored in `finally`) | the authenticated account |
 | reads | any account's conversation (rights lifted for the lookup) | its own, by the read rights |
 | budget | may lift the check (`$budgetBypass`), stored on the conversation so the worker honours it | always enforced |
-| model | any agent-eligible model | only the customer-selectable list |
+| model | any agent-eligible model | only the customer-selectable list, besides the `preferredModelName` of the conversation's purpose (applied without the list) |
 | truncate / branch | `$truncateFromIndex` | ignored |
 | sync or async | synchronous on an `IDLE` root; forced async when the conversation is not idle or is a sub-agent | always async |
 | owner device | `OwnerDevice::adminConsole()` (stored on the row) and the admin stamp (execution state of the turn, never stored since 3.28.0); since 3.27.0 NOT marked as written by the platform (`AIConversationAgentService::marksAdminConsoleRowsAsWrittenByPlatform()`, false): the message orders and consents, names SEND_BY_RULE recipients and confirms a waiting step by a typed yes like the customer's own | the owner's device |

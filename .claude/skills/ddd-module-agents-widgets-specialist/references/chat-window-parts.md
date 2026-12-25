@@ -296,7 +296,7 @@ const tabs = agentSidePaneTabsOf(content, canSeeDebug, canSeeAdmin); // `admin` 
   `AIConversationPostMessagePostRequestDto`. The server is the lock: `AIConversationAgentService::driveConversation()`
   applies the rows (`AIConversationsService::applyAdminRunSettingsOverride()`), the budget lift
   (`AIConversationDriveRequest::decideBudgetBypass()`) and a model off the customer's picker list only while an admin
-  operates the session (`AuthService::isCurrentSessionAdmin()`); a customer's values are dropped. Each parameter goes
+  operates the session (or when it is the preferred model of the conversation's purpose) (`AuthService::isCurrentSessionAdmin()`); a customer's values are dropped. Each parameter goes
   once: a host's `extraRequestParameters` of the same name replaces the package's value, so a host that sent the
   overrides itself stops doing so.
 - **The store.** One per page, kept in `localStorage` under `AGENT_ADMIN_SETTINGS_STORAGE_KEY`; every access in

@@ -33,7 +33,8 @@ fresh at every step.
 
 **The scope of a drive** (`AIConversationDriveScope`). CUSTOMER: the caller is the account, rights apply, the budget is
 enforced, a model pick is honoured only when `getCustomerSelectableAgentModels()` lists it (otherwise ignored, never
-rejected), always async. ADMIN: the existing conversation's account (else `$runAsAccount`, else the owner of the space)
+rejected) or when it is the `preferredModelName` of the conversation's purpose (the host's choice, applied without the
+list: `isModelPreferredByPurposeOfConversation()`), always async. ADMIN: the existing conversation's account (else `$runAsAccount`, else the owner of the space)
 is impersonated for the drive and restored in a `finally`.
 
 **The entry-point reopen.** `startOrReopenConversationAtEntryPoint()` takes a named lock per account, space and key

@@ -1537,7 +1537,8 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
      * - **CUSTOMER**: the caller IS the account ({@see AuthService::getAccount()}) — NO impersonation, NO
      *   rights-bypass (the rights layer confines the customer to its own conversations), budget ALWAYS enforced,
      *   model pick only from the curated customer whitelist ({@see AIConversationModelCallsService::getCustomerSelectableAgentModels()},
-     *   fail-closed; omitted = agent default), no branch, and ALWAYS async (a customer never blocks the HTTP request).
+     *   fail-closed; omitted = agent default; the model the conversation's purpose prefers is the host's choice and
+     *   applies without it, {@see isModelPreferredByPurposeOfConversation()}), no branch, and ALWAYS async (a customer never blocks the HTTP request).
      *
      * Spend counts toward the account's budget/billing like a normal turn (`ENVELOPE_AI_CONVERSATION_TURN`).
      *
@@ -1551,6 +1552,7 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
      * @param string|null $aiModelName explicit model-name override (else the agent default / tier pick). ADMIN: any
      *                                  agent-eligible model; CUSTOMER: validated fail-closed against the customer
      *                                  picker whitelist ({@see AIConversationModelCallsService::getCustomerSelectableAgentModels()})
+     *                                  except the model the conversation's purpose prefers
      * @param bool|null $budgetBypass ADMIN-only opt-in to lift the AI-budget CHECK (ignored for CUSTOMER)
      * @param int|null $truncateFromIndex ADMIN-only edit/branch; ignored for CUSTOMER
      * @param bool $async dispatch to the worker (CUSTOMER is forced async; ADMIN is forced async when not IDLE)
