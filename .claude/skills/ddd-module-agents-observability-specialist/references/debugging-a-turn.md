@@ -53,6 +53,10 @@ not the run setting.
 snapshots on, the ERROR row carries the failed call's request snapshot — the sent body and the raw error answer — so
 `app:agent:inspect <id> --snapshots --full` shows what the failed call sent. A transfer that failed without an answer
 (`AIModelCallTransportFailedException` after the retries) writes no such row.
+A Claude call with pictures in the context that fails with `authentication_error` / `invalid x-api-key` (or
+"cache_control is not permitted on a turn-scoped system message") is a cache marker on a `clear_at` note, not a key
+problem: fixed in 3.31.4 (context skill › prompt-cache-and-stable-prefix.md, section 2, "No marker on a note the
+provider clears").
 
 ## The reconstructed payload
 

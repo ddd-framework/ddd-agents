@@ -59,7 +59,8 @@ The key of 0.3.7–0.3.11, `AI.toolCallImageSpool`, is still read and mapped (`c
    "The picture anchor".
    The cut moves only at a turn change, so every call of a turn renders the same history; the call that moves it
    puts its cache marker on the last text entry before the first newly retired result (instead of the previous
-   call's entry, which lies behind the change). Only the pictures still in context are read on a resume.
+   call's entry, which lies behind the change), never on a note with `clear_at` (since 3.31.4: Anthropic refuses
+   `cache_control` there, over OpenRouter also seen as `authentication_error`). Only the pictures still in context are read on a resume.
    `viewEarlierToolImage` (`AgentImagesMCPPackage`, package `agent.images`) attaches one again from the store with
    the same reference and the trust of the call that produced it; it never re-runs the original tool.
 

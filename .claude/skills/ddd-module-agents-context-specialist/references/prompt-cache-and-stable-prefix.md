@@ -112,6 +112,17 @@ message order, so a fifth would silently drop the newest stable marker):
 | the image retention retires pictures at a turn change | end | newest stable, entry before the retired result (read), new anchor |
 | the reasoning cut moves | end | newest stable, the two cut markers — no picture anchor on this call (one skipped read does not expire the anchor's entry) |
 
+**No marker on a note the provider clears (since 3.31.4).** Anthropic refuses `cache_control` on a turn-scoped
+system message: the call fails with "cache_control is not permitted on a turn-scoped system message (clear_at:
+'next_user_message')"; over OpenRouter the same refusal can surface as `authentication_error` / `invalid x-api-key`.
+So no marker rule lands on a wire entry carrying `AgentMessagesRequestComposer::KEY_CLEAR_AT`
+(`addPromptCacheBreakpointToLastTextMessageBefore()` skips it like the anchor does), and
+`convertPromptCacheBreakpointsToAnthropicCacheControl()` never sets `cache_control` on such a message (a safety net for
+any marker that still reaches one). Up to 3.31.3 the marker before a picture the image retention retires at a turn
+change (the table's fourth row) could land on a `clear_at` note of the earlier turn, with the picture anchor on or
+off: the first call of the turn failed in a conversation whose picture results outnumber `retention.newestImageResults`
+across turns. Switching the anchor off does not avoid it there; update.
+
 The anchor takes the base prompt's slot: the end-of-system marker still covers tools and system content, and under
 append-only loading the system content changes only at a new epoch, where the history changes too. On Chat Completions
 with Claude (the swap: three system markers) a call with an anchor leaves out the two inner system markers (end, newest
@@ -468,7 +479,9 @@ on the Messages API a tool result sits in a user message, which is not an owner-
 same place and the provider hides it. A tool result's user message counts as the next user message. The API accepts
 such a note only after a user turn and before an assistant turn or at the end; a note placed elsewhere (after an
 assistant message) goes out without `clear_at` and stays visible
-(`AgentMessagesRequestComposer::withClearAtOnlyWhereTheApiAcceptsIt()`).
+(`AgentMessagesRequestComposer::withClearAtOnlyWhereTheApiAcceptsIt()`). A note with `clear_at` never carries a
+cache marker: Anthropic refuses `cache_control` on a turn-scoped system message (section 2, "No marker on a note the
+provider clears").
 
 **Skill loads.** The instructions a load appends go out as a `role: "system"` message at that place, its tools as
 `tool_addition` blocks; the tools are declared top-level with `defer_loading: true`, which changes neither the tool
