@@ -40,7 +40,10 @@ response before parsing) are written only while the conversation stores full sna
   setting instead).
 
 Switch it on **before** the call you want to see; a call already made has no payload. The raw response tells "the
-model returned nothing" apart from "the model returned a call the loop failed to parse". The tool-call journal of
+model returned nothing" apart from "the model returned a call the loop failed to parse". A Claude call refused with
+"cache_control is not permitted on a turn-scoped system message" (over OpenRouter possibly `authentication_error` /
+`invalid x-api-key` with a valid key) means a cache marker sat on a note with `clear_at`; since 3.5.4 none does
+(`ddd-module-agents-context-specialist` › prompt-cache-and-stable-prefix.md, section 2). The tool-call journal of
 Argus requests (see tool timings) follows only the conversation's `ContextRetentionSettings::$storeRequestSnapshot`,
 not the run setting.
 

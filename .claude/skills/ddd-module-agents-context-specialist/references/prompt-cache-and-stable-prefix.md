@@ -37,8 +37,12 @@ provider's cap of four (`buildSystemContentPartsWithPromptCacheBreakpoints()` is
 **Anthropic `cache_control`.** A model whose catalog mode is `AIModel::PROMPT_CACHE_MODE_ANTHROPIC_CACHE_CONTROL` (the
 Claude models) over the direct OpenRouter egress (`ArgusAIAgentConversation::usesAnthropicCacheControl()`) gets its
 markers as `cache_control: {type: "ephemeral"}` on those text parts
-(`convertPromptCacheBreakpointsToAnthropicCacheControl()`, at most four, Anthropic's limit). A turn whose first
-Anthropic call offers `delegate` writes them with `ttl: "1h"` (`ArgusAIAgentConversation::buildAnthropicCacheControl()`,
+(`convertPromptCacheBreakpointsToAnthropicCacheControl()`, at most four, Anthropic's limit). No marker lands on an
+entry with `AgentMessagesRequestComposer::KEY_CLEAR_AT` (a note the provider clears, section 5a): Anthropic refuses
+`cache_control` on a turn-scoped system message (over OpenRouter it may surface as `authentication_error` /
+`invalid x-api-key`). `addPromptCacheBreakpointToLastTextMessageBefore()` passes over such a note to the text entry
+before it, and the conversion drops a marker found on one without counting it. A turn whose first Anthropic call
+offers `delegate` writes them with `ttl: "1h"` (`ArgusAIAgentConversation::buildAnthropicCacheControl()`,
 `ArgusAIAgentConversation::$anthropicPromptCacheWriteTtl`, set by
 `AIConversationModelCallsService::findAnthropicPromptCacheWriteTtlOfCall()`, switch
 `AIConversationModelCallsService::ONE_HOUR_PROMPT_CACHE_FOR_WAITING_TURNS_SETTING`, default on): the wait for the runs
@@ -384,7 +388,8 @@ on the Messages API a tool result sits in a user message, which is not an owner-
 same place and the provider hides it. A tool result's user message counts as the next user message. The API accepts
 such a note only after a user turn and before an assistant turn or at the end; a note placed elsewhere (after an
 assistant message) goes out without `clear_at` and stays visible
-(`AgentMessagesRequestComposer::withClearAtOnlyWhereTheApiAcceptsIt()`).
+(`AgentMessagesRequestComposer::withClearAtOnlyWhereTheApiAcceptsIt()`). A note with `clear_at` never carries a
+cache marker (section 2).
 
 **Skill loads.** The instructions a load appends go out as a `role: "system"` message at that place, its tools as
 `tool_addition` blocks; the tools are declared top-level with `defer_loading: true`, which changes neither the tool
