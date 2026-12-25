@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **A purpose's `preferredModelName` applies to customer conversations.** A customer drive checks the model against the
+  customer picker whitelist (`AIConversationModelCallsService::getCustomerSelectableAgentModels()`); the model a
+  purpose prefers was checked the same way, so a model without a customer selection entry (one without a benchmark is
+  never on that list) was silently replaced by the agent default, for `startOrResumePurposedConversation()` as well.
+  The purpose's own model is the host's choice and now applies without the whitelist
+  (`AIConversationAgentService::isModelPreferredByPurposeOfConversation()`); any other model a customer sends stays
+  bound to the list. Hosts that stored the purpose's model on the conversation themselves can drop that.
+
 ## 3.30.0 (2026-12-25)
 
 ### Fixed

@@ -1505,6 +1505,23 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
     }
 
     /**
+     * Whether `$aiModelName` is the model the purpose of `$conversation` prefers
+     * ({@see AIConversationPurpose::$preferredModelName}). Such a model is the host's choice: a customer drive applies it
+     * without checking it against the customer picker whitelist
+     * ({@see AIConversationModelCallsService::getCustomerSelectableAgentModels()}). A plain conversation, a purpose
+     * without a preferred model or another name: false.
+     */
+    protected function isModelPreferredByPurposeOfConversation(AIConversation $conversation, string $aiModelName): bool
+    {
+        /** @var AIConversationPurposesService $aIConversationPurposesService */
+        $aIConversationPurposesService = DDDService::instance()->getService(AIConversationPurposesService::class);
+        $aIConversationPurpose = $aIConversationPurposesService->getPurposeOfConversation($conversation);
+        return $aIConversationPurpose !== null
+            && $aIConversationPurpose->preferredModelName !== null
+            && $aIConversationPurpose->preferredModelName === $aiModelName;
+    }
+
+    /**
      * Generic drive harness for an {@see AIConversation} turn, parametrized by {@see AIConversationDriveScope}. Both
      * scopes share the SAME core: get/create the persisted conversation with its space attached (none: a
      * conversation at account level), append the USER message, and run the agent loop (sync inline or async via the
@@ -1819,7 +1836,9 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
                 // re-sends it on every drive, including on brand-new conversations). Ignoring preserves the property
                 // that actually matters — a non-whitelisted model is never applied to the customer's budget — and the
                 // turn proceeds on the conversation's stored model, or the agent default when it has none.
-                $applicableAiModelName = $adminIsOperatingSession
+                // The model the conversation's purpose prefers is the host's choice (a purpose file is host code), never a
+                // customer pick: it applies without the whitelist, also when the model has no customer selection entry.
+                $applicableAiModelName = $adminIsOperatingSession || $this->isModelPreferredByPurposeOfConversation($conversation, $aiModelName)
                     ? $aiModelName
                     : $aIConversationModelCallsService->getCustomerSelectableAgentModels()->getModelNameIfSelectable($aiModelName);
                 if ($applicableAiModelName === null) {
