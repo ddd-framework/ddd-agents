@@ -124,7 +124,7 @@ mapper for a binding of its own: `WireStepConfirmationResponse`, `WireStepConfir
 `mapWireStepConfirmation`. A step may carry `preview` (`ConversationStepPreview`: `kind` and `data`; wire
 `WireStepPreview`, mapper `mapWireStepPreview`): `OwnerStepConfirmation` draws the body registered for the kind
 (`registerStepPreviewBody()` / `findStepPreviewBody()`, the head with `registerStepPreviewHeader()`, the Run button's
-name with `registerStepPreviewRunAction()`, all from `./widgets`; the package draws `DRIVE_ITEM_CHANGE`), an unknown
+name with `registerStepPreviewRunAction()`, all from `./widgets`; the package draws `DRIVE_ITEM_CHANGE` and `CHAT_POST`, the whole text of a chat post), an unknown
 kind shows the two lines. A tool's typed proposal (`CalendarEventProposal`, `ContactChangeProposal`, `MailDraftPreview`)
 is bound to the same stored step and runs and discards through the same three port functions (`StepProposalShell`
 frames a host's own proposal).
