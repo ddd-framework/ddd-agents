@@ -51,8 +51,8 @@ tokens and wrote 80k, although the system and the tools were the same and the ca
 earlier. On Chat Completions (so
 `systemPromptSwap`) they sit as in the Chat Completions row above: three in the system content, one on the newest
 stable message. On the Messages API under `conversationAppend` the loaded-skills segment is fixed, so the marker
-before it is not needed: two in the system content (after the base prompt, at the end; while a picture rides the wire
-the base prompt's marker goes to the picture anchor, below) and two in the history — the
+before it is not needed: two in the system content (after the base prompt, at the end; with the picture anchor on, while a picture
+rides the wire the base prompt's marker goes to the anchor, below) and two in the history — the
 newest stable message and the one the previous call marked
 (`addPromptCacheBreakpointToPreviousCallsMessagesWireMessage()`; Anthropic looks an entry up only about 20 blocks back
 from a marker, and one step with many parallel calls adds more blocks than that). With the picture anchor off (the
