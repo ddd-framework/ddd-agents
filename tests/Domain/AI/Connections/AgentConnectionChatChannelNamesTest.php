@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Connections;
 
+use DDD\Domain\AI\Entities\Connections\Adapters\AgentConnectionChatPost;
 use DDD\Domain\AI\Entities\Connections\AgentConnection;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAddress;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAddresses;
@@ -14,8 +15,11 @@ use DDD\Domain\AI\Entities\Connections\AgentConnectionsConfiguration;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
+use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepPreview;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolRequiresOwnerConfirmation;
 use DDD\Domain\AI\Exceptions\Connections\AgentConnectionRefusedException;
 use DDD\Infrastructure\Untrusted\UnsafeNameCharacters;
+use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsChatMCPPackage;
 use DDD\Presentation\Mcp\Client\Connections\AgentConnectionsOverviewMCPPackage;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionChatPostRequestDto;
 use DDD\Presentation\Mcp\Client\Connections\Dtos\AgentConnectionChatThreadRequestDto;
@@ -25,6 +29,7 @@ use DDD\Tests\Agents\Support\Connections\ChannelNamesOverviewTestMCPPackage;
 use DDD\Tests\Agents\Support\Connections\InMemoryAgentConnectionsService;
 use DDD\Tests\Agents\Support\Connections\RecordingChatAgentConnectionOperationsService;
 use DDD\Tests\Agents\Support\UnitTestCase;
+use ReflectionMethod;
 
 /**
  * The released chat channels as name and id: `listConnections` names them (`chatChannels`) behind the gates of the
@@ -90,6 +95,43 @@ class AgentConnectionChatChannelNamesTest extends UnitTestCase
         self::assertSame('Post into #Sales channel', $postOperation->approvalSummary);
         self::assertSame(['#Sales channel'], $postOperation->recipientLabels);
         self::assertSame(['C-SALES'], $postOperation->recipients);
+    }
+
+    /** The owner's order is the consent only for a marked tool; the step stays the tool's own to ask. */
+    public function testAPostTakesTheOwnersOrderAndItsStepShowsTheWholeText(): void
+    {
+        $ownerConfirmationAttributes = (new ReflectionMethod(AgentConnectionsChatMCPPackage::class, 'postChatMessage'))->getAttributes(MCPToolRequiresOwnerConfirmation::class);
+        self::assertCount(1, $ownerConfirmationAttributes);
+        self::assertTrue($ownerConfirmationAttributes[0]->newInstance()->orderInMessageConsents);
+
+        $operationsService = $this->buildOperationsService(AgentConnectionPermission::LEVEL_SEND_WITH_APPROVAL);
+        $chatPackage = new ChannelNamesChatTestMCPPackage($this->buildConnection(), $operationsService);
+        $chatPostRequestDto = new AgentConnectionChatPostRequestDto();
+        $chatPostRequestDto->channelId = 'C-SALES';
+        $chatPostRequestDto->text = "Thanks!\n\nStill open: \"two\" orders – ä";
+        $chatPackage->postChatMessage($chatPostRequestDto, $this->buildCallProvenance('postChatMessage', self::OWN_CONVERSATION_ID));
+
+        $stepPreview = $operationsService->postedOperations[0]->stepPreview;
+        self::assertSame(AgentStepPreview::KIND_CHAT_POST, $stepPreview?->kind);
+        self::assertSame($chatPostRequestDto->text, $stepPreview->data['text']);
+        self::assertFalse($stepPreview->data['isTextCut']);
+        self::assertSame('#Sales channel', $stepPreview->data['channelLabel']);
+        self::assertSame('FAKE', $stepPreview->data['provider']);
+        self::assertStringContainsString('Team chat', $stepPreview->data['connectionName']);
+    }
+
+    public function testATextTooLongForThePreviewIsCutAndMarkedNeverDropped(): void
+    {
+        $chatPost = AgentConnectionChatPost::newInstance();
+        $chatPost->channelId = 'C-SALES';
+        $chatPost->text = str_repeat("ä\"\n", 9000);
+        $previewData = $chatPost->buildStepPreviewData('#Sales channel');
+
+        self::assertTrue($previewData['isTextCut']);
+        self::assertTrue(mb_check_encoding($previewData['text'], 'UTF-8'));
+        self::assertStringStartsWith($previewData['text'], $chatPost->text);
+        self::assertGreaterThan(5000, strlen($previewData['text']));
+        self::assertSame($previewData, AgentStepPreview::of(AgentStepPreview::KIND_CHAT_POST, $previewData)->data);
     }
 
     public function testThePostCardTakesTheWorkspaceNameEscapedElseTheId(): void

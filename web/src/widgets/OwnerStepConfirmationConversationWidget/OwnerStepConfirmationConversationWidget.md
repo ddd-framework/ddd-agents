@@ -104,6 +104,11 @@ Every value is data: shown as plain text, never as markdown or HTML, never loade
 (`EXECUTED`, not a trash) the item's `webViewLink` (https only) is offered as "Open at the provider", a plain link in a
 new tab.
 
+The package draws `CHAT_POST` (`ChatPostPreviewBody`), built by `AgentConnectionChatPost::buildStepPreviewData()`: the
+title names the channel ("Post into #support", or a reply in its thread), the body shows the whole text as plain text
+(`-preview-text`; `-preview-text-cut` when the server had to cut a very long one) and the file names (`-preview-files`),
+the button reads "Post". Its head sets `includesConsequence`, so the consequence line is left out.
+
 Test ids of the body (`owner-step-confirmation-widget-preview…`): the root `-preview`,
 `-preview-item` (the tile, or the list of a copy with `-preview-item-<index>` and `-preview-more`),
 `-preview-item-name`, `-preview-item-facts`, `-preview-from` / `-preview-to` (old and new name of a rename; the

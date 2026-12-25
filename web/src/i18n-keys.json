@@ -21355,6 +21355,16 @@
       "hint": "Admin forms, e.g. the dialog connecting a mailbox on the screen 'Connections': label of a network port number field next to a server host."
     },
     {
+      "key": "Post",
+      "defaultText": "Post",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/ChatPostPreviewBody/chat-post-preview.ts"
+      ],
+      "hint": "In the chat window of the AI assistant, proposed post into a Slack channel (a step the admin confirms with a button): label of the button that sends the post (a verb, infinitive). Informal admin voice, short; no gender forms."
+    },
+    {
       "key": "Post draft",
       "defaultText": "Post draft",
       "placeholders": [],
@@ -21374,6 +21384,18 @@
       "usedIn": [
         "src/admin/schedules/AgentScheduleOrderDraftPanel.tsx"
       ]
+    },
+    {
+      "key": "Post into %channel%",
+      "defaultText": "Post into %channel%",
+      "placeholders": [
+        "channel"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/ChatPostPreviewBody/chat-post-preview.ts"
+      ],
+      "hint": "In the chat window of the AI assistant, proposed post into a Slack channel (a step the admin confirms with a button): title of the step; %channel% is the channel name such as #support. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Post with approval",
@@ -23148,6 +23170,18 @@
         "src/widgets/WritingDraftConversationWidget/WritingDraftWidget/WritingDraftWidget.tsx"
       ],
       "hint": "In the assistant chat window of the admin (an AI assistant that answers admin users and shows its results as widgets): draft of a text the assistant wrote for the admin (mail, message, post), editable. Informal admin voice, short."
+    },
+    {
+      "key": "Reply in a thread of %channel%",
+      "defaultText": "Reply in a thread of %channel%",
+      "placeholders": [
+        "channel"
+      ],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/ChatPostPreviewBody/chat-post-preview.ts"
+      ],
+      "hint": "In the chat window of the AI assistant, proposed post into a Slack channel (a step the admin confirms with a button): title of the step when the post answers in a thread; %channel% is the channel name such as #support. Informal admin voice, short; no gender forms."
     },
     {
       "key": "Reply language",
@@ -31267,6 +31301,16 @@
         "src/admin/connections/mail-signatures/AgentConnectionMailSignatureDrawer.tsx"
       ],
       "hint": "Mail signature feature (chat widgets and the admin \"Signature\" drawer of a mail connection). Error toast."
+    },
+    {
+      "key": "The text is longer. Only its start is shown here.",
+      "defaultText": "The text is longer. Only its start is shown here.",
+      "placeholders": [],
+      "contexts": [],
+      "usedIn": [
+        "src/widgets/OwnerStepConfirmationConversationWidget/step-previews/ChatPostPreviewBody/ChatPostPreviewBody.tsx"
+      ],
+      "hint": "In the chat window of the AI assistant, proposed post into a Slack channel (a step the admin confirms with a button): note below a very long text that is cut. Informal admin voice, short; no gender forms."
     },
     {
       "key": "The text is longer; the rest is in the mailbox.",

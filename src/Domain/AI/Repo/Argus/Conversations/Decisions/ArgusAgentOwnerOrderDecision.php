@@ -180,7 +180,10 @@ class ArgusAgentOwnerOrderDecision extends ValueObject
                         . '` shows that its target belongs to it ("all open tickets about rejected rides" and the step names an open ticket '
                         . 'about a rejected ride); or the owner names several records or values that each stand on their own and the step '
                         . 'covers only some of them, because the rest is already done or not needed (the owner orders the alt texts of image 12 in English and '
-                        . 'French, the step writes only the French one of image 12); or the owner says yes to a proposal that names this target',
+                        . 'French, the step writes only the French one of image 12); or the OWNER line names a place (a channel, a folder, a list) by its '
+                        . 'everyday or shorter name and it is the only one of its kind there, also when a later order of the same line only says '
+                        . '"in the channel" or "there" ("read the support channel ... then post a thank-you in the channel" names the channel '
+                        . '#team-support); or the owner says yes to a proposal that names this target',
                     'false' => 'nothing names a target ("mach das" without a proposal before it); the named record or set is a different '
                         . 'one; the step reaches beyond what was named: more records, or a value nobody named (the owner orders French, '
                         . 'the step also writes German); the order is one change of two records that only holds together (swap the prices '

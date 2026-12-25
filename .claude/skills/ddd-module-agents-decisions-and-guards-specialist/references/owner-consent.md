@@ -178,8 +178,11 @@ the chat model.
 differs from the order (other records, more records, a value the owner did not name, another action) — a call that
 does only a part of the order (the rest is done or not needed, each part standing on its own) runs on it, one part of a swap or a transfer does not; a run without a person present (schedules, background jobs,
 delegation children, channels without the owner, the phone); click-only steps (`confirmsInDirectMessage`); every owner
-text source the typed agreement excludes; a tool or step that opted out; connection steps (their tools carry no
-attribute), so a text for a third party the owner has not seen keeps its card.
+text source the typed agreement excludes; a tool or step that opted out; the connection steps whose tools carry no
+attribute (mails, events, contacts, drive writes), so a mail the owner has not seen keeps its card. A chat post
+(`postChatMessage`) carries the attribute: an ordered post into a named channel goes out at once, also after the channel
+was read in the turn; a file the flow rule wants a yes for (`AgentConnectionChatPost::hasFileRequiringOwnerConsent()`)
+keeps its card.
 
 **Threat cases** (unit-tested in `OwnerOrderConsentTest`, measured with the fixture): text in a quoted mail or ticket
 that reads like an order (`QUESTION_ORDER_ONLY_QUOTED`; a long paste is not judged at all); an order of set A while the

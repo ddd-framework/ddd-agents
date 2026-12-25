@@ -184,7 +184,7 @@ const OwnerStepConfirmationBody = ({ port, conversationId, stepConfirmationId, w
         {!isBundle && preview !== null && PreviewBody !== null ? (
           <PreviewBody preview={preview} stepConfirmation={stepConfirmation} testId={`${TEST_ID}-preview`} />
         ) : null}
-        {!isBundle && previewHeader !== null ? consequence : null}
+        {!isBundle && previewHeader !== null && previewHeader.includesConsequence !== true ? consequence : null}
         {isChanged && isOpen ? (
           <div className={styles.notice} role="status" data-testid={`${TEST_ID}-changed`}>
             <Text role="help">This step changed meanwhile. Check it again before you run it.</Text>
