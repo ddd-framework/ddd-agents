@@ -118,6 +118,19 @@ agent checks the value (`AgentWireConfiguration::resolveWireApiOfCatalogValue()`
 direct OpenRouter egress, so under `DEV_AI_AGENT_EGRESS=litellm` every model speaks Chat Completions. Details:
 `ddd-module-agents-context-specialist` (prompt-cache-and-stable-prefix, sections 3 and 5a).
 
+**A model served by an alternative to OpenRouter.** When the host names a provider that follows the same standard
+(OpenAI-compatible Chat Completions) in `AI.modelCalls.providers` of mgamadeus/ddd-ai and the model's catalog row names
+it (`modelCallProvider`, `modelCallProviderModelId`), every model call of the agent with that model goes to the
+provider: agent turns, compaction, summaries, memory extraction and reconcile, language detection, search rerank and
+the other side calls (all declare the direct OpenRouter Chat Completions endpoint, which ddd-ai replaces). For an agent
+turn, `ArgusAIAgentConversation::targetsDirectOpenRouterEgress()` answers false for such a model, so a `responses` or
+`messages` catalog value falls back to Chat Completions (a run settings' row naming one is refused as for a proxy), the
+carried reasoning is off by default and `reasoning_details` is never sent, no OpenRouter `provider` block, no
+`reasoning.context` and no Anthropic cache markers go out, and the reasoning effort takes the provider's
+`reasoningFormat`. The cost is the provider's `usage.cost`, else the catalog price. A model naming an unknown provider
+fails when its wire is resolved, with the configured names. Without `providers` nothing changes. Keys and errors: skill
+`ddd-module-ai-specialist` › "Alternatives to OpenRouter".
+
 ### `agentPersona.php`
 
 | Key | Meaning |

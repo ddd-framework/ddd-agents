@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Support configurable alternatives to OpenRouter that follow the same standard.** With mgamadeus/ddd-ai 4.9.0 a
+  host names OpenAI-compatible providers in `AI.modelCalls.providers` and a catalog row names its provider
+  (`modelCallProvider`, `modelCallProviderModelId`). Every model call of the agent with such a model goes to that
+  provider: agent turns, compaction, summaries, memory, language detection, search rerank and the other side calls. An
+  agent turn of such a model speaks Chat Completions (`ArgusAIAgentConversation::targetsDirectOpenRouterEgress()` is
+  false for it, so a `responses` or `messages` catalog value falls back), sends no carried `reasoning_details`, no
+  OpenRouter `provider` block, no `reasoning.context` and no Anthropic cache markers, and sends the reasoning effort in
+  the provider's `reasoningFormat`. The cost is the provider's `usage.cost`, else the catalog price. Without
+  `providers` every request is byte-identical to before. Requires `mgamadeus/ddd-ai` ^4.9.0. No host step.
+
 ## 3.31.4 (2026-12-25)
 
 ### Fixed

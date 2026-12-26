@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Repo\Argus\Conversations;
 
+use DDD\Domain\AI\Entities\ModelCalls\ModelCallProvider;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentApplicationWording;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentModelInput;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentPersonaNames;
@@ -228,9 +229,17 @@ class ArgusAIAgentConversation extends ArgusAIConversation
         return static::$providerOrderOverrideStatic !== null;
     }
 
-    /** Whether this egress talks to openrouter.ai directly (not the LiteLLM proxy) — the Responses API needs it. */
+    /**
+     * Whether this egress talks to openrouter.ai directly (not the LiteLLM proxy) — the Responses API needs it. False
+     * for a model a configured alternative to OpenRouter serves (`AI.modelCalls.providers`, catalog `modelCallProvider`):
+     * such a model speaks Chat Completions to its provider, so a Responses or Messages catalog value falls back. The
+     * model is resolved first; a model naming an unknown provider fails here with the configured names.
+     */
     public function targetsDirectOpenRouterEgress(): bool
     {
+        if ($this->findModelCallProviderOfAIModel($this->getAIModel()) !== null) {
+            return false;
+        }
         return $this->loadEndpointTargetsOpenRouterDirect();
     }
 
@@ -683,7 +692,14 @@ class ArgusAIAgentConversation extends ArgusAIConversation
             $agentWireRequestParameters->responseFormat = ['type' => 'json_object'];
         }
         if ($argusLanguageModel?->reasoningEffort !== null && $aiModel->isReasoningModel) {
-            if ($this->loadEndpointTargetsOpenRouter()) {
+            $modelCallProvider = $this->getModelCallProviderOfLoad();
+            if ($modelCallProvider !== null) {
+                // a configured provider takes the effort in the format its entry names (or none)
+                if ($modelCallProvider->reasoningFormat !== ModelCallProvider::REASONING_FORMAT_NONE) {
+                    $agentWireRequestParameters->reasoningEffort = $argusLanguageModel->reasoningEffort;
+                    $agentWireRequestParameters->reasoningEffortAsReasoningObject = $modelCallProvider->reasoningFormat === ModelCallProvider::REASONING_FORMAT_REASONING_OBJECT;
+                }
+            } elseif ($this->loadEndpointTargetsOpenRouter()) {
                 $agentWireRequestParameters->reasoningEffort = $argusLanguageModel->reasoningEffort;
                 $agentWireRequestParameters->reasoningEffortAsReasoningObject = true;
             } elseif ($aiModel->vendor === AIModel::VENDOR_OPENAI) {
@@ -2310,6 +2326,8 @@ class ArgusAIAgentConversation extends ArgusAIConversation
             return $this->withStoredMessagesWireAnswerOfStep($assistantEntry, $stepMarkerRow);
         }
         if ($this->agentWireConfiguration === null || !$this->agentWireConfiguration->carriesPreviousReasoning()
+            // `reasoning_details` is OpenRouter's field: a configured provider gets no carried reasoning
+            || $this->getModelCallProviderOfLoad() !== null
             // a console provider order replaced the OpenAI pin of this call: its reasoning items stay off the wire
             || (static::hasConsoleProviderOrder() && $this->getAIModel()?->vendor === AIModel::VENDOR_OPENAI && $this->loadEndpointTargetsOpenRouterDirect())
             || ($this->agentWireConfiguration->carriesOnlyTheCurrentTurnsReasoning() && !$stepIsInTheCurrentTurn)
