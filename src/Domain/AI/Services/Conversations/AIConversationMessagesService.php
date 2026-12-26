@@ -79,6 +79,10 @@ use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessages;
 use DDD\Domain\AI\Traits\Conversations\AITraceLogTrait;
 use DDD\Domain\AI\MessageHandlers\AIConversationMessageEmbeddingMessage;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineEntityRegistry;
+use DDD\Domain\AI\Entities\Conversations\Privacy\AIConversationContentFields;
+use DDD\Domain\AI\Exceptions\Conversations\AIConversationContentLockedException;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\Base\Entities\QueryOptions\SelectOptions;
 use DDD\Infrastructure\Cache\Cache;
 use DDD\Domain\Base\Repo\DB\Dialect\Json\JsonPath;
@@ -204,7 +208,56 @@ class AIConversationMessagesService extends EntitiesService
         if (!isset($message->id) || !isset($message->toolCall)) {
             return;
         }
-        $message->updatePartialIgnoringRights(...(isset($message->status) ? ['toolCall', 'status'] : ['toolCall']));
+        $this->writeToolCallColumnOfRow($message, isset($message->status));
+    }
+
+    /**
+     * The partial write of a row's `toolCall` column (and its `status` with `$withStatus`). An open conversation writes
+     * through {@see \DDD\Domain\Base\Entities\Entity::updatePartialIgnoringRights()}; a private one writes the column
+     * encoded for the row's conversation ({@see AIConversationContentCodecService::encodeJsonDocument()}: tool name,
+     * status and lease stay plain) in one UPDATE by id, sets `updated` and forgets the row in the entity registry, as the
+     * partial write does. The loaded call stays plain in memory.
+     *
+     * @throws AIConversationContentLockedException the conversation is private and locked
+     * @throws \Doctrine\DBAL\Exception
+     */
+    protected function writeToolCallColumnOfRow(AIConversationMessage $message, bool $withStatus): void
+    {
+        $rowConversationId = $message->aiConversationId ?? $this->findConversationIdOfStoredRow((int)$message->id);
+        if ($rowConversationId === null || !$this->contentCodecService()->isConversationContentPrivate((int)$rowConversationId)) {
+            $message->updatePartialIgnoringRights(...($withStatus ? ['toolCall', 'status'] : ['toolCall']));
+            return;
+        }
+        $storedToolCall = $this->contentCodecService()->encodeJsonDocument(
+            (int)$rowConversationId,
+            json_encode($message->toolCall->mapToRepository(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+            AIConversationContentFields::MESSAGE_TOOL_CALL
+        );
+        $parameters = ['toolCall' => $storedToolCall, 'id' => (int)$message->id];
+        $statusSql = '';
+        if ($withStatus) {
+            $statusSql = ', `status` = :status';
+            $parameters['status'] = $message->status;
+        }
+        EntityManagerFactory::getInstance()->getConnection()->executeStatement(
+            'UPDATE `' . DBAIConversationMessageModel::getTableName() . '` SET `toolCall` = :toolCall' . $statusSql
+            . ', `updated` = ' . EntityManagerFactory::getDialect()->now() . ' WHERE `id` = :id',
+            $parameters
+        );
+        // as the partial write: a model of the row an earlier query hydrated is detached, the registry forgets the row
+        $messageRepoClassInstance = AIConversationMessage::getRepoClassInstance();
+        try {
+            $entityManager = EntityManagerFactory::getInstance();
+            $ormModelClass = $messageRepoClassInstance::BASE_ORM_MODEL;
+            $rootOrmModelClass = $entityManager->getClassMetadata($ormModelClass)->rootEntityName ?: $ormModelClass;
+            $managedOrmInstance = $entityManager->getUnitOfWork()->tryGetById(['id' => (int)$message->id], $rootOrmModelClass);
+            if (is_object($managedOrmInstance)) {
+                $entityManager->detach($managedOrmInstance);
+            }
+        } catch (\Throwable) {
+            // the write happened; a metadata lookup that cannot resolve the class never fails it
+        }
+        DoctrineEntityRegistry::getInstance()->forgetEntity($messageRepoClassInstance::class, (int)$message->id);
     }
 
     /**
@@ -243,7 +296,7 @@ class AIConversationMessagesService extends EntitiesService
         $sqlDialect = EntityManagerFactory::getDialect();
         $storedToolCallOutcome = EntityManagerFactory::getInstance()->getConnection()->fetchAssociative(
             'SELECT ' . $sqlDialect->jsonText('`toolCall`', JsonPath::fromKeys('status')) . ' AS `status`, '
-            . $sqlDialect->jsonText('`toolCall`', JsonPath::fromKeys('result')) . ' AS `result`'
+            . $sqlDialect->jsonText('`toolCall`', JsonPath::fromKeys('result')) . ' AS `result`, `aiConversationId`'
             . ' FROM `' . DBAIConversationMessageModel::getTableName() . '` WHERE `id` = :id AND `toolCall` IS NOT NULL',
             ['id' => $messageId]
         );
@@ -252,6 +305,10 @@ class AIConversationMessagesService extends EntitiesService
         }
         $storedStatus = $storedToolCallOutcome['status'] ?? null;
         $storedResult = $storedToolCallOutcome['result'] ?? null;
+        // the result of a private conversation is stored encoded: decoded for its conversation
+        if (is_string($storedResult) && is_numeric($storedToolCallOutcome['aiConversationId'] ?? null)) {
+            $storedResult = $this->contentCodecService()->decodeText((int)$storedToolCallOutcome['aiConversationId'], $storedResult, AIConversationContentFields::MESSAGE_TOOL_CALL);
+        }
         return ToolCallStoredOutcome::forStatusAndResult(
             is_string($storedStatus) && $storedStatus !== '' ? $storedStatus : null,
             is_string($storedResult) ? $storedResult : null
@@ -360,6 +417,13 @@ class AIConversationMessagesService extends EntitiesService
             return false;
         }
         $childKey = (string)$childConversation->id;
+        $storedSlice = (string)json_encode([$childKey => $childConversation->buildDelegationResultSlice()->toStoredSlice()], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        // the slice lands on the parent's row: encoded for the row's conversation before it is merged
+        $rowConversationId = $this->findConversationIdOfStoredRow((int)$delegateMessageId);
+        if ($rowConversationId === null) {
+            return false;
+        }
+        $storedSlice = (string)$this->contentCodecService()->encodeJsonDocument($rowConversationId, $storedSlice, AIConversationContentFields::MESSAGE_DELEGATION_RESULTS);
         // jsonType() answers SQL NULL only for a key the document does not carry (and for a row without a document)
         $sqlDialect = EntityManagerFactory::getDialect();
         return (int)EntityManagerFactory::getInstance()->getConnection()->executeStatement(
@@ -367,7 +431,7 @@ class AIConversationMessagesService extends EntitiesService
             . ' SET `delegationResults` = ' . $sqlDialect->jsonUpdate('`delegationResults`')->mergePatch(':slice')->toSql()
             . ' WHERE `id` = :id AND ' . $sqlDialect->jsonType('`delegationResults`', JsonPath::fromKeys()->withParameter(':childKey')) . ' IS NULL',
             [
-                'slice' => (string)json_encode([$childKey => $childConversation->buildDelegationResultSlice()->toStoredSlice()], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                'slice' => $storedSlice,
                 'id' => (int)$delegateMessageId,
                 'childKey' => $childKey,
             ]
@@ -411,6 +475,11 @@ class AIConversationMessagesService extends EntitiesService
             return false;
         }
         $toolCallJson = json_encode($message->toolCall->mapToRepository(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        // the whole column of a private conversation is written encoded (its control keys stay plain for the guards)
+        $rowConversationId = $message->aiConversationId ?? $this->findConversationIdOfStoredRow((int)$message->id);
+        if ($rowConversationId !== null) {
+            $toolCallJson = $this->contentCodecService()->encodeJsonDocument((int)$rowConversationId, $toolCallJson, AIConversationContentFields::MESSAGE_TOOL_CALL);
+        }
         $sqlDialect = EntityManagerFactory::getDialect();
         $affectedRows = (int)EntityManagerFactory::getInstance()->getConnection()->executeStatement(
             'UPDATE `' . DBAIConversationMessageModel::getTableName() . '`'
@@ -506,6 +575,12 @@ class AIConversationMessagesService extends EntitiesService
             return false;
         }
         $storedEndedRun = $endedRun->mapToRepository();
+        // the end texts (verdict, failure detail) of a private conversation are written encoded for the row's conversation
+        $rowConversationId = $this->findConversationIdOfStoredRow($delegateCallMessageId);
+        if ($rowConversationId === null) {
+            return false;
+        }
+        $rowIsContentPrivate = $this->contentCodecService()->isConversationContentPrivate($rowConversationId);
         $sqlDialect = EntityManagerFactory::getDialect();
         $subAgentRecordWrite = $sqlDialect->jsonUpdate('`delegationResults`');
         $statementParameters = [
@@ -520,7 +595,10 @@ class AIConversationMessagesService extends EntitiesService
             // every end field is bound as its own JSON value, so a string, a number and a null keep their JSON type
             $endFieldParameterName = 'ended' . ucfirst($endFieldName);
             $subAgentRecordWrite->set(self::buildSubAgentRunPath($endedRun->runNumber, $endFieldName), ':' . $endFieldParameterName, JsonValueKind::JSON);
-            $statementParameters[$endFieldParameterName] = json_encode($storedEndedRun[$endFieldName], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            $storedEndFieldValue = $rowIsContentPrivate
+                ? $this->contentCodecService()->encodeJsonPathValue($rowConversationId, $storedEndedRun[$endFieldName], AIConversationContentFields::MESSAGE_DELEGATION_RESULTS, $endFieldName)
+                : $storedEndedRun[$endFieldName];
+            $statementParameters[$endFieldParameterName] = json_encode($storedEndFieldValue, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         }
         return (int)EntityManagerFactory::getInstance()->getConnection()->executeStatement(
             'UPDATE `' . DBAIConversationMessageModel::getTableName() . '` SET `delegationResults` = ' . $subAgentRecordWrite->toSql()
@@ -603,6 +681,16 @@ class AIConversationMessagesService extends EntitiesService
         if ($previousRunNumber < 1 || !$continuationRun->isQueued()) {
             return false;
         }
+        // the opening message of a private conversation is written encoded for the row's conversation
+        $rowConversationId = $this->findConversationIdOfStoredRow($delegateCallMessageId);
+        if ($rowConversationId === null) {
+            return false;
+        }
+        $storedContinuationRun = (string)$this->contentCodecService()->encodeJsonDocument(
+            $rowConversationId,
+            json_encode($continuationRun->mapToRepository(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            AIConversationContentFields::MESSAGE_DELEGATION_RESULTS
+        );
         $sqlDialect = EntityManagerFactory::getDialect();
         $continuationRunPath = self::buildSubAgentRunPath($continuationRun->runNumber, null);
         $subAgentRecordWriteSql = $sqlDialect->jsonUpdate('`delegationResults`')
@@ -616,7 +704,7 @@ class AIConversationMessagesService extends EntitiesService
             . ' AND ' . $sqlDialect->jsonType('`delegationResults`', $continuationRunPath) . ' IS NULL',
             [
                 'continuationRunNumber' => $continuationRun->runNumber,
-                'continuationRun' => json_encode($continuationRun->mapToRepository(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                'continuationRun' => $storedContinuationRun,
                 'id' => $delegateCallMessageId,
                 'runNumber' => (string)$previousRunNumber,
                 'recordedEndStatuses' => DelegationSubAgentRun::RECORDED_RUN_END_STATUSES,
@@ -672,10 +760,12 @@ class AIConversationMessagesService extends EntitiesService
             ['conversationId' => (int)$parentConversation->id, 'delegateName' => DelegateTool::NAME]
         );
         foreach (array_reverse($delegateCallRows) as $delegateCallRow) {
+            // the columns of a private conversation are stored encoded: decoded for the parent conversation
+            $storedToolCall = $this->decodeStoredJsonColumn((int)$parentConversation->id, $delegateCallRow['toolCall'] ?? null, AIConversationContentFields::MESSAGE_TOOL_CALL);
             $delegateCallMessage = $this->buildDelegateCallMessageFromStoredColumns(
                 (int)$delegateCallRow['id'],
-                is_string($delegateCallRow['toolCall'] ?? null) ? json_decode($delegateCallRow['toolCall'], true, 512, JSON_THROW_ON_ERROR) : null,
-                is_string($delegateCallRow['delegationResults'] ?? null) ? json_decode($delegateCallRow['delegationResults'], true, 512, JSON_THROW_ON_ERROR) : null
+                is_array($storedToolCall) ? $storedToolCall : null,
+                $this->decodeStoredJsonColumn((int)$parentConversation->id, $delegateCallRow['delegationResults'] ?? null, AIConversationContentFields::MESSAGE_DELEGATION_RESULTS)
             );
             foreach ($delegateCallMessage->delegationResults->buildSubAgentRecords($delegateCallMessage)->getElements() as $delegationSubAgentRecord) {
                 $delegationSubAgentRecords->add($delegationSubAgentRecord);
@@ -720,13 +810,23 @@ class AIConversationMessagesService extends EntitiesService
     {
         $delegationResults = new DelegationResults();
         $delegationResults->subAgent = $delegationSubAgentRecord;
+        // the record's task and label of a private conversation are written encoded for the row's conversation
+        $rowConversationId = $this->findConversationIdOfStoredRow($delegateCallMessageId);
+        if ($rowConversationId === null) {
+            return false;
+        }
+        $storedRecord = (string)$this->contentCodecService()->encodeJsonDocument(
+            $rowConversationId,
+            json_encode($delegationResults->mapToRepository(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            AIConversationContentFields::MESSAGE_DELEGATION_RESULTS
+        );
         return (int)EntityManagerFactory::getInstance()->getConnection()->executeStatement(
             'UPDATE `' . DBAIConversationMessageModel::getTableName() . '`'
             . ' SET `delegationResults` = :storedRecord'
             . ' WHERE `id` = :id AND (`delegationResults` IS NULL OR '
             . EntityManagerFactory::getDialect()->jsonLength('`delegationResults`', JsonPath::fromKeys()) . ' = 0)',
             [
-                'storedRecord' => json_encode($delegationResults->mapToRepository(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                'storedRecord' => $storedRecord,
                 'id' => $delegateCallMessageId,
             ]
         ) === 1;
@@ -951,10 +1051,13 @@ class AIConversationMessagesService extends EntitiesService
         if ($delegateCallRow === false) {
             return null;
         }
+        // the columns of a private conversation are stored encoded: decoded for the row's conversation
+        $rowConversationId = $delegateCallRow['aiConversationId'] !== null ? (int)$delegateCallRow['aiConversationId'] : null;
+        $storedToolCall = $this->decodeStoredJsonColumn($rowConversationId, $delegateCallRow['toolCall'] ?? null, AIConversationContentFields::MESSAGE_TOOL_CALL);
         $delegateCallMessage = $this->buildDelegateCallMessageFromStoredColumns(
             (int)$delegateCallRow['id'],
-            is_string($delegateCallRow['toolCall'] ?? null) ? json_decode($delegateCallRow['toolCall'], true, 512, JSON_THROW_ON_ERROR) : null,
-            is_string($delegateCallRow['delegationResults'] ?? null) ? json_decode($delegateCallRow['delegationResults'], true, 512, JSON_THROW_ON_ERROR) : null
+            is_array($storedToolCall) ? $storedToolCall : null,
+            $this->decodeStoredJsonColumn($rowConversationId, $delegateCallRow['delegationResults'] ?? null, AIConversationContentFields::MESSAGE_DELEGATION_RESULTS)
         );
         $delegateCallMessage->aiConversationId = $delegateCallRow['aiConversationId'] !== null ? (int)$delegateCallRow['aiConversationId'] : null;
         return $delegateCallMessage;
@@ -1037,6 +1140,12 @@ class AIConversationMessagesService extends EntitiesService
         $embeddingsService = DDDService::instance()->getService(AIConversationMessageEmbeddingsService::class);
         if (!$embeddingsService->isEmbeddable($message)) {
             $this->aiTrace('embedding.skipped', ['messageId' => $message->id ?? null, 'reason' => 'not a recall unit (non-TEXT / empty / unpersisted)']);
+            return false;
+        }
+        // a private conversation records nothing beside its messages: no embedding (asked by id, never of a stand-in)
+        $messageConversationId = $message->aiConversationId ?? $this->findConversationIdOfStoredRow((int)$message->id);
+        if ($messageConversationId !== null && $this->contentCodecService()->isConversationContentPrivate((int)$messageConversationId)) {
+            $this->aiTrace('embedding.skipped', ['messageId' => $message->id, 'reason' => 'private conversation']);
             return false;
         }
         if ($async) {
@@ -1429,9 +1538,12 @@ class AIConversationMessagesService extends EntitiesService
         $entitySetRepoClassInstance = $this->getEntitySetRepoClassInstance();
         $baseModelAlias = $entitySetRepoClassInstance::getBaseModelAlias();
         $queryBuilder = $entitySetRepoClassInstance::createQueryBuilder();
-        // one LIKE per marker the syntax parsers declare: a new syntax extends the preselection itself
-        $blockMarkerConditions = [];
-        foreach (WidgetBlocks::getMessageTextMarkers() as $markerPosition => $messageTextMarker) {
+        // one LIKE per marker the syntax parsers declare: a new syntax extends the preselection itself. The text of a
+        // private conversation is stored encoded and no LIKE matches it: its assistant rows are read whole and
+        // narrowed by the markers of their decoded text below.
+        $isContentPrivate = $this->contentCodecService()->isConversationContentPrivate((int)$aiConversation->id);
+        $blockMarkerConditions = $isContentPrivate ? ['1 = 1'] : [];
+        foreach ($isContentPrivate ? [] : WidgetBlocks::getMessageTextMarkers() as $markerPosition => $messageTextMarker) {
             $blockMarkerConditions[] = "$baseModelAlias.message LIKE :blockMarker$markerPosition";
             $queryBuilder->setParameter('blockMarker' . $markerPosition, '%' . addcslashes($messageTextMarker, '%_\\') . '%');
         }
@@ -1452,7 +1564,43 @@ class AIConversationMessagesService extends EntitiesService
             ->orderBy("$baseModelAlias.indexInConversation", 'DESC')
             ->setMaxResults(self::CONTEXT_MESSAGE_WINDOW * self::MAX_CONTEXT_WINDOWS);
         $newestFirstRows = $this->findMessagesWithColumnProfile($queryBuilder, AIConversationMessage::OWNER_TEXT_LOAD_COLUMNS);
-        return $this->rebuildChronologicalMessageSet(array_reverse($newestFirstRows?->getElements() ?? []));
+        $newestFirstElements = $newestFirstRows?->getElements() ?? [];
+        if ($isContentPrivate) {
+            $newestFirstElements = $this->filterAssistantRowsCarryingBlockMarker($aiConversation, $newestFirstElements);
+        }
+        return $this->rebuildChronologicalMessageSet(array_reverse($newestFirstElements));
+    }
+
+    /**
+     * Of the rows of a private conversation's widget read, the assistant rows whose DECODED text carries a block marker
+     * ({@see WidgetBlocks::getMessageTextMarkers()}) and every other row: the narrowing the LIKE preselection does for an
+     * open conversation.
+     *
+     * @param AIConversationMessage[] $messageRows
+     * @return AIConversationMessage[]
+     * @throws AIConversationContentLockedException
+     */
+    protected function filterAssistantRowsCarryingBlockMarker(AIConversation $aiConversation, array $messageRows): array
+    {
+        $messageTextMarkers = WidgetBlocks::getMessageTextMarkers();
+        $keptRows = [];
+        foreach ($messageRows as $messageRow) {
+            $isOwnerReactionRow = (($messageRow->messageType ?? null) === AIConversationMessage::MESSAGE_TEXT && ($messageRow->authorType ?? null) === AIConversationMessage::AUTHOR_USER)
+                || (($messageRow->messageType ?? null) === AIConversationMessage::MESSAGE_SIGNAL
+                    && in_array($messageRow->signalSource ?? null, ConversationSignalSources::getValuesThatAreOwnerAuthored(), true));
+            if (($messageRow->role ?? null) !== AIConversationMessage::ROLE_ASSISTANT || $isOwnerReactionRow) {
+                $keptRows[] = $messageRow;
+                continue;
+            }
+            $decodedText = (string)$this->contentCodecService()->decodeText((int)$aiConversation->id, isset($messageRow->message) ? (string)$messageRow->message : null, AIConversationContentFields::MESSAGE_TEXT);
+            foreach ($messageTextMarkers as $messageTextMarker) {
+                if (str_contains($decodedText, $messageTextMarker)) {
+                    $keptRows[] = $messageRow;
+                    break;
+                }
+            }
+        }
+        return $keptRows;
     }
 
     /**
@@ -2975,7 +3123,7 @@ class AIConversationMessagesService extends EntitiesService
             return null;
         }
         $injectionScreeningVerdict->applyTo($currentToolCall);
-        $currentCallMessage->updatePartialIgnoringRights('toolCall');
+        $this->writeToolCallColumnOfRow($currentCallMessage, false);
         return $currentToolCall;
     }
 
@@ -3586,6 +3734,48 @@ class AIConversationMessagesService extends EntitiesService
     }
 
     /** The realtime service the widget row's tick goes through (the seam the tests override). */
+    /** The codec every content text of a private conversation passes where this service writes or reads it by raw SQL */
+    protected function contentCodecService(): AIConversationContentCodecService
+    {
+        /** @var AIConversationContentCodecService $aIConversationContentCodecService */
+        $aIConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        return $aIConversationContentCodecService;
+    }
+
+    /**
+     * The conversation a stored row belongs to (`aiConversationId`): the codec keys the content of a row by it, so a
+     * writer that holds only the row's id encodes for the row's conversation. Null when the row is gone.
+     *
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function findConversationIdOfStoredRow(int $messageId): ?int
+    {
+        $aiConversationId = EntityManagerFactory::getInstance()->getConnection()->fetchOne(
+            'SELECT `aiConversationId` FROM `' . DBAIConversationMessageModel::getTableName() . '` WHERE `id` = :id',
+            ['id' => $messageId]
+        );
+        return is_numeric($aiConversationId) ? (int)$aiConversationId : null;
+    }
+
+    /**
+     * A stored JSON column decoded for its conversation ({@see AIConversationContentCodecService::decodeJsonDocument()}),
+     * then parsed to arrays; null for a column that is not a string.
+     *
+     * @return mixed the parsed document
+     * @throws AIConversationContentLockedException an encoded value of a locked conversation
+     * @throws \JsonException
+     */
+    protected function decodeStoredJsonColumn(?int $aiConversationId, mixed $storedJson, string $contentField): mixed
+    {
+        if (!is_string($storedJson)) {
+            return null;
+        }
+        if ($aiConversationId !== null) {
+            $storedJson = (string)$this->contentCodecService()->decodeJsonDocument($aiConversationId, $storedJson, $contentField);
+        }
+        return json_decode($storedJson, true, 512, JSON_THROW_ON_ERROR);
+    }
+
     protected function realtimeSignalService(): AIConversationRealtimeSignalService
     {
         /** @var AIConversationRealtimeSignalService $aIConversationRealtimeSignalService */
@@ -3691,12 +3881,18 @@ class AIConversationMessagesService extends EntitiesService
             ['toolCallIds' => \Doctrine\DBAL\ArrayParameterType::STRING]
         );
         $toolCallResultsByMessageId = [];
+        $aIConversationContentCodecService = $this->contentCodecService();
         foreach ($storedCallRows as $storedCallRow) {
+            // the result and the bindable result of a private conversation are stored encoded: decoded here
+            $storedResult = is_string($storedCallRow['toolCallResult'] ?? null) && $storedCallRow['toolCallResult'] !== 'null' ? $storedCallRow['toolCallResult'] : null;
+            $storedBindableResult = is_string($storedCallRow['bindableResult'] ?? null)
+                ? $aIConversationContentCodecService->decodeJsonDocument((int)$conversation->id, $storedCallRow['bindableResult'], AIConversationContentFields::MESSAGE_TOOL_CALL)
+                : null;
             $toolCallResultsByMessageId[(int)$storedCallRow['id']] = ComposedViewToolCallResult::fromStoredValues(
                 (string)$storedCallRow['toolCallId'],
                 is_string($storedCallRow['toolCallStatus'] ?? null) ? $storedCallRow['toolCallStatus'] : null,
-                is_string($storedCallRow['toolCallResult'] ?? null) && $storedCallRow['toolCallResult'] !== 'null' ? $storedCallRow['toolCallResult'] : null,
-                is_string($storedCallRow['bindableResult'] ?? null) ? (json_decode($storedCallRow['bindableResult'], true) ?: null) : null,
+                $aIConversationContentCodecService->decodeText((int)$conversation->id, $storedResult, AIConversationContentFields::MESSAGE_TOOL_CALL),
+                is_string($storedBindableResult) ? (json_decode($storedBindableResult, true) ?: null) : null,
                 ($storedCallRow['injectionScreening'] ?? null) === ToolCall::INJECTION_SCREENING_REMOVED
             );
         }
@@ -3955,7 +4151,7 @@ class AIConversationMessagesService extends EntitiesService
                 if ($waitingSignal !== null
                     && (!$mergeOnlyIdenticalText || $waitingSignal->hasSameTextIgnoringSurroundingWhitespace((string)($signalMessage->message ?? '')))
                     && ($waitingSignal->message === (string)($signalMessage->message ?? '')
-                        || $this->replaceTextOfSignalWaitingForRunningTurn($waitingSignal->messageId, (string)($signalMessage->message ?? '')))
+                        || $this->replaceTextOfSignalWaitingForRunningTurn($waitingSignal->messageId, (string)($signalMessage->message ?? ''), (int)$conversation->id))
                 ) {
                     $signalMessage->id = $waitingSignal->messageId;
                     $signalMessage->indexInConversation = $waitingSignal->indexInConversation;
@@ -4080,26 +4276,38 @@ class AIConversationMessagesService extends EntitiesService
         if ($waitingSignalRow === false) {
             return null;
         }
+        // the text of a private conversation is stored encoded: the caller compares and merges the decoded text
         return AIConversationWaitingSignal::forMessageRow(
             (int)$waitingSignalRow['id'],
             (int)$waitingSignalRow['indexInConversation'],
-            (string)($waitingSignalRow['message'] ?? '')
+            (string)$this->contentCodecService()->decodeText((int)$conversation->id, (string)($waitingSignalRow['message'] ?? ''), AIConversationContentFields::MESSAGE_TEXT)
         );
     }
 
     /**
      * Compare-and-set: the waiting signal row takes the new text only while it is still WAITING. Returns whether it
      * did (0 affected rows = a loop read it meanwhile — the caller appends a new row instead). Called with a text
-     * other than the one the row holds: MariaDB reports no affected row for a write that changes nothing.
+     * other than the one the row holds: MariaDB reports no affected row for a write that changes nothing. The text of a
+     * private conversation is written encoded for the row's conversation (`$aiConversationId`, read from the row when
+     * the caller does not name it).
      *
      * @throws \Doctrine\DBAL\Exception
+     * @throws AIConversationContentLockedException the conversation is private and locked
      */
-    public function replaceTextOfSignalWaitingForRunningTurn(int $messageId, string $signalText): bool
+    public function replaceTextOfSignalWaitingForRunningTurn(int $messageId, string $signalText, ?int $aiConversationId = null): bool
     {
+        $aiConversationId ??= $this->findConversationIdOfStoredRow($messageId);
+        if ($aiConversationId === null) {
+            return false;
+        }
         return (int)EntityManagerFactory::getInstance()->getConnection()->executeStatement(
             'UPDATE `' . DBAIConversationMessageModel::getTableName() . '`'
             . ' SET `message` = :signalText WHERE `id` = :id AND `status` = :pending',
-            ['signalText' => $signalText, 'id' => $messageId, 'pending' => AIConversationMessage::STATUS_PENDING]
+            [
+                'signalText' => $this->contentCodecService()->encodeText($aiConversationId, $signalText, AIConversationContentFields::MESSAGE_TEXT),
+                'id' => $messageId,
+                'pending' => AIConversationMessage::STATUS_PENDING,
+            ]
         ) === 1;
     }
 
@@ -4206,7 +4414,8 @@ class AIConversationMessagesService extends EntitiesService
                 $readSignal->indexInConversation = (int)$waitingSignalRow['indexInConversation'];
                 $readSignal->messageType = AIConversationMessage::MESSAGE_SIGNAL;
                 $readSignal->signalSource = (string)$waitingSignalRow['signalSource'];
-                $readSignal->message = (string)$waitingSignalRow['message'];
+                // the text of a private conversation is stored encoded: the loop reads the decoded text
+                $readSignal->message = (string)$this->contentCodecService()->decodeText((int)$conversation->id, (string)$waitingSignalRow['message'], AIConversationContentFields::MESSAGE_TEXT);
                 $readSignal->status = AIConversationMessage::STATUS_COMPLETED;
                 $readSignals[] = $readSignal;
             }
@@ -4248,6 +4457,10 @@ class AIConversationMessagesService extends EntitiesService
             ],
             ['replaySources' => ArrayParameterType::STRING]
         );
+        // the texts of a private conversation are stored encoded: compared decoded
+        foreach ($replayRows as $replayRowPosition => $replayRow) {
+            $replayRows[$replayRowPosition]['message'] = $this->contentCodecService()->decodeText((int)$conversation->id, is_string($replayRow['message'] ?? null) ? $replayRow['message'] : null, AIConversationContentFields::MESSAGE_TEXT);
+        }
         $carriedSignalIds = [];
         foreach ($readSignals as $readSignal) {
             $signalText = trim((string)($readSignal->message ?? ''));
@@ -4294,6 +4507,35 @@ class AIConversationMessagesService extends EntitiesService
     }
 
     /**
+     * The STORED form of a row's text while it still decodes to the text the caller loaded, else null (the text
+     * changed, or the row is gone): what a compare-and-set on the text binds. The text of a private conversation is
+     * stored encoded and an encoding is never the same twice, so the comparison is made on the stored value read here;
+     * an injection that replaces the text between this read and the caller's write changes the stored value, and the
+     * write matches no row.
+     *
+     * @throws \Doctrine\DBAL\Exception
+     * @throws AIConversationContentLockedException the stored text is encoded and the conversation is locked
+     */
+    protected function findStoredTextOfRowUnlessItChanged(AIConversationMessage $message): ?string
+    {
+        $storedRow = EntityManagerFactory::getInstance()->getConnection()->fetchAssociative(
+            'SELECT `message`, `aiConversationId` FROM `' . DBAIConversationMessageModel::getTableName() . '` WHERE `id` = :id',
+            ['id' => (int)$message->id]
+        );
+        if ($storedRow === false || !is_string($storedRow['message'] ?? null)) {
+            return null;
+        }
+        $storedText = $storedRow['message'];
+        $loadedText = (string)($message->message ?? '');
+        if (!AIConversationContentCodecService::isEncodedText($storedText)) {
+            // a plain stored text: the statement compares the loaded text, as the database always did
+            return $loadedText;
+        }
+        $decodedText = $this->contentCodecService()->decodeText((int)$storedRow['aiConversationId'], $storedText, AIConversationContentFields::MESSAGE_TEXT);
+        return $decodedText === $loadedText ? $storedText : null;
+    }
+
+    /**
      * The release path's mark of a WAITING signal row it replayed with its loaded text
      * ({@see AIConversationMessage::STATUS_REPLAYED}): compare and set on that text and on the row still waiting. An
      * injection that merged a newer text into the row after it was loaded keeps it WAITING — the replay row carries only
@@ -4307,6 +4549,10 @@ class AIConversationMessagesService extends EntitiesService
         if (!isset($signalMessage->id)) {
             return false;
         }
+        $storedLoadedText = $this->findStoredTextOfRowUnlessItChanged($signalMessage);
+        if ($storedLoadedText === null) {
+            return false;
+        }
         $marked = (int)EntityManagerFactory::getInstance()->getConnection()->executeStatement(
             'UPDATE `' . DBAIConversationMessageModel::getTableName() . '`'
             . ' SET `status` = :replayed WHERE `id` = :id AND `messageType` = :signalType AND `status` = :pending AND `message` = :loadedText',
@@ -4315,7 +4561,7 @@ class AIConversationMessagesService extends EntitiesService
                 'id' => (int)$signalMessage->id,
                 'signalType' => AIConversationMessage::MESSAGE_SIGNAL,
                 'pending' => AIConversationMessage::STATUS_PENDING,
-                'loadedText' => (string)($signalMessage->message ?? ''),
+                'loadedText' => $storedLoadedText,
             ]
         ) === 1;
         if ($marked) {
@@ -4338,6 +4584,10 @@ class AIConversationMessagesService extends EntitiesService
         if (!isset($signalMessage->id)) {
             return false;
         }
+        $storedLoadedText = $this->findStoredTextOfRowUnlessItChanged($signalMessage);
+        if ($storedLoadedText === null) {
+            return false;
+        }
         $marked = (int)EntityManagerFactory::getInstance()->getConnection()->executeStatement(
             'UPDATE `' . DBAIConversationMessageModel::getTableName() . '`'
             . ' SET `status` = :completed WHERE `id` = :id AND `status` = :pending AND `message` = :loadedText',
@@ -4345,7 +4595,7 @@ class AIConversationMessagesService extends EntitiesService
                 'completed' => AIConversationMessage::STATUS_COMPLETED,
                 'id' => (int)$signalMessage->id,
                 'pending' => AIConversationMessage::STATUS_PENDING,
-                'loadedText' => (string)($signalMessage->message ?? ''),
+                'loadedText' => $storedLoadedText,
             ]
         ) === 1;
         if ($marked) {
@@ -4458,15 +4708,25 @@ class AIConversationMessagesService extends EntitiesService
             'pending' => AIConversationMessage::STATUS_PENDING,
             'running' => AIConversationMessage::STATUS_RUNNING,
         ];
-        $statusAndResultWriteSql = $sqlDialect->jsonUpdate('`toolCall`')
-            ->set(JsonPath::fromKeys('status'), ':cancelled', JsonValueKind::TEXT)
-            ->set(JsonPath::fromKeys('result'), ':resultText', JsonValueKind::TEXT)
-            ->toSql();
-        $endedCallCount = (int)$connection->executeStatement(
-            "UPDATE `{$messageTableName}` SET `toolCall` = {$statusAndResultWriteSql}" . $unresolvedCallCondition
-            . ' AND ' . $sqlDialect->jsonFieldText('`toolCall`', 'name') . ' <> :delegateName',
-            $parameters + ['resultText' => $resultText, 'delegateName' => DelegateTool::NAME]
-        );
+        // the result text of a private conversation is written encoded; while the conversation is locked the calls
+        // end with their status only (the stop is never refused, the text is never written plain)
+        $storedResultText = null;
+        try {
+            $storedResultText = $this->contentCodecService()->encodeJsonPathValue((int)$conversation->id, $resultText, AIConversationContentFields::MESSAGE_TOOL_CALL, 'result');
+        } catch (AIConversationContentLockedException) {
+        }
+        $endedCallCount = 0;
+        if ($storedResultText !== null) {
+            $statusAndResultWriteSql = $sqlDialect->jsonUpdate('`toolCall`')
+                ->set(JsonPath::fromKeys('status'), ':cancelled', JsonValueKind::TEXT)
+                ->set(JsonPath::fromKeys('result'), ':resultText', JsonValueKind::TEXT)
+                ->toSql();
+            $endedCallCount = (int)$connection->executeStatement(
+                "UPDATE `{$messageTableName}` SET `toolCall` = {$statusAndResultWriteSql}" . $unresolvedCallCondition
+                . ' AND ' . $sqlDialect->jsonFieldText('`toolCall`', 'name') . ' <> :delegateName',
+                $parameters + ['resultText' => $storedResultText, 'delegateName' => DelegateTool::NAME]
+            );
+        }
         // what is still unresolved now is a `delegate` call (or a call without a name): the status alone
         $statusWriteSql = $sqlDialect->jsonUpdate('`toolCall`')->set(JsonPath::fromKeys('status'), ':cancelled', JsonValueKind::TEXT)->toSql();
         $endedCallCount += (int)$connection->executeStatement(
@@ -4493,6 +4753,13 @@ class AIConversationMessagesService extends EntitiesService
      */
     public function failToolCallsLeftUnresolvedByHungRun(int $conversationId, int $hungAfterSeconds): int
     {
+        // the result text is content: encoded for a private conversation; a locked one keeps its calls owed (no row
+        // ended, nothing written plain) until a pass that can write them
+        try {
+            $storedResultText = $this->contentCodecService()->encodeJsonPathValue($conversationId, static::HUNG_RUN_TOOL_CALL_RESULT, AIConversationContentFields::MESSAGE_TOOL_CALL, 'result');
+        } catch (AIConversationContentLockedException) {
+            return 0;
+        }
         $sqlDialect = EntityManagerFactory::getDialect();
         $connection = EntityManagerFactory::getInstance()->getConnection();
         $messageTableName = DBAIConversationMessageModel::getTableName();
@@ -4513,7 +4780,7 @@ class AIConversationMessagesService extends EntitiesService
             . ' AND `c`.`runState` = :runningState AND `c`.`runHeartbeatAt` IS NOT NULL AND `c`.`runHeartbeatAt` < :hungBefore)',
             [
                 'failed' => AIConversationMessage::STATUS_FAILED,
-                'resultText' => static::HUNG_RUN_TOOL_CALL_RESULT,
+                'resultText' => $storedResultText,
                 'conversationId' => $conversationId,
                 'pending' => AIConversationMessage::STATUS_PENDING,
                 'running' => AIConversationMessage::STATUS_RUNNING,

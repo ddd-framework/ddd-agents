@@ -18,6 +18,8 @@ use DDD\Domain\AI\Services\Conversations\Metrics\AIConversationMetricsService;
 use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineEntityManager;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Domain\AI\Entities\Conversations\Privacy\AIConversationContentFields;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Infrastructure\Services\Service;
 use Doctrine\DBAL\Exception as DBALException;
 use Throwable;
@@ -107,8 +109,15 @@ class AIConversationRunReportService extends Service
             . ' WHERE messageRow.aiConversationId = :aiConversationId AND messageRow.truncatedAt IS NULL AND messageRow.taskPlanSnapshot IS NOT NULL'
         )->setParameter('aiConversationId', (int)$conversation->id)->getScalarResult();
         $aIConversationRunReportTaskPlanSnapshots = AIConversationRunReportTaskPlanSnapshots::newInstance();
+        /** @var AIConversationContentCodecService $aIConversationContentCodecService */
+        $aIConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
         foreach ($snapshotRows as $snapshotRow) {
-            $aIConversationRunReportTaskPlanSnapshot = AIConversationRunReportTaskPlanSnapshot::fromColumnValue((int)$snapshotRow['messageIndex'], $snapshotRow['taskPlanSnapshot'] ?? null);
+            // the snapshot of a private conversation is stored encoded: decoded for the conversation
+            $storedSnapshot = $snapshotRow['taskPlanSnapshot'] ?? null;
+            $storedSnapshot = is_string($storedSnapshot)
+                ? $aIConversationContentCodecService->decodeJsonDocument((int)$conversation->id, $storedSnapshot, AIConversationContentFields::MESSAGE_TASK_PLAN_SNAPSHOT)
+                : $aIConversationContentCodecService->decodeJsonContent((int)$conversation->id, $storedSnapshot, AIConversationContentFields::MESSAGE_TASK_PLAN_SNAPSHOT);
+            $aIConversationRunReportTaskPlanSnapshot = AIConversationRunReportTaskPlanSnapshot::fromColumnValue((int)$snapshotRow['messageIndex'], $storedSnapshot);
             $aIConversationRunReportTaskPlanSnapshots->add($aIConversationRunReportTaskPlanSnapshot);
         }
         return $aIConversationRunReportTaskPlanSnapshots;

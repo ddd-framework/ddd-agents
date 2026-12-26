@@ -6,6 +6,9 @@ namespace DDD\Domain\AI\Services\Conversations\FileChanges;
 
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\Privacy\AIConversationContentFields;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
+use DDD\Domain\AI\Exceptions\Conversations\AIConversationContentLockedException;
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AIConversationFileChange;
 use DDD\Domain\AI\Entities\Conversations\FileChanges\AgentConversationFileOrigin;
 use DDD\Domain\AI\Entities\Conversations\Messages\Outcomes\ToolCallOutcomeText;
@@ -585,7 +588,8 @@ class AIConversationFileChangesService extends EntitiesService
             if ($mountName !== null) {
                 $parameters['mountName'] = $mountName;
             }
-            return (int)EntityManagerFactory::getInstance()->getConnection()->executeStatement(
+            $connection = EntityManagerFactory::getInstance()->getConnection();
+            $completedRows = (int)$connection->executeStatement(
                 "UPDATE `$tableName` SET `driveNodeId` = :driveNodeId, `driveFileVersionId` = :driveFileVersionId,"
                 . ' `previousDriveFileVersionId` = :previousDriveFileVersionId, `updated` = :updated'
                 . ' WHERE `aiConversationId` IN (:aiConversationIds) AND `sha256After` = :sha256After AND `source` = :source'
@@ -593,11 +597,69 @@ class AIConversationFileChangesService extends EntitiesService
                 $parameters,
                 ['aiConversationIds' => ArrayParameterType::INTEGER]
             );
+            // the rows of a private conversation store the path encoded: they are matched by the decoded path
+            $encodedPathRowIds = $this->findRowIdsWithEncodedPath($tableName, $mountCondition, $parameters, $path);
+            if ($encodedPathRowIds !== []) {
+                $completedRows += (int)$connection->executeStatement(
+                    "UPDATE `$tableName` SET `driveNodeId` = :driveNodeId, `driveFileVersionId` = :driveFileVersionId,"
+                    . ' `previousDriveFileVersionId` = :previousDriveFileVersionId, `updated` = :updated'
+                    . ' WHERE `id` IN (:encodedPathRowIds) AND `driveFileVersionId` IS NULL',
+                    [
+                        'driveNodeId' => $driveNodeId,
+                        'driveFileVersionId' => $driveFileVersionId,
+                        'previousDriveFileVersionId' => $previousDriveFileVersionId,
+                        'updated' => $parameters['updated'],
+                        'encodedPathRowIds' => $encodedPathRowIds,
+                    ],
+                    ['encodedPathRowIds' => ArrayParameterType::INTEGER]
+                );
+            }
+            return $completedRows;
         } catch (Throwable $updateFailure) {
             $this->rethrowInsideClaimFencedWrite($updateFailure);
             $this->logRecordingFailure($updateFailure, 'complete the drive versions', null);
             return 0;
         }
+    }
+
+    /**
+     * The ids of the uncompleted sandbox rows of {@see completeDriveVersionsOfCommittedFile()} whose path is stored
+     * encoded (a private conversation) and decodes to `$path`; a row of a locked conversation is left for later.
+     *
+     * @param array<string, mixed> $parameters the values of the completion statement
+     * @return int[]
+     * @throws DBALException
+     */
+    protected function findRowIdsWithEncodedPath(string $tableName, string $mountCondition, array $parameters, string $path): array
+    {
+        $candidateParameters = [
+            'aiConversationIds' => $parameters['aiConversationIds'],
+            'sha256After' => $parameters['sha256After'],
+            'source' => $parameters['source'],
+            'encodedPathPattern' => AIConversationContentCodecService::STORED_FORM_PREFIX . '%',
+        ];
+        if (isset($parameters['mountName'])) {
+            $candidateParameters['mountName'] = $parameters['mountName'];
+        }
+        $candidateRows = EntityManagerFactory::getInstance()->getConnection()->fetchAllAssociative(
+            "SELECT `id`, `aiConversationId`, `path` FROM `$tableName`"
+            . ' WHERE `aiConversationId` IN (:aiConversationIds) AND `sha256After` = :sha256After AND `source` = :source'
+            . " AND `driveFileVersionId` IS NULL AND `path` LIKE :encodedPathPattern AND $mountCondition",
+            $candidateParameters,
+            ['aiConversationIds' => ArrayParameterType::INTEGER]
+        );
+        $matchingRowIds = [];
+        foreach ($candidateRows as $candidateRow) {
+            try {
+                $decodedPath = $this->contentCodecService()->decodeText((int)$candidateRow['aiConversationId'], (string)$candidateRow['path'], AIConversationContentFields::FILE_CHANGE_PATH);
+            } catch (AIConversationContentLockedException) {
+                continue;
+            }
+            if ($decodedPath === $path) {
+                $matchingRowIds[] = (int)$candidateRow['id'];
+            }
+        }
+        return $matchingRowIds;
     }
 
     /**
@@ -767,7 +829,8 @@ class AIConversationFileChangesService extends EntitiesService
             $this->logRecordingFailure($insertFailure, 'insert', $callProvenance);
             return false;
         }
-        if ($fullDiff === null || $fileChange->id === null) {
+        // a row of a private conversation keeps no diff ({@see insertFileChanges()}): nothing goes to the store
+        if ($fullDiff === null || $fileChange->id === null || ($fileChange->diffState ?? null) !== AIConversationFileChange::DIFF_STATE_STORED) {
             return true;
         }
         try {
@@ -818,9 +881,24 @@ class AIConversationFileChangesService extends EntitiesService
         $columnNames = [...static::INSERT_COLUMNS, ...$downloadColumns, 'created', 'updated'];
         $rowPlaceholders = [];
         $parameters = [];
+        // per conversation once: whether its paths are stored encoded (a private conversation)
+        $contentPrivacyByConversationId = [];
         foreach (array_values($fileChanges) as $rowIndex => $fileChange) {
             $placeholdersOfRow = [];
-            foreach ($this->buildColumnValues($fileChange, $now, $downloadColumns) as $columnName => $columnValue) {
+            $conversationId = (int)($fileChange->aiConversationId ?? 0);
+            $contentPrivacyByConversationId[$conversationId] ??= $this->contentCodecService()->isConversationContentPrivate($conversationId);
+            if ($contentPrivacyByConversationId[$conversationId]) {
+                // a private conversation keeps no diff text: no preview in the row, nothing in the store
+                if (in_array($fileChange->diffState ?? null, [AIConversationFileChange::DIFF_STATE_INLINE, AIConversationFileChange::DIFF_STATE_STORED], true)) {
+                    $fileChange->diffState = AIConversationFileChange::DIFF_STATE_UNAVAILABLE;
+                }
+                $fileChange->diffPreview = null;
+            }
+            $columnValues = $this->buildColumnValues($fileChange, $now, $downloadColumns);
+            if ($contentPrivacyByConversationId[$conversationId]) {
+                $columnValues = $this->encodeContentColumnValuesOfPrivateConversation($conversationId, $columnValues);
+            }
+            foreach ($columnValues as $columnName => $columnValue) {
                 $placeholdersOfRow[] = ":{$columnName}_{$rowIndex}";
                 $parameters["{$columnName}_{$rowIndex}"] = $columnValue;
             }
@@ -853,6 +931,40 @@ class AIConversationFileChangesService extends EntitiesService
         $columnValues['created'] = $now;
         $columnValues['updated'] = $now;
         return $columnValues;
+    }
+
+    /**
+     * The column values of a row of a private conversation with its content columns encoded: `path`, `previousPath`
+     * ({@see AIConversationContentFields::FILE_CHANGE_PATH}, {@see AIConversationContentFields::FILE_CHANGE_PREVIOUS_PATH})
+     * and `diffPreview`, which a private conversation never fills ({@see insertFileChanges()}).
+     *
+     * @param array<string, int|string|null> $columnValues
+     * @return array<string, int|string|null>
+     * @throws \DDD\Domain\AI\Exceptions\Conversations\AIConversationContentLockedException the conversation is locked
+     */
+    protected function encodeContentColumnValuesOfPrivateConversation(int $conversationId, array $columnValues): array
+    {
+        // a stand-in carrying the setting just read: the codec does not read the row again per column
+        $privateConversation = AIConversation::newInstance();
+        $privateConversation->id = $conversationId;
+        $privateConversation->setContentPrivate(true);
+        foreach ([
+            'path' => AIConversationContentFields::FILE_CHANGE_PATH,
+            'previousPath' => AIConversationContentFields::FILE_CHANGE_PREVIOUS_PATH,
+            'diffPreview' => AIConversationContentFields::FILE_CHANGE_DIFF_PREVIEW,
+        ] as $columnName => $contentField) {
+            if (array_key_exists($columnName, $columnValues) && is_string($columnValues[$columnName])) {
+                $columnValues[$columnName] = $this->contentCodecService()->encodeText($privateConversation, $columnValues[$columnName], $contentField);
+            }
+        }
+        return $columnValues;
+    }
+
+    protected function contentCodecService(): AIConversationContentCodecService
+    {
+        /** @var AIConversationContentCodecService $aIConversationContentCodecService */
+        $aIConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        return $aIConversationContentCodecService;
     }
 
     /**
@@ -1002,14 +1114,27 @@ class AIConversationFileChangesService extends EntitiesService
         if ($recordingFailure instanceof TableNotFoundException) {
             static::$isTableMissingInThisProcess = true;
         }
+        if ($recordingFailure instanceof AIConversationContentLockedException) {
+            return; // a locked private conversation is no failure: nothing is recorded
+        }
         $context = [
             'conversationId' => $callProvenance?->conversationId,
             'toolName' => $callProvenance?->toolName,
             'toolCallId' => $callProvenance?->toolCallId,
         ];
+        // a private conversation's failure is logged with its class and place only (a message may quote a path);
+        // an unreadable setting counts as private
+        try {
+            $isOfPrivateConversation = $callProvenance?->conversationId !== null
+                && $this->contentCodecService()->isConversationContentPrivate((int)$callProvenance->conversationId);
+        } catch (Throwable) {
+            $isOfPrivateConversation = true;
+        }
+        $privateContentScopeOpenBefore = null;
         try {
             /** @var IssuesLogService $issuesLogService */
             $issuesLogService = DDDService::instance()->getService(IssuesLogService::class);
+            $privateContentScopeOpenBefore = $isOfPrivateConversation ? $issuesLogService->enterPrivateContentScope() : null;
             $issuesLogService->logThrowable(
                 new RuntimeException("The file changes of a tool call were not recorded ({$operation}): " . $recordingFailure->getMessage(), 0, $recordingFailure),
                 LogLevel::WARNING,
@@ -1017,9 +1142,15 @@ class AIConversationFileChangesService extends EntitiesService
             );
         } catch (Throwable $loggingFailure) {
             DDDService::instance()->getLogger()->warning('[AIConversationFileChanges] not recorded (' . $operation . ')', $context + [
-                'reason' => $recordingFailure::class . ': ' . mb_substr($recordingFailure->getMessage(), 0, 200),
-                'issuesLogFailure' => mb_substr($loggingFailure->getMessage(), 0, 200),
+                'reason' => $isOfPrivateConversation
+                    ? $recordingFailure::class . ' at ' . basename($recordingFailure->getFile()) . ':' . $recordingFailure->getLine()
+                    : $recordingFailure::class . ': ' . mb_substr($recordingFailure->getMessage(), 0, 200),
+                'issuesLogFailure' => $isOfPrivateConversation ? $loggingFailure::class : mb_substr($loggingFailure->getMessage(), 0, 200),
             ]);
+        } finally {
+            if ($privateContentScopeOpenBefore !== null) {
+                $issuesLogService->restorePrivateContentScope($privateContentScopeOpenBefore);
+            }
         }
     }
 

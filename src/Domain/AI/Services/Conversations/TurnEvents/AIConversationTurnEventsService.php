@@ -17,6 +17,8 @@ use DDD\Domain\AI\Repo\DB\Conversations\TurnEvents\DBAIConversationTurnEventMode
 use DDD\Domain\AI\Repo\DB\Conversations\TurnEvents\DBAIConversationTurnEvents;
 use DDD\Domain\AI\Repo\DB\Conversations\TurnEvents\DBAIConversationTurnEventSnapshotModel;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
+use DDD\Domain\AI\Entities\Conversations\Privacy\AIConversationContentFields;
 use DDD\Domain\AI\Traits\Conversations\AITraceLogTrait;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
@@ -93,7 +95,7 @@ class AIConversationTurnEventsService extends EntitiesService
                 $this->recordEvent($collectedTurnEvent->turnEvent, $collectedTurnEvent->runToken);
             } catch (Throwable $eventError) {
                 $this->rethrowInsideClaimFencedWrite($eventError);
-                $this->aiTrace('turn.event.recordFailed', ['conversationId' => $conversation->id ?? null, 'kind' => $collectedTurnEvent->turnEvent->kind ?? null, 'message' => $eventError->getMessage()]);
+                $this->aiTrace('turn.event.recordFailed', ['conversationId' => $conversation->id ?? null, 'kind' => $collectedTurnEvent->turnEvent->kind ?? null, 'message' => $this->describeFailure($eventError, $this->isConversationContentPrivateOrUnknown($conversation))]);
             }
         }
     }
@@ -101,10 +103,22 @@ class AIConversationTurnEventsService extends EntitiesService
     /**
      * Record one event. Returns true when a row was INSERTED, false on a duplicate, a lost claim or a failure (the
      * three are told apart by the caller only where it matters — a duplicate under a held claim is a replay).
+     *
+     * A private conversation ({@see AIConversation::isContentPrivate()}) stores its payload encoded
+     * ({@see AIConversationContentFields::TURN_EVENT_PAYLOAD}: the states, names and numbers the readers select by
+     * path stay plain, every other text is encoded); a failure is logged with its class only. A payload already
+     * encoded is taken as it is.
      */
     public function recordEvent(AIConversationTurnEvent $event, ?string $runToken = null): bool
     {
+        // fail-closed for the log: unknown counts as private until the setting is read
+        $eventIsOfPrivateConversation = true;
         try {
+            $storedPayload = $event->payload ?? null;
+            if ($storedPayload === null || !str_contains($storedPayload, AIConversationContentCodecService::STORED_FORM_PREFIX)) {
+                $eventIsOfPrivateConversation = $this->isConversationContentPrivate((int)$event->aiConversationId);
+                $event->payload = $this->encodePayloadOfConversation((int)$event->aiConversationId, $eventIsOfPrivateConversation, $storedPayload);
+            }
             $event->eventKey ??= AIConversationTurnEvent::buildEventKey(
                 (int) $event->aiConversationId,
                 $event->initiatorMessageIndex ?? null,
@@ -155,7 +169,7 @@ class AIConversationTurnEventsService extends EntitiesService
             $this->rethrowInsideClaimFencedWrite($failure);
             DDDService::instance()->getLogger()->warning('[AIConversationTurnEvents] event not recorded', [
                 'kind' => $event->kind ?? null, 'site' => $event->site ?? null, 'conversationId' => $event->aiConversationId ?? null,
-                'reason' => $failure::class . ': ' . mb_substr($failure->getMessage(), 0, 200),
+                'reason' => $this->describeFailure($failure, $eventIsOfPrivateConversation),
             ]);
             return false;
         }
@@ -203,6 +217,7 @@ class AIConversationTurnEventsService extends EntitiesService
             $event->arm = $arm;
             $event->evalRun = isset($conversation->runSettings) ? ($conversation->runSettings->evalRun ?? null) : null;
             $event->elapsedMs = $elapsedMs;
+            // a private conversation's payload is encoded where the event is recorded (recordEvent())
             $event->setPayloadArray($payload);
             $conversationObjectId = spl_object_id($conversation);
             if (isset($this->collectedEventsByConversation[$conversationObjectId])) {
@@ -213,7 +228,7 @@ class AIConversationTurnEventsService extends EntitiesService
             $this->recordEvent($event, $runToken);
         } catch (Throwable $eventError) {
             $this->rethrowInsideClaimFencedWrite($eventError);
-            $this->aiTrace('turn.event.recordFailed', ['conversationId' => $conversation->id ?? null, 'kind' => $kind, 'message' => $eventError->getMessage()]);
+            $this->aiTrace('turn.event.recordFailed', ['conversationId' => $conversation->id ?? null, 'kind' => $kind, 'message' => $this->describeFailure($eventError, $this->isConversationContentPrivateOrUnknown($conversation))]);
         }
     }
 
@@ -227,7 +242,15 @@ class AIConversationTurnEventsService extends EntitiesService
      */
     public function updateEventPayload(AIConversationTurnEvent $event): void
     {
+        $eventIsOfPrivateConversation = true;
         try {
+            // a private conversation's payload is stored encoded, like at the insert
+            $eventIsOfPrivateConversation = isset($event->aiConversationId) && $this->isConversationContentPrivate((int)$event->aiConversationId);
+            if (!isset($event->aiConversationId) && ($event->payload ?? null) !== null) {
+                // no conversation to ask: the payload is not written (it could belong to a private one)
+                return;
+            }
+            $event->payload = $this->encodePayloadOfConversation((int)($event->aiConversationId ?? 0), $eventIsOfPrivateConversation, $event->payload ?? null);
             EntityManagerFactory::getInstance()->getConnection()->executeStatement(
                 'UPDATE `' . DBAIConversationTurnEventModel::getTableName() . '` SET `payload` = :payload, `updated` = :updated WHERE `eventKey` = :eventKey',
                 ['payload' => $event->payload ?? null, 'updated' => (new DateTime())->format('Y-m-d H:i:s'), 'eventKey' => $event->eventKey]
@@ -236,9 +259,61 @@ class AIConversationTurnEventsService extends EntitiesService
             $this->rethrowInsideClaimFencedWrite($failure);
             DDDService::instance()->getLogger()->warning('[AIConversationTurnEvents] event payload not updated', [
                 'kind' => $event->kind ?? null, 'site' => $event->site ?? null, 'conversationId' => $event->aiConversationId ?? null,
-                'reason' => $failure::class . ': ' . mb_substr($failure->getMessage(), 0, 200),
+                'reason' => $this->describeFailure($failure, $eventIsOfPrivateConversation),
             ]);
         }
+    }
+
+    /**
+     * The stored form of an event payload (a JSON text): encoded for a private conversation
+     * ({@see AIConversationContentCodecService::encodeJsonDocument()}), as it is for an open one.
+     *
+     * @throws \DDD\Domain\AI\Exceptions\Conversations\AIConversationContentLockedException the conversation is private and locked
+     */
+    protected function encodePayloadOfConversation(int $conversationId, bool $isConversationContentPrivate, ?string $payloadJson): ?string
+    {
+        if ($payloadJson === null || !$isConversationContentPrivate) {
+            return $payloadJson;
+        }
+        /** @var AIConversationContentCodecService $aIConversationContentCodecService */
+        $aIConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        return $aIConversationContentCodecService->encodeJsonDocument($conversationId, $payloadJson, AIConversationContentFields::TURN_EVENT_PAYLOAD);
+    }
+
+    /** A failure for the log: its class and message; for a private conversation its class and place only (a message may quote content) */
+    protected function describeFailure(Throwable $failure, bool $isOfPrivateConversation): string
+    {
+        if ($isOfPrivateConversation) {
+            return $failure::class . ' at ' . basename($failure->getFile()) . ':' . $failure->getLine();
+        }
+        return $failure::class . ': ' . mb_substr($failure->getMessage(), 0, 200);
+    }
+
+    /** Whether a log line about the conversation must leave out texts: private, or not known (the read failed) */
+    protected function isConversationContentPrivateOrUnknown(AIConversation $conversation): bool
+    {
+        try {
+            return !isset($conversation->id) ? false : $this->isConversationContentPrivate($this->getContentPrivacySubjectOfConversation($conversation));
+        } catch (Throwable) {
+            return true;
+        }
+    }
+
+    /** Whether the conversation's content is private ({@see AIConversationContentCodecService::isConversationContentPrivate()}) */
+    protected function isConversationContentPrivate(AIConversation|int $conversation): bool
+    {
+        /** @var AIConversationContentCodecService $aIConversationContentCodecService */
+        $aIConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        return $aIConversationContentCodecService->isConversationContentPrivate($conversation);
+    }
+
+    /**
+     * What the codec asks about a conversation: the conversation itself when its settings are loaded, else its id (a
+     * stand-in without settings is never taken for an open conversation).
+     */
+    protected function getContentPrivacySubjectOfConversation(AIConversation $conversation): AIConversation|int
+    {
+        return isset($conversation->contextRetentionSettings) ? $conversation : (int)$conversation->id;
     }
 
     /**
@@ -486,7 +561,7 @@ class AIConversationTurnEventsService extends EntitiesService
                 'toolCallMetrics' => $messages->buildCurrentTurn()->sumToolCallMetrics()->toEventPayload(),
             ], $runToken, $elapsedMs, $arm);
         } catch (Throwable $turnEndError) {
-            $this->aiTrace('turn.event.turnEndFailed', ['conversationId' => $conversation->id ?? null, 'message' => $turnEndError->getMessage()]);
+            $this->aiTrace('turn.event.turnEndFailed', ['conversationId' => $conversation->id ?? null, 'message' => $this->describeFailure($turnEndError, $this->isConversationContentPrivateOrUnknown($conversation))]);
         } finally {
             // consumed: a later event in this worker must not carry this turn's last persist
             $agentRun->turnTimings->resetPersistAfterCarry();
@@ -513,7 +588,7 @@ class AIConversationTurnEventsService extends EntitiesService
                 'outboundCalls' => $outboundCalls,
             ]);
         } catch (Throwable $outboundCallsError) {
-            $this->aiTrace('turn.event.outboundCallsFailed', ['conversationId' => $conversation->id ?? null, 'message' => $outboundCallsError->getMessage()]);
+            $this->aiTrace('turn.event.outboundCallsFailed', ['conversationId' => $conversation->id ?? null, 'message' => $this->describeFailure($outboundCallsError, $this->isConversationContentPrivateOrUnknown($conversation))]);
         }
     }
 
@@ -536,7 +611,7 @@ class AIConversationTurnEventsService extends EntitiesService
                 'delegatedFromMessageId' => $conversation->delegatedFromMessageId ?? null,
             ], $runToken);
         } catch (Throwable $chunkError) {
-            $this->aiTrace('turn.event.chunkFailed', ['conversationId' => $conversation->id ?? null, 'message' => $chunkError->getMessage()]);
+            $this->aiTrace('turn.event.chunkFailed', ['conversationId' => $conversation->id ?? null, 'message' => $this->describeFailure($chunkError, $this->isConversationContentPrivateOrUnknown($conversation))]);
         }
     }
 

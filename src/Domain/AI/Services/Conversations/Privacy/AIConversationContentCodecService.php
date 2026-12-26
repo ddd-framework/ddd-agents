@@ -308,25 +308,38 @@ class AIConversationContentCodecService extends Service
     }
 
     /**
-     * Runs `$work` with the issues log's private content scope open when the conversation is private: an error inside
-     * is logged with its class and place only ({@see IssuesLogService::enterPrivateContentScope()}).
-     *
-     * @template T
-     * @param callable(): T $work
-     * @return T
+     * Opens the issues log's private content scope when the conversation is private
+     * ({@see IssuesLogService::enterPrivateContentScope()}): an error inside is logged with its class and place only.
+     * Returns the state to restore with {@see restorePrivateContentScopeOf()} in `finally`; null = nothing opened. A
+     * throwable that leaves the work is passed to {@see markPrivateContentThrowableOf()} before it is rethrown, so its
+     * later logging keeps no text either.
      */
-    public function runWithPrivateContentScopeOf(AIConversation|int $conversation, callable $work): mixed
+    public function enterPrivateContentScopeOf(AIConversation|int $conversation): ?bool
     {
         if (!$this->isConversationContentPrivate($conversation)) {
-            return $work();
+            return null;
         }
         /** @var IssuesLogService $issuesLogService */
         $issuesLogService = DDDService::instance()->getService(IssuesLogService::class);
-        $privateContentScopeOpenBefore = $issuesLogService->enterPrivateContentScope();
-        try {
-            return $work();
-        } finally {
-            $issuesLogService->restorePrivateContentScope($privateContentScopeOpenBefore);
+        return $issuesLogService->enterPrivateContentScope();
+    }
+
+    /** Puts the issues log's scope back after {@see enterPrivateContentScopeOf()} (null = nothing was opened) */
+    public function restorePrivateContentScopeOf(?bool $privateContentScopeOpenBefore): void
+    {
+        if ($privateContentScopeOpenBefore === null) {
+            return;
+        }
+        /** @var IssuesLogService $issuesLogService */
+        $issuesLogService = DDDService::instance()->getService(IssuesLogService::class);
+        $issuesLogService->restorePrivateContentScope($privateContentScopeOpenBefore);
+    }
+
+    /** Marks a throwable that leaves work on a private conversation ({@see IssuesLogService::markPrivateContentThrowable()}) */
+    public function markPrivateContentThrowableOf(AIConversation|int $conversation, Throwable $throwable): void
+    {
+        if ($this->isConversationContentPrivate($conversation)) {
+            IssuesLogService::markPrivateContentThrowable($throwable);
         }
     }
 

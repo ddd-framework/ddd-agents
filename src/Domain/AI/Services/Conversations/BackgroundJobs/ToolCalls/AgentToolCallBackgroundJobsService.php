@@ -7,6 +7,8 @@ namespace DDD\Domain\AI\Services\Conversations\BackgroundJobs\ToolCalls;
 use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\ToolCalls\AgentBackgroundToolCallWriteGuard;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Entities\Conversations\Privacy\AIConversationContentFields;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentRun;
 use DDD\Domain\AI\Entities\Conversations\Agent\Turns\AgentTransientMessageIds;
@@ -1564,13 +1566,26 @@ class AgentToolCallBackgroundJobsService extends EntitiesService
      */
     public function storeOutcome(AgentBackgroundToolCall $agentBackgroundToolCall, ToolCall $outcomeToolCall, DateTime $now): bool
     {
+        $outcomeToolCallJson = json_encode($outcomeToolCall->mapToRepository(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        $rootConversationId = $agentBackgroundToolCall->rootConversationId ?? null;
+        if ($rootConversationId !== null) {
+            // a private conversation's outcome is stored encoded (tool and skill names, states stay plain); a locked
+            // one throws: nothing is stored and the outcome stays owed
+            /** @var AIConversationContentCodecService $aIConversationContentCodecService */
+            $aIConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+            $outcomeToolCallJson = $aIConversationContentCodecService->encodeJsonDocument(
+                (int)$rootConversationId,
+                $outcomeToolCallJson,
+                AIConversationContentFields::BACKGROUND_TOOL_CALL_OUTCOME_TOOL_CALL
+            );
+        }
         $stored = (int)$this->getConnection()->executeStatement(
             'UPDATE `' . $this->getTableName() . '` SET `outcomeToolCall` = :outcomeToolCall, `endedAt` = :now'
             . ' WHERE `id` = :id AND `outcomeToolCall` IS NULL'
             . ' AND EXISTS (SELECT 1 FROM `' . $this->getJobTableName() . '` WHERE `' . $this->getJobTableName() . '`.`id` = :agentBackgroundJobId'
             . ' AND `' . $this->getJobTableName() . '`.`state` = :running)',
             [
-                'outcomeToolCall' => json_encode($outcomeToolCall->mapToRepository(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                'outcomeToolCall' => $outcomeToolCallJson,
                 'now' => $this->formatMoment($now),
                 'id' => (int)$agentBackgroundToolCall->id,
                 'agentBackgroundJobId' => (int)$agentBackgroundToolCall->agentBackgroundJobId,

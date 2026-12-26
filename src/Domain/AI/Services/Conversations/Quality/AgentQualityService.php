@@ -23,6 +23,7 @@ use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteCases\AgentEvalSuiteCas
 use DDD\Domain\AI\Entities\Evals\SuiteRuns\AgentEvalSuiteRun;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
 use DDD\Domain\AI\Repo\DB\Conversations\TurnEvents\DBAIConversationTurnEventModel;
 use DDD\Domain\AI\Services\Conversations\AIConversationRunClaimsService;
@@ -534,7 +535,8 @@ class AgentQualityService extends Service
             . ' ' . $sqlDialect->jsonText('`m`.`toolCall`', JsonPath::fromKeys('status')) . ' AS `toolStatus`,'
             . " CASE WHEN {$refusedByGateSql} OR {$refusedAsDuplicateSql} THEN 1 ELSE 0 END AS `refusedFlag`,"
             . " CASE WHEN {$refusedByGateSql} THEN 1 ELSE 0 END AS `gateRefused`, CASE WHEN {$refusedAsDuplicateSql} THEN 1 ELSE 0 END AS `dupRefused`,"
-            . ' LEFT(' . $sqlDialect->jsonText('`m`.`toolCall`', JsonPath::fromKeys('result')) . ', ' . static::CLASSIFIED_TEXT_HEAD_CHARS . ') AS `resultHead`'
+            // the encoded result of a private conversation is no text to classify: no head
+            . ' ' . static::buildTextHeadUnlessEncodedSql($sqlDialect->jsonText('`m`.`toolCall`', JsonPath::fromKeys('result'))) . ' AS `resultHead`'
             . ' FROM `' . DBAIConversationMessageModel::getTableName() . '` `m`'
             . ' WHERE `m`.`messageType` = :toolCallMessageType AND ' . $this->buildMessageRangeSql('m') . ' AND `m`.`truncatedAt` IS NULL'
             . " AND (`m`.`status` = :failedStatus OR {$refusedByGateSql} OR {$refusedAsDuplicateSql})"
@@ -560,7 +562,7 @@ class AgentQualityService extends Service
         $populationScope = $this->findPopulationScopeOfPeriod($agentControlPanelRange);
         return EntityManagerFactory::getInstance()->getConnection()->fetchAllAssociative(
             'SELECT `m`.`aiConversationId` AS `conversationId`, `m`.`created` AS `occurredAt`, `m`.`signalSource` AS `errorCode`,'
-            . ' `m`.`aiModelName` AS `modelName`, LEFT(`m`.`message`, ' . static::CLASSIFIED_TEXT_HEAD_CHARS . ') AS `textHead`'
+            . ' `m`.`aiModelName` AS `modelName`, ' . static::buildTextHeadUnlessEncodedSql('`m`.`message`') . ' AS `textHead`'
             . ' FROM `' . DBAIConversationMessageModel::getTableName() . '` `m`'
             . ' WHERE `m`.`messageType` = :errorMessageType AND ' . $this->buildMessageRangeSql('m') . ' AND `m`.`truncatedAt` IS NULL'
             . ' AND ' . $populationScope->buildMembershipConditionSql('`m`.`aiConversationId`')
@@ -722,7 +724,9 @@ class AgentQualityService extends Service
         }
         $titleRows = EntityManagerFactory::getInstance()->getConnection()->fetchAllAssociative(
             'SELECT `id`, ' . EntityManagerFactory::getDialect()->jsonFieldText('`summary`', 'title') . ' AS `title`'
-            . ' FROM `' . DBAIConversationModel::getTableName() . '` WHERE `id` IN (:conversationIds)',
+            // the title of a private conversation is not shown
+            . ' FROM `' . DBAIConversationModel::getTableName() . '` `privateCheckedConversation` WHERE `id` IN (:conversationIds)'
+            . ' AND NOT (' . DBAIConversations::buildIsContentPrivatePredicate('privateCheckedConversation') . ')',
             ['conversationIds' => $conversationIds],
             ['conversationIds' => ArrayParameterType::INTEGER]
         );
@@ -737,6 +741,16 @@ class AgentQualityService extends Service
     }
 
     /**
+     * The SQL of the first {@see CLASSIFIED_TEXT_HEAD_CHARS} characters of a text, NULL for a text stored encoded (a
+     * private conversation): a cut ciphertext is no text.
+     */
+    protected static function buildTextHeadUnlessEncodedSql(string $textSql): string
+    {
+        return 'CASE WHEN ' . $textSql . " LIKE '" . AIConversationContentCodecService::STORED_FORM_PREFIX . "%' THEN NULL"
+            . ' ELSE LEFT(' . $textSql . ', ' . static::CLASSIFIED_TEXT_HEAD_CHARS . ') END';
+    }
+
+    /**
      * The conversation a draft is made from: its space and purpose; null when it is not one of this environment.
      *
      * @param int $conversationId
@@ -747,7 +761,9 @@ class AgentQualityService extends Service
     {
         $conversationRow = EntityManagerFactory::getInstance()->getConnection()->fetchAssociative(
             'SELECT `c`.`id`, `c`.`agentSpaceId`, `c`.`purposeName` FROM `' . DBAIConversationModel::getTableName() . '` `c`'
-            . ' WHERE `c`.`id` = :conversationId AND ' . DBAIConversations::buildEnvironmentPredicate('c', AIConversationsService::currentEnvironment()),
+            . ' WHERE `c`.`id` = :conversationId AND ' . DBAIConversations::buildEnvironmentPredicate('c', AIConversationsService::currentEnvironment())
+            // a private conversation's texts are never copied into a draft
+            . ' AND NOT (' . DBAIConversations::buildIsContentPrivatePredicate('c') . ')',
             ['conversationId' => $conversationId, 'environment' => AIConversationsService::currentEnvironment()]
         );
         return is_array($conversationRow) ? $conversationRow : null;

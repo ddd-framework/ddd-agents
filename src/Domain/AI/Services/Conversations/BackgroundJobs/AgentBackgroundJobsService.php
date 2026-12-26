@@ -20,6 +20,9 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Exceptions\Conversations\AgentBackgroundJobRefusedException;
 use DDD\Domain\AI\Exceptions\Conversations\AgentRunClaimLostException;
+use DDD\Domain\AI\Exceptions\Conversations\AIConversationContentLockedException;
+use DDD\Domain\AI\Entities\Conversations\Privacy\AIConversationContentFields;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\MessageHandlers\BackgroundJobs\AgentBackgroundJobCheckMessage;
 use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\DBAgentBackgroundJob;
 use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\DBAgentBackgroundJobModel;
@@ -1310,13 +1313,23 @@ class AgentBackgroundJobsService extends EntitiesService
         ];
         /** @var IssuesLogService $issuesLogService */
         $issuesLogService = DDDService::instance()->getService(IssuesLogService::class);
-        $issuesLogService->logThrowable(
-            new RuntimeException('Background jobs: ' . $what . ' — ' . $failure->getMessage(), 0, $failure),
-            LogLevel::WARNING,
-            $context,
-            false,
-            IssuesLogService::LOG_MESSAGE_SECTION_MESSENGER
-        );
+        $loggedFailure = new RuntimeException('Background jobs: ' . $what . ' — ' . $failure->getMessage(), 0, $failure);
+        $rootConversationId = $agentBackgroundJob?->rootConversationId ?? null;
+        // a private conversation's failure is logged with its class and place only (the issues log's private scope);
+        // an unreadable setting counts as private
+        try {
+            $isOfPrivateConversation = $rootConversationId !== null && $this->contentCodecService()->isConversationContentPrivate((int)$rootConversationId);
+        } catch (Throwable) {
+            $isOfPrivateConversation = true;
+        }
+        $privateContentScopeOpenBefore = $isOfPrivateConversation ? $issuesLogService->enterPrivateContentScope() : null;
+        try {
+            $issuesLogService->logThrowable($loggedFailure, LogLevel::WARNING, $context, false, IssuesLogService::LOG_MESSAGE_SECTION_MESSENGER);
+        } finally {
+            if ($privateContentScopeOpenBefore !== null) {
+                $issuesLogService->restorePrivateContentScope($privateContentScopeOpenBefore);
+            }
+        }
         $this->aiTrace('backgroundJob.failure', $context + ['what' => $what, 'error' => $failure->getMessage()]);
     }
 
@@ -1383,7 +1396,7 @@ class AgentBackgroundJobsService extends EntitiesService
             . ' WHERE `id` = :id AND `state` = :running',
             [
                 'liveStatus' => AgentBackgroundJob::LIVE_STATUS_RUNNING,
-                'liveNote' => $liveNote,
+                'liveNote' => $this->encodeLiveNoteOfJob($agentBackgroundJob, $liveNote),
                 'updatedAt' => $this->formatMoment($this->createNow()),
                 'id' => (int)$agentBackgroundJob->id,
                 'running' => AgentBackgroundJob::STATE_RUNNING,
@@ -1412,7 +1425,7 @@ class AgentBackgroundJobsService extends EntitiesService
             [
                 'updatedAt' => $this->formatMoment($this->createNow()),
                 'liveStatus' => $liveStatus,
-                'liveNote' => $liveNote,
+                'liveNote' => $this->encodeLiveNoteOfJob($agentBackgroundJob, $liveNote),
                 'followingCheckAt' => $this->formatMoment($followingCheckAt),
                 'id' => (int)$agentBackgroundJob->id,
                 'running' => AgentBackgroundJob::STATE_RUNNING,
@@ -1463,7 +1476,7 @@ class AgentBackgroundJobsService extends EntitiesService
             [
                 'endState' => $endState,
                 'endedAt' => $this->formatMoment($endedAt),
-                'liveNote' => $agentBackgroundJob->liveNote ?? null,
+                'liveNote' => $this->encodeLiveNoteOfJob($agentBackgroundJob, $agentBackgroundJob->liveNote ?? null),
                 'id' => (int)$agentBackgroundJob->id,
                 'running' => AgentBackgroundJob::STATE_RUNNING,
             ]
@@ -1490,7 +1503,12 @@ class AgentBackgroundJobsService extends EntitiesService
             'UPDATE `' . $this->getTableName() . '` SET `outcome` = :outcome, `updated` = :updatedAt WHERE `id` = :id AND `outcome` IS NULL',
             [
                 'updatedAt' => $this->formatMoment($this->createNow()),
-                'outcome' => json_encode($agentBackgroundJobOutcome->mapToRepository(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                // a private conversation's outcome is stored encoded; a locked one throws (the outcome stays owed)
+                'outcome' => $this->contentCodecService()->encodeJsonDocument(
+                    (int)$agentBackgroundJob->rootConversationId,
+                    json_encode($agentBackgroundJobOutcome->mapToRepository(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                    AIConversationContentFields::BACKGROUND_JOB_OUTCOME
+                ),
                 'id' => (int)$agentBackgroundJob->id,
             ]
         ) === 1;
@@ -1675,12 +1693,41 @@ class AgentBackgroundJobsService extends EntitiesService
      */
     protected function insertJobRow(AgentBackgroundJob $agentBackgroundJob): void
     {
+        // the label of a private conversation's job is stored encoded; the loaded job keeps the text
+        $labelText = $agentBackgroundJob->label ?? null;
+        $agentBackgroundJob->label = $this->contentCodecService()->encodeText(
+            (int)$agentBackgroundJob->rootConversationId,
+            $labelText,
+            AIConversationContentFields::BACKGROUND_JOB_LABEL
+        );
         DDDService::instance()->deactivateEntityRightsRestrictions();
         try {
             $agentBackgroundJob->insert();
         } finally {
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
+            $agentBackgroundJob->label = $labelText;
         }
+    }
+
+    /**
+     * The stored form of a live note: encoded for a private conversation (by the job's root conversation id, never a
+     * stand-in), the note itself for an open one; no note while a private conversation is locked (the state still
+     * moves, no text is written).
+     */
+    protected function encodeLiveNoteOfJob(AgentBackgroundJob $agentBackgroundJob, ?string $liveNote): ?string
+    {
+        try {
+            return $this->contentCodecService()->encodeText((int)$agentBackgroundJob->rootConversationId, $liveNote, AIConversationContentFields::BACKGROUND_JOB_LIVE_NOTE);
+        } catch (AIConversationContentLockedException) {
+            return null;
+        }
+    }
+
+    protected function contentCodecService(): AIConversationContentCodecService
+    {
+        /** @var AIConversationContentCodecService $aIConversationContentCodecService */
+        $aIConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        return $aIConversationContentCodecService;
     }
 
     /** @throws Throwable */

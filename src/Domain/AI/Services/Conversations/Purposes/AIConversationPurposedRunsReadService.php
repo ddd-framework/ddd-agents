@@ -16,6 +16,9 @@ use DDD\Domain\AI\Entities\Conversations\Purposes\Runs\AIConversationPurposedRun
 use DDD\Domain\AI\Entities\Conversations\Purposes\Runs\AIConversationPurposedRunStallReason;
 use DDD\Domain\AI\Entities\Conversations\Purposes\Runs\AIConversationPurposedRunStoredPlan;
 use DDD\Domain\AI\Entities\Conversations\Purposes\Runs\AIConversationPurposedRunsWindowSqlCondition;
+use DDD\Domain\AI\Entities\Conversations\Privacy\AIConversationContentFields;
+use DDD\Domain\AI\Exceptions\Conversations\AIConversationContentLockedException;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
@@ -301,7 +304,19 @@ class AIConversationPurposedRunsReadService extends Service
             ['conversationIds' => ArrayParameterType::INTEGER]
         );
         $storedPlansByConversationId = [];
+        /** @var AIConversationContentCodecService $aIConversationContentCodecService */
+        $aIConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
         foreach ($storedPlanRows as $storedPlanRow) {
+            // the plan of a private run holds encoded texts: decoded for the review; no plan while it is locked
+            try {
+                $storedPlanRow['taskPlanJson'] = $aIConversationContentCodecService->decodeJsonDocument(
+                    (int)$storedPlanRow['id'],
+                    $storedPlanRow['taskPlanJson'] ?? null,
+                    AIConversationContentFields::CONVERSATION_AGENT_WORKING_STATE
+                );
+            } catch (AIConversationContentLockedException) {
+                $storedPlanRow['taskPlanJson'] = null;
+            }
             $storedPlan = AIConversationPurposedRunStoredPlan::fromStoredPlanRow($storedPlanRow);
             $storedPlansByConversationId[$storedPlan->conversationId] = $storedPlan;
         }

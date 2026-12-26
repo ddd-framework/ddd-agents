@@ -22,6 +22,8 @@ use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNode
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentDelegationAnchor;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentWorkingState;
+use DDD\Domain\AI\Entities\Conversations\Privacy\AIConversationContentFields;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
 use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJob;
 use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobsService;
@@ -32,6 +34,7 @@ use DDD\Domain\AI\Entities\Conversations\Agent\AgentRunRelease;
 use DDD\Domain\AI\Entities\Conversations\AIConversationDriveTarget;
 use DDD\Domain\AI\Entities\Conversations\EntryPoints\AIConversationEntryPointStartLock;
 use DDD\Domain\AI\Exceptions\Conversations\ConversationClosedException;
+use DDD\Domain\AI\Exceptions\Conversations\AIConversationContentLockedException;
 use DDD\Domain\Common\Entities\Accounts\Account;
 use DDD\Domain\AI\Entities\Conversations\AIConversations;
 use DDD\Domain\AI\Entities\Conversations\AgentSpaces\AgentSpaceRootConversation;
@@ -1396,6 +1399,9 @@ class AIConversationsService extends EntitiesService
         $scheduleRunSummaries = [];
         $stoppedRunOutcome = null;
         foreach ($runRows as $runRow) {
+            // a private run's title and outcome are stored encoded: read as text, decoded (null while locked)
+            $runRow['title'] = $this->decodeConversationSummaryFieldText((int)$runRow['conversationId'], $runRow['title'] ?? null);
+            $runRow['outcome'] = $this->decodeConversationSummaryFieldText((int)$runRow['conversationId'], $runRow['outcome'] ?? null);
             $scheduleRunSummary = AIConversationScheduleRunSummary::fromRunSummaryRow($runRow);
             if ($scheduleRunSummary->stoppedByOwnerAt !== null) {
                 // a stopped run has no summary of its end: the list says in the reader's language how it ended
@@ -1469,10 +1475,13 @@ class AIConversationsService extends EntitiesService
             return [];
         }
         $conversationsTable = DBAIConversationModel::getTableName();
+        $storedOutcomeSql = EntityManagerFactory::getDialect()->jsonFieldText('`conversation`.`summary`', 'outcome');
         // Newest row per group via "no newer sibling exists" — served by the (scheduleId, id) access path.
         $newestRunRows = EntityManagerFactory::getInstance()->getConnection()->fetchAllAssociative(
             'SELECT `conversation`.`scheduleId` AS `scheduleId`, `conversation`.`id` AS `conversationId`, `conversation`.`runState`,'
-            . ' LEFT(' . EntityManagerFactory::getDialect()->jsonFieldText('`conversation`.`summary`', 'outcome') . ', ' . AIConversationScheduleNewestRun::OUTCOME_EXCERPT_CHARACTERS . ') AS `outcome`,'
+            // an encoded outcome (a private run) is read whole: a cut ciphertext cannot be decoded; it is cut after decoding
+            . ' CASE WHEN ' . $storedOutcomeSql . " LIKE '" . AIConversationContentCodecService::STORED_FORM_PREFIX . "%' THEN " . $storedOutcomeSql
+            . ' ELSE LEFT(' . $storedOutcomeSql . ', ' . AIConversationScheduleNewestRun::OUTCOME_EXCERPT_CHARACTERS . ') END AS `outcome`,'
             . ' (' . $this->buildStoppedByOwnerAtOfRunSql('`conversation`.`id`') . ') AS `stoppedByOwnerAt`'
             . " FROM `{$conversationsTable}` `conversation`"
             // ROOT runs on BOTH sides: a delegation child inherits the scheduleId — without the predicate a newer
@@ -1487,6 +1496,10 @@ class AIConversationsService extends EntitiesService
         $newestRunByScheduleId = [];
         $stoppedRunOutcome = null;
         foreach ($newestRunRows as $newestRunRow) {
+            if (AIConversationContentCodecService::isEncodedText($newestRunRow['outcome'] ?? null)) {
+                $decodedOutcome = $this->decodeConversationSummaryFieldText((int)$newestRunRow['conversationId'], $newestRunRow['outcome']);
+                $newestRunRow['outcome'] = $decodedOutcome !== null ? mb_substr($decodedOutcome, 0, AIConversationScheduleNewestRun::OUTCOME_EXCERPT_CHARACTERS) : null;
+            }
             $scheduleNewestRun = AIConversationScheduleNewestRun::fromNewestRunRow($newestRunRow);
             if ($scheduleNewestRun->stoppedByOwnerAt !== null) {
                 $stoppedRunOutcome ??= $this->translateStoppedRunOutcome();
@@ -1612,6 +1625,7 @@ class AIConversationsService extends EntitiesService
         );
         $aIConversationCostRows = new AIConversationCostRows();
         foreach ($conversationCostRowValues as $conversationCostRowValue) {
+            $conversationCostRowValue['title'] = $this->decodeConversationSummaryFieldText((int)$conversationCostRowValue['conversationId'], $conversationCostRowValue['title'] ?? null);
             $aIConversationCostRow = AIConversationCostRow::fromRow($conversationCostRowValue);
             $aIConversationCostRows->add($aIConversationCostRow);
         }
@@ -1714,6 +1728,58 @@ class AIConversationsService extends EntitiesService
     }
 
     /**
+     * A text value read out of the stored summary by JSON path (`title`, `outcome`): decoded when it is encoded (a
+     * private conversation), as it is otherwise; null while the conversation is locked (a list shows no text then).
+     */
+    protected function decodeConversationSummaryFieldText(int $conversationId, ?string $storedFieldText): ?string
+    {
+        if (!AIConversationContentCodecService::isEncodedText($storedFieldText)) {
+            return $storedFieldText;
+        }
+        try {
+            return $this->contentCodecService()->decodeText($conversationId, $storedFieldText, AIConversationContentFields::CONVERSATION_SUMMARY);
+        } catch (AIConversationContentLockedException) {
+            return null;
+        }
+    }
+
+    protected function contentCodecService(): AIConversationContentCodecService
+    {
+        /** @var AIConversationContentCodecService $aIConversationContentCodecService */
+        $aIConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        return $aIConversationContentCodecService;
+    }
+
+    /**
+     * What the codec asks whether a conversation is private: the conversation itself when its settings are loaded,
+     * else its id (a stand-in without settings never answers "open" by mistake — the codec reads the row).
+     */
+    protected function getContentPrivacySubjectOfConversation(AIConversation $conversation): AIConversation|int
+    {
+        if (isset($conversation->contextRetentionSettings) || !isset($conversation->id)) {
+            return $conversation;
+        }
+        return (int)$conversation->id;
+    }
+
+    /**
+     * The JSON text bound as `:slice` of a working-state merge: for a private conversation every content value of the
+     * slice encoded (the keys stay readable, so the key conditions keep working), for an open one the slice as before.
+     *
+     * @param array<string, mixed> $slice top-level key → repository shape
+     * @throws AIConversationContentLockedException the conversation is private and locked
+     */
+    protected function encodeAgentWorkingStateSliceJson(AIConversation $conversation, array $slice): string
+    {
+        $storedSlice = $this->contentCodecService()->encodeJsonContent(
+            $this->getContentPrivacySubjectOfConversation($conversation),
+            $slice,
+            AIConversationContentFields::CONVERSATION_AGENT_WORKING_STATE
+        );
+        return (string)json_encode($storedSlice, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
      * Push a FAILED owed-turn candidate out of the recovery window — same starvation guard as
      * {@see \DDD\Domain\AI\Services\Conversations\Agent\AIConversationOwnerReportDeliveryService::deferOwedReport()} for pass 2: advancing `agentTurnOwedAt` to NOW means the quiet window
      * (`--quiet-seconds`) must elapse again before the next re-fire attempt, so a permanently-failing
@@ -1737,13 +1803,36 @@ class AIConversationsService extends EntitiesService
         $conversation->updatePartialIgnoringRights('finalizeCompactedAt');
     }
 
-    /** Persist ONLY the `episodicHistory` narrative snapshot (written once at creation). */
+    /**
+     * Persist ONLY the `episodicHistory` narrative snapshot (written once at creation). A private conversation stores
+     * it encoded ({@see AIConversationContentFields::CONVERSATION_EPISODIC_HISTORY}); the loaded conversation keeps the
+     * text (its prompt reads it). A locked private conversation writes nothing.
+     */
     protected function persistEpisodicHistory(AIConversation $conversation): void
     {
         if (!isset($conversation->id)) {
             return;
         }
-        $conversation->updatePartialIgnoringRights('episodicHistory');
+        $episodicHistoryText = $conversation->episodicHistory ?? null;
+        try {
+            $storedEpisodicHistory = $this->contentCodecService()->encodeText(
+                $this->getContentPrivacySubjectOfConversation($conversation),
+                $episodicHistoryText,
+                AIConversationContentFields::CONVERSATION_EPISODIC_HISTORY
+            );
+        } catch (AIConversationContentLockedException) {
+            return;
+        }
+        if ($storedEpisodicHistory === $episodicHistoryText) {
+            $conversation->updatePartialIgnoringRights('episodicHistory');
+            return;
+        }
+        $conversation->episodicHistory = $storedEpisodicHistory;
+        try {
+            $conversation->updatePartialIgnoringRights('episodicHistory');
+        } finally {
+            $conversation->episodicHistory = $episodicHistoryText;
+        }
     }
 
     /**
@@ -1854,6 +1943,8 @@ class AIConversationsService extends EntitiesService
         }
         // the platform's own runs are no session the customer had
         $entitySetRepo::restrictToCustomerVisibleConversations($queryBuilder);
+        // a private conversation's summary never reaches another conversation's prompt
+        $entitySetRepo::restrictToConversationsWhoseContentIsNotPrivate($queryBuilder, $alias);
         return $queryBuilder;
     }
 
@@ -3029,10 +3120,7 @@ class AIConversationsService extends EntitiesService
         if (!isset($conversation->id)) {
             return false;
         }
-        $sliceJson = (string)json_encode(
-            ['taskPlan' => $taskPlan->mapToRepository()],
-            JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
-        );
+        $sliceJson = $this->encodeAgentWorkingStateSliceJson($conversation, ['taskPlan' => $taskPlan->mapToRepository()]);
         $taskPlanOpenAt = $taskPlan->getOpenMarkerAt(new DateTime());
         $taskPlanRetryableAt = $taskPlan->getRetryableMarkerAt(new DateTime());
         $affectedRows = (int)EntityManagerFactory::getInstance()->getConnection()->executeStatement(
@@ -3078,10 +3166,7 @@ class AIConversationsService extends EntitiesService
         if (!isset($conversation->id)) {
             return;
         }
-        $sliceJson = (string)json_encode(
-            ['taskPlan' => $taskPlan?->mapToRepository()],
-            JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
-        );
+        $sliceJson = $this->encodeAgentWorkingStateSliceJson($conversation, ['taskPlan' => $taskPlan?->mapToRepository()]);
         // the observability/policy markers ride the SAME statement as the slice — one writer, one
         // statement, no divergence window. Derived from the passed plan (the explicit-null clear NULLs both).
         $taskPlanOpenAt = $taskPlan?->getOpenMarkerAt(new DateTime());
@@ -3128,13 +3213,10 @@ class AIConversationsService extends EntitiesService
         if ($agentWorkingState === null) {
             return;
         }
-        $sliceJson = (string)json_encode(
-            [
-                'taskPlan' => null,
-                'completedTaskPlans' => $agentWorkingState->completedTaskPlans?->toRepositoryArray() ?? [],
-            ],
-            JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
-        );
+        $sliceJson = $this->encodeAgentWorkingStateSliceJson($conversation, [
+            'taskPlan' => null,
+            'completedTaskPlans' => $agentWorkingState->completedTaskPlans?->toRepositoryArray() ?? [],
+        ]);
         $parameters = ['slice' => $sliceJson, 'id' => $conversation->id];
         $fenceClause = '';
         if ($runToken !== null) {
@@ -3526,7 +3608,7 @@ class AIConversationsService extends EntitiesService
             // absent OR stored as JSON null: the creation writes every key of the working state, null ones included
             . ' WHERE `id` = :id AND ' . self::buildAgentWorkingStateKeyIsUnsetSql('dayContextText'),
             [
-                'slice' => (string)json_encode(['dayContextText' => $dayContextText], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                'slice' => $this->encodeAgentWorkingStateSliceJson($conversation, ['dayContextText' => $dayContextText]),
                 'id' => $conversation->id,
             ]
         );
@@ -3580,7 +3662,7 @@ class AIConversationsService extends EntitiesService
                 'UPDATE `' . DBAIConversationModel::getTableName() . '`'
                 . ' SET `agentWorkingState` = ' . self::buildAgentWorkingStateMergePatchSql() . ' WHERE `id` = :id',
                 [
-                    'slice' => (string)json_encode(['localSituationText' => $localSituationText], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                    'slice' => $this->encodeAgentWorkingStateSliceJson($conversation, ['localSituationText' => $localSituationText]),
                     'id' => $conversation->id,
                 ]
             );
@@ -3614,7 +3696,7 @@ class AIConversationsService extends EntitiesService
             // absent OR stored as JSON null: the creation writes every key of the working state, null ones included
             . ' WHERE `id` = :id AND ' . self::buildAgentWorkingStateKeyIsUnsetSql('localSituationText'),
             [
-                'slice' => (string)json_encode(['localSituationText' => $localSituationText], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                'slice' => $this->encodeAgentWorkingStateSliceJson($conversation, ['localSituationText' => $localSituationText]),
                 'id' => $conversation->id,
             ]
         );
@@ -3643,7 +3725,7 @@ class AIConversationsService extends EntitiesService
             . ' SET `agentWorkingState` = ' . self::buildAgentWorkingStateMergePatchSql()
             . ' WHERE `id` = :id AND ' . self::buildAgentWorkingStateKeyIsUnsetSql('subjectDescription'),
             [
-                'slice' => (string)json_encode(['subjectDescription' => $aIConversationSubjectDescription->toRepositoryArray()], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                'slice' => $this->encodeAgentWorkingStateSliceJson($conversation, ['subjectDescription' => $aIConversationSubjectDescription->toRepositoryArray()]),
                 'id' => $conversation->id,
             ]
         );
@@ -3741,7 +3823,7 @@ class AIConversationsService extends EntitiesService
             }
         }
         $parameters = [
-            'slice' => (string)json_encode($slice, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            'slice' => $this->encodeAgentWorkingStateSliceJson($conversation, $slice),
             'id' => $conversation->id,
         ];
         $fenceClause = '';
@@ -3937,23 +4019,63 @@ class AIConversationsService extends EntitiesService
             return [];
         }
         $rootFirst = '(`aiConversationId` = ' . $rootConversationId . ') DESC, `aiConversationId`';
+        // the texts of a private conversation are compared as texts, not as their stored (encoded) form
         return [
-            'conversations' => $conversationRows,
-            'messages' => $connection->fetchAllAssociative(
+            'conversations' => $this->decodeContentColumnsOfRows($conversationRows, 'id', [
+                'summary' => [AIConversationContentFields::CONVERSATION_SUMMARY, true],
+                'episodicHistory' => [AIConversationContentFields::CONVERSATION_EPISODIC_HISTORY, false],
+                'agentWorkingState' => [AIConversationContentFields::CONVERSATION_AGENT_WORKING_STATE, true],
+            ]),
+            'messages' => $this->decodeContentColumnsOfRows($connection->fetchAllAssociative(
                 'SELECT `id`, `aiConversationId`, `indexInConversation`, `role`, `authorType`, `messageType`, `signalSource`, `status`, `message`, `toolCall`, `loadedCapabilities` FROM `'
                 . DBAIConversationMessageModel::getTableName() . '`'
                 . " WHERE `aiConversationId` IN ({$treeConversationIdList}) AND `truncatedAt` IS NULL ORDER BY {$rootFirst}, `indexInConversation`"
-            ),
+            ), 'aiConversationId', [
+                'message' => [AIConversationContentFields::MESSAGE_TEXT, false],
+                'toolCall' => [AIConversationContentFields::MESSAGE_TOOL_CALL, true],
+            ]),
             'delegationBatches' => $connection->fetchAllAssociative(
                 'SELECT * FROM `' . DBAIConversationDelegationBatchModel::getTableName() . '`'
                 . " WHERE `parentConversationId` IN ({$treeConversationIdList}) ORDER BY `id`"
             ),
-            'compactionNodes' => $connection->fetchAllAssociative(
+            'compactionNodes' => $this->decodeContentColumnsOfRows($connection->fetchAllAssociative(
                 'SELECT `id`, `aiConversationId`, `level`, `coveredFromMessageIndex`, `coveredToMessageIndex`, `fromRawMessages`, `coveredMessageCount`, `coveredTokens`, `summaryTokens`, `summaryText`, `preservedFacts`, `aiModelName` FROM `'
                 . DBAIConversationCompactionNodeModel::getTableName() . '`'
                 . " WHERE `aiConversationId` IN ({$treeConversationIdList}) ORDER BY {$rootFirst}, `level`, `coveredFromMessageIndex`, `id`"
-            ),
+            ), 'aiConversationId', [
+                'summaryText' => [AIConversationContentFields::COMPACTION_NODE_SUMMARY_TEXT, false],
+                'preservedFacts' => [AIConversationContentFields::COMPACTION_NODE_PRESERVED_FACTS, true],
+            ]),
         ];
+    }
+
+    /**
+     * Raw rows with their content columns decoded ({@see AIConversationContentCodecService}): a text column by
+     * {@see AIConversationContentCodecService::decodeText()}, a JSON column by
+     * {@see AIConversationContentCodecService::decodeJsonDocument()}. A column without an encoded value is left as it is.
+     *
+     * @param array<int, array<string, mixed>> $rows
+     * @param string $conversationIdColumn The column holding the conversation id of a row
+     * @param array<string, array{0: string, 1: bool}> $contentColumns column => [content field, is a JSON column]
+     * @return array<int, array<string, mixed>>
+     * @throws AIConversationContentLockedException an encoded value of a locked conversation
+     */
+    protected function decodeContentColumnsOfRows(array $rows, string $conversationIdColumn, array $contentColumns): array
+    {
+        $aIConversationContentCodecService = $this->contentCodecService();
+        foreach ($rows as $rowNumber => $row) {
+            foreach ($contentColumns as $columnName => [$contentField, $isJsonColumn]) {
+                $storedValue = $row[$columnName] ?? null;
+                if (!is_string($storedValue) || !str_contains($storedValue, AIConversationContentCodecService::STORED_FORM_PREFIX)) {
+                    continue;
+                }
+                $conversationId = (int)$row[$conversationIdColumn];
+                $rows[$rowNumber][$columnName] = $isJsonColumn
+                    ? $aIConversationContentCodecService->decodeJsonDocument($conversationId, $storedValue, $contentField)
+                    : $aIConversationContentCodecService->decodeText($conversationId, $storedValue, $contentField);
+            }
+        }
+        return $rows;
     }
 
     // ── Recover on read (moved from the agent loop): a read that finds a conversation stuck

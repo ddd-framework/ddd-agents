@@ -6,6 +6,9 @@ namespace DDD\Domain\AI\Services\Conversations;
 
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Domain\AI\Entities\Conversations\Privacy\AIConversationContentFields;
+use DDD\Domain\AI\Exceptions\Conversations\AIConversationContentLockedException;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentDelegationChildCounts;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentDelegationResumeClaim;
@@ -679,6 +682,24 @@ class AIConversationDelegationBatchesService extends EntitiesService
      */
     public function timeoutBatch(int $batchId): ?int
     {
+        try {
+            return $this->timeoutBatchOfUnlockedConversation($batchId);
+        } catch (AIConversationContentLockedException) {
+            // a private conversation whose content is locked: the deadline stays owed (no run ended, no error text
+            // written), a later reaper pass ends it once the content can be written
+            return null;
+        }
+    }
+
+    /**
+     * The body of {@see timeoutBatch()}; throws {@see AIConversationContentLockedException} before it writes content of
+     * a locked private conversation (the run end's texts, the timed-out result of a legacy delegate call).
+     *
+     * @throws AIConversationContentLockedException
+     * @throws Throwable
+     */
+    protected function timeoutBatchOfUnlockedConversation(int $batchId): ?int
+    {
         $connection = EntityManagerFactory::getInstance()->getConnection();
         $conversationsTable = DBAIConversationModel::getTableName();
         $batchTable = DBAIConversationDelegationBatchModel::getTableName();
@@ -703,7 +724,11 @@ class AIConversationDelegationBatchesService extends EntitiesService
         // No live member remains → genuinely timing out. Mark each still-active member's delegate-call FAILED so the
         // fold reports a settled timeout, not a phantom RUNNING. This loop only runs when the batch is actually timing
         // out. The relation is tested with isset(), which never loads it: the marking applies only to a member whose
-        // delegate call a caller has set on it.
+        // delegate call a caller has set on it. The result text is content: a locked private parent keeps the batch owed.
+        $legacyBatchRow = $connection->fetchAssociative("SELECT `parentConversationId` FROM `$batchTable` WHERE `id` = :batchId", ['batchId' => $batchId]);
+        if ($legacyBatchRow !== false && $legacyBatchRow['parentConversationId'] !== null) {
+            $this->contentCodecService()->assertConversationContentUnlocked((int)$legacyBatchRow['parentConversationId']);
+        }
         foreach ($this->findActiveMemberConversationIds($batchId) as $memberConversationId) {
             $member = AIConversation::getService()->find($memberConversationId);
             $delegateCall = isset($member->delegatedFromMessage) ? $member->delegatedFromMessage : null;
@@ -893,7 +918,7 @@ class AIConversationDelegationBatchesService extends EntitiesService
             return [];
         }
         $deadlineRows = EntityManagerFactory::getInstance()->getConnection()->fetchAllAssociative(
-            'SELECT `deadline`.`id` AS `deadlineId`, '
+            'SELECT `deadline`.`id` AS `deadlineId`, `delegateCall`.`aiConversationId` AS `delegateCallConversationId`, '
             . EntityManagerFactory::getDialect()->jsonText('`delegateCall`.`delegationResults`', JsonPath::fromKeys(DelegationResults::SUB_AGENT_KEY))
             . ' AS `subAgentRecord`'
             . ' FROM `' . DBAIConversationDelegationBatchModel::getTableName() . '` `deadline`'
@@ -905,8 +930,21 @@ class AIConversationDelegationBatchesService extends EntitiesService
         );
         $subAgentRecordByDeadlineId = [];
         foreach ($deadlineRows as $deadlineRow) {
-            $storedRecord = is_string($deadlineRow['subAgentRecord'] ?? null)
-                ? json_decode($deadlineRow['subAgentRecord'], true, 512, JSON_THROW_ON_ERROR)
+            $storedRecordJson = $deadlineRow['subAgentRecord'] ?? null;
+            // the record of a private conversation is stored encoded: decoded for the row's conversation; while it is
+            // locked the record keeps its stored form (its control fields label the row, no text is shown plain)
+            if (is_string($storedRecordJson) && $deadlineRow['delegateCallConversationId'] !== null) {
+                try {
+                    $storedRecordJson = $this->contentCodecService()->decodeJsonDocument(
+                        (int)$deadlineRow['delegateCallConversationId'],
+                        $storedRecordJson,
+                        AIConversationContentFields::MESSAGE_DELEGATION_RESULTS
+                    );
+                } catch (AIConversationContentLockedException) {
+                }
+            }
+            $storedRecord = is_string($storedRecordJson)
+                ? json_decode($storedRecordJson, true, 512, JSON_THROW_ON_ERROR)
                 : null;
             if (is_array($storedRecord)) {
                 $subAgentRecordByDeadlineId[(int)$deadlineRow['deadlineId']] = DelegationSubAgentRecord::fromStoredArray($storedRecord);
@@ -1017,6 +1055,13 @@ class AIConversationDelegationBatchesService extends EntitiesService
     }
 
     /** The transactions whose statements read the latest commits — resolved inline (DI rule). */
+    protected function contentCodecService(): AIConversationContentCodecService
+    {
+        /** @var AIConversationContentCodecService $aIConversationContentCodecService */
+        $aIConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        return $aIConversationContentCodecService;
+    }
+
     protected function transactionsService(): AIConversationTransactionsService
     {
         /** @var AIConversationTransactionsService $aIConversationTransactionsService */

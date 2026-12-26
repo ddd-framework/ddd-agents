@@ -11,6 +11,9 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Domain\AI\Entities\Conversations\Privacy\AIConversationContentFields;
+use DDD\Domain\AI\Exceptions\Conversations\AIConversationContentLockedException;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
@@ -443,7 +446,7 @@ class AgentToolCallForkJoinService extends Service
         $observedColumn = null;
         $readAttempts = $exitCode === 0 ? 10 : 1;
         for ($attempt = 0; $attempt < $readAttempts; $attempt++) {
-            $observedColumn = $this->readToolCallColumnFresh($messageId);
+            $observedColumn = $this->readToolCallColumnFresh($messageId, $conversation);
             if (is_array($observedColumn)
                 && (string)($observedColumn['executionLease'] ?? '') === $lease
                 && in_array($observedColumn['status'] ?? null, [AIConversationMessage::STATUS_COMPLETED, AIConversationMessage::STATUS_FAILED], true)
@@ -567,9 +570,13 @@ class AgentToolCallForkJoinService extends Service
      * dialect's `forShare()`) reads the latest committed version instead; the child is done, so nothing contends for
      * the lock.
      *
+     * The column of a private conversation is stored encoded: it is decoded for the conversation (the codec reads the
+     * stored prefix, not the setting).
+     *
      * @return array<string, mixed>|null the decoded column, null when the row or the column is absent
+     * @throws AIConversationContentLockedException the column is encoded and the conversation is locked
      */
-    protected function readToolCallColumnFresh(int $messageId): ?array
+    protected function readToolCallColumnFresh(int $messageId, AIConversation $conversation): ?array
     {
         try {
             $connection = EntityManagerFactory::getInstance()->getConnection();
@@ -581,6 +588,11 @@ class AgentToolCallForkJoinService extends Service
         }
         if (!is_string($columnJson) || $columnJson === '') {
             return null;
+        }
+        if (isset($conversation->id)) {
+            /** @var AIConversationContentCodecService $aIConversationContentCodecService */
+            $aIConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+            $columnJson = (string)$aIConversationContentCodecService->decodeJsonDocument((int)$conversation->id, $columnJson, AIConversationContentFields::MESSAGE_TOOL_CALL);
         }
         $decoded = json_decode($columnJson, true);
         return is_array($decoded) ? $decoded : null;

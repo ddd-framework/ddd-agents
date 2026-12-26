@@ -24,6 +24,9 @@ use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Domain\AI\Entities\Conversations\Privacy\AIConversationContentFields;
+use DDD\Domain\AI\Exceptions\Conversations\AIConversationContentLockedException;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Infrastructure\Services\Service;
 use Psr\Cache\InvalidArgumentException;
 use ReflectionException;
@@ -126,7 +129,13 @@ class AgentSpaceMovePreviewsService extends Service
         ?AgentSpace $sourceAgentSpace,
         ?AgentSpace $targetAgentSpace
     ): void {
-        $fileReferencesByStoreName = $this->findFileReferencesOfConversation((int)$aIConversation->id);
+        try {
+            $fileReferencesByStoreName = $this->findFileReferencesOfConversation((int)$aIConversation->id);
+        } catch (AIConversationContentLockedException) {
+            // a private conversation whose content is locked: its widgets cannot be read, the count is not complete
+            $agentSpaceMovePreview->isFileCountComplete = false;
+            return;
+        }
         $sourceHydrationKey = $sourceAgentSpace?->getWidgetSelfHydrationKey();
         $targetHydrationKey = $targetAgentSpace?->getWidgetSelfHydrationKey();
         $referencesStayingBehind = [];
@@ -151,23 +160,32 @@ class AgentSpaceMovePreviewsService extends Service
      * OVERRIDE POINT: the file references `$aIConversationId` names, by drive store: the references of the
      * `DriveFiles` widgets under their store, the references of the `AttachedFiles` blocks under every store (a store
      * answers only its own). Read raw from the conversation's newest {@see self::MAX_MESSAGES_READ} messages that carry
-     * such a block; at most {@see self::MAX_FILE_REFERENCES} references.
+     * such a block; at most {@see self::MAX_FILE_REFERENCES} references. The texts of a private conversation are stored
+     * encoded and no LIKE matches them: they are read page by page, decoded and narrowed in PHP
+     * ({@see self::findDecodedWidgetMessageTextsOfPrivateConversation()}).
      *
      * @return array<string, string[]>
+     * @throws AIConversationContentLockedException the conversation is private and locked
      */
     protected function findFileReferencesOfConversation(int $aIConversationId): array
     {
-        $sqlDialect = EntityManagerFactory::getDialect();
-        /** @var DBAIConversationMessageModel $messageModelClass the application's model of the table, when it derived one */
-        $messageModelClass = AIConversationMessage::getRepoClassInstance()::BASE_ORM_MODEL;
-        $messageTable = $sqlDialect->quote($messageModelClass::getTableName());
-        $messageColumn = $sqlDialect->quote('message');
-        $messageTexts = EntityManagerFactory::getInstance()->getConnection()->fetchFirstColumn(
-            'SELECT ' . $messageColumn . ' FROM ' . $messageTable
-            . ' WHERE ' . $sqlDialect->quote('aiConversationId') . ' = ? AND (' . $messageColumn . ' LIKE ? OR ' . $messageColumn . ' LIKE ?)'
-            . ' ORDER BY ' . $sqlDialect->quote('id') . ' DESC LIMIT ' . (int)static::MAX_MESSAGES_READ,
-            [$aIConversationId, '%' . AttachedFilesConversationWidget::WIDGET_TYPE . '%', '%' . DriveFilesConversationWidget::WIDGET_TYPE . '%']
-        );
+        /** @var AIConversationContentCodecService $aIConversationContentCodecService */
+        $aIConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        if ($aIConversationContentCodecService->isConversationContentPrivate($aIConversationId)) {
+            $messageTexts = $this->findDecodedWidgetMessageTextsOfPrivateConversation($aIConversationId);
+        } else {
+            $sqlDialect = EntityManagerFactory::getDialect();
+            /** @var DBAIConversationMessageModel $messageModelClass the application's model of the table, when it derived one */
+            $messageModelClass = AIConversationMessage::getRepoClassInstance()::BASE_ORM_MODEL;
+            $messageTable = $sqlDialect->quote($messageModelClass::getTableName());
+            $messageColumn = $sqlDialect->quote('message');
+            $messageTexts = EntityManagerFactory::getInstance()->getConnection()->fetchFirstColumn(
+                'SELECT ' . $messageColumn . ' FROM ' . $messageTable
+                . ' WHERE ' . $sqlDialect->quote('aiConversationId') . ' = ? AND (' . $messageColumn . ' LIKE ? OR ' . $messageColumn . ' LIKE ?)'
+                . ' ORDER BY ' . $sqlDialect->quote('id') . ' DESC LIMIT ' . (int)static::MAX_MESSAGES_READ,
+                [$aIConversationId, '%' . AttachedFilesConversationWidget::WIDGET_TYPE . '%', '%' . DriveFilesConversationWidget::WIDGET_TYPE . '%']
+            );
+        }
         $driveStoreNames = $this->getAgentDriveStoresService()->findDriveStoreNames();
         $fileReferencesByStoreName = [];
         $referenceCount = 0;
@@ -202,6 +220,53 @@ class AgentSpaceMovePreviewsService extends Service
             $fileReferencesByStoreName[$storeName] = array_values($fileReferences);
         }
         return $fileReferencesByStoreName;
+    }
+
+    /** @var int The pages of {@see self::MAX_MESSAGES_READ} rows a private conversation's preview reads at most */
+    public const int PRIVATE_CONVERSATION_MAX_MESSAGE_PAGES_READ = 10;
+
+    /**
+     * The decoded texts of a private conversation's newest messages that name a file widget (`AttachedFiles`,
+     * `DriveFiles`), newest first, at most {@see self::MAX_MESSAGES_READ}: the rows are read by id descending in pages,
+     * at most {@see self::PRIVATE_CONVERSATION_MAX_MESSAGE_PAGES_READ}, and narrowed after the decode (the LIKE of an
+     * open conversation cannot match an encoded text).
+     *
+     * @return string[]
+     * @throws AIConversationContentLockedException
+     */
+    protected function findDecodedWidgetMessageTextsOfPrivateConversation(int $aIConversationId): array
+    {
+        /** @var AIConversationContentCodecService $aIConversationContentCodecService */
+        $aIConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        $sqlDialect = EntityManagerFactory::getDialect();
+        /** @var DBAIConversationMessageModel $messageModelClass the application's model of the table, when it derived one */
+        $messageModelClass = AIConversationMessage::getRepoClassInstance()::BASE_ORM_MODEL;
+        $messageTable = $sqlDialect->quote($messageModelClass::getTableName());
+        $idColumn = $sqlDialect->quote('id');
+        $widgetMessageTexts = [];
+        $belowMessageId = PHP_INT_MAX;
+        for ($pageNumber = 0; $pageNumber < static::PRIVATE_CONVERSATION_MAX_MESSAGE_PAGES_READ; $pageNumber++) {
+            $messageRows = EntityManagerFactory::getInstance()->getConnection()->fetchAllAssociative(
+                'SELECT ' . $idColumn . ', ' . $sqlDialect->quote('message') . ' FROM ' . $messageTable
+                . ' WHERE ' . $sqlDialect->quote('aiConversationId') . ' = ? AND ' . $idColumn . ' < ? AND ' . $sqlDialect->quote('message') . ' IS NOT NULL'
+                . ' ORDER BY ' . $idColumn . ' DESC LIMIT ' . (int)static::MAX_MESSAGES_READ,
+                [$aIConversationId, $belowMessageId]
+            );
+            foreach ($messageRows as $messageRow) {
+                $belowMessageId = (int)$messageRow['id'];
+                $decodedText = (string)$aIConversationContentCodecService->decodeText($aIConversationId, (string)$messageRow['message'], AIConversationContentFields::MESSAGE_TEXT);
+                if (str_contains($decodedText, AttachedFilesConversationWidget::WIDGET_TYPE) || str_contains($decodedText, DriveFilesConversationWidget::WIDGET_TYPE)) {
+                    $widgetMessageTexts[] = $decodedText;
+                    if (count($widgetMessageTexts) >= static::MAX_MESSAGES_READ) {
+                        return $widgetMessageTexts;
+                    }
+                }
+            }
+            if (count($messageRows) < static::MAX_MESSAGES_READ) {
+                break;
+            }
+        }
+        return $widgetMessageTexts;
     }
 
     /**

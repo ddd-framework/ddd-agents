@@ -44,6 +44,10 @@ use DDD\Infrastructure\Exceptions\ConflictException;
 use DDD\Infrastructure\Exceptions\ForbiddenException;
 use DDD\Infrastructure\Exceptions\NotFoundException;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations;
+use DDD\Domain\AI\Entities\Conversations\Privacy\AIConversationContentFields;
+use DDD\Domain\AI\Exceptions\Conversations\AIConversationContentLockedException;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Infrastructure\Services\IssuesLogService;
 use DDD\Presentation\Mcp\Services\MCPToolExecutorService;
 use Psr\Log\LogLevel;
@@ -1095,20 +1099,35 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
         return (int)$updateQuery->execute();
     }
 
-    /** RUNNING steps whose claim is older than the timeout become FAILED: their run stopped without a result */
+    /**
+     * RUNNING steps whose claim is older than the timeout become FAILED: their run stopped without a result. A step of
+     * a private conversation gets no outcome text (its excerpt stays empty: no text is written in plain).
+     */
     public function failInterruptedRuns(): int
     {
-        $updateQuery = EntityManagerFactory::getInstance()->createQuery(
-            'UPDATE ' . DBAgentStepConfirmationModel::class . ' stepConfirmation'
-            . ' SET stepConfirmation.status = :failedStatus, stepConfirmation.resultExcerpt = :resultExcerpt'
-            . ' WHERE stepConfirmation.status = :runningStatus AND stepConfirmation.answeredAt < :runningBefore'
-        );
-        $updateQuery->setParameters([
-            'failedStatus' => AgentStepConfirmation::STATUS_FAILED, 'resultExcerpt' => static::RUN_INTERRUPTED_TEXT,
-            'runningStatus' => AgentStepConfirmation::STATUS_RUNNING,
-            'runningBefore' => (new DateTime())->modify('-' . AgentStepConfirmation::RUNNING_TIMEOUT_MINUTES . ' minutes'),
-        ]);
-        return (int)$updateQuery->execute();
+        $runningBefore = (new DateTime())->modify('-' . AgentStepConfirmation::RUNNING_TIMEOUT_MINUTES . ' minutes');
+        $failedSteps = 0;
+        foreach ([true, false] as $updatesStepsOfOpenConversations) {
+            $conversationCondition = DBAIConversations::buildConversationIdIsNotContentPrivateDqlCondition('stepConfirmation.aiConversationId');
+            $updateQuery = EntityManagerFactory::getInstance()->createQuery(
+                'UPDATE ' . DBAgentStepConfirmationModel::class . ' stepConfirmation'
+                . ' SET stepConfirmation.status = :failedStatus, stepConfirmation.resultExcerpt = '
+                . ($updatesStepsOfOpenConversations ? ':resultExcerpt' : 'NULL')
+                . ' WHERE stepConfirmation.status = :runningStatus AND stepConfirmation.answeredAt < :runningBefore'
+                . ' AND ' . ($updatesStepsOfOpenConversations ? $conversationCondition : 'NOT ' . $conversationCondition)
+            );
+            $parameters = [
+                'failedStatus' => AgentStepConfirmation::STATUS_FAILED,
+                'runningStatus' => AgentStepConfirmation::STATUS_RUNNING,
+                'runningBefore' => $runningBefore,
+            ];
+            if ($updatesStepsOfOpenConversations) {
+                $parameters['resultExcerpt'] = static::RUN_INTERRUPTED_TEXT;
+            }
+            $updateQuery->setParameters($parameters);
+            $failedSteps += (int)$updateQuery->execute();
+        }
+        return $failedSteps;
     }
 
     /** One RUNNING step past the timeout, as the owner reads it: FAILED with the interruption as its outcome */
@@ -1761,9 +1780,12 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
         $shownAgainAt = new DateTime();
         $toolCallId = mb_substr($callProvenance->toolCallId, 0, 120);
         $toolCallMessageIndex = $this->findToolCallMessageIndexOfCall($callProvenance, (int)($agentStepConfirmation->aiConversationId ?? 0), $toolCallId);
-        $toolCallRowPatch = (string)json_encode([
-            DBAgentStepConfirmation::TARGET_TEXT_TOOL_CALL_ROW_KEY => $toolCallMessageIndex !== null ? ['index' => $toolCallMessageIndex] : null,
-        ]);
+        // the slice of a private conversation passes the codec (it holds numbers only: they stay plain)
+        $toolCallRowPatch = (string)json_encode($this->contentCodecService()->encodeJsonContent(
+            (int)($agentStepConfirmation->aiConversationId ?? 0),
+            [DBAgentStepConfirmation::TARGET_TEXT_TOOL_CALL_ROW_KEY => $toolCallMessageIndex !== null ? ['index' => $toolCallMessageIndex] : null],
+            AIConversationContentFields::STEP_CONFIRMATION_TARGET_TEXT
+        ));
         $targetTextUpdateSql = EntityManagerFactory::getDialect()->jsonUpdate("COALESCE(`targetText`, '{}')")->mergePatch(':toolCallRowPatch')->toSql();
         $updatedRows = (int)EntityManagerFactory::getInstance()->getConnection()->executeStatement(
             'UPDATE `' . DBAgentStepConfirmationModel::getTableName() . '`'
@@ -2332,13 +2354,23 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
     /** An EXPIRED step without an outcome gets {@see EXPIRED_AND_TOLD_TEXT}; false when another process told it first */
     protected function markExpiredStepTold(AgentStepConfirmation $agentStepConfirmation): bool
     {
+        // a private conversation stores the text encoded; a locked one is not told now (the step stays owed)
+        try {
+            $storedResultExcerpt = $this->contentCodecService()->encodeText(
+                (int)($agentStepConfirmation->aiConversationId ?? 0),
+                static::EXPIRED_AND_TOLD_TEXT,
+                AIConversationContentFields::STEP_CONFIRMATION_RESULT_EXCERPT
+            );
+        } catch (AIConversationContentLockedException) {
+            return false;
+        }
         $updateQuery = EntityManagerFactory::getInstance()->createQuery(
             'UPDATE ' . DBAgentStepConfirmationModel::class . ' stepConfirmation SET stepConfirmation.resultExcerpt = :resultExcerpt'
             . ' WHERE stepConfirmation.id = :stepConfirmationId AND stepConfirmation.status = :expiredStatus'
             . ' AND (stepConfirmation.resultExcerpt IS NULL OR stepConfirmation.resultExcerpt = :emptyText)'
         );
         $updateQuery->setParameters([
-            'resultExcerpt' => static::EXPIRED_AND_TOLD_TEXT, 'stepConfirmationId' => (int)$agentStepConfirmation->id,
+            'resultExcerpt' => $storedResultExcerpt, 'stepConfirmationId' => (int)$agentStepConfirmation->id,
             'expiredStatus' => AgentStepConfirmation::STATUS_EXPIRED, 'emptyText' => '',
         ]);
         if ((int)$updateQuery->execute() !== 1) {
@@ -2393,5 +2425,12 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
         } finally {
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
         }
+    }
+
+    protected function contentCodecService(): AIConversationContentCodecService
+    {
+        /** @var AIConversationContentCodecService $aIConversationContentCodecService */
+        $aIConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        return $aIConversationContentCodecService;
     }
 }

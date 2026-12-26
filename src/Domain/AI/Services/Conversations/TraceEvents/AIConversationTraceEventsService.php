@@ -11,7 +11,10 @@ use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
 use DDD\Domain\AI\Entities\Conversations\TraceEvents\Summaries\AIConversationMessageWriter;
 use DDD\Domain\AI\Entities\Conversations\TraceEvents\Summaries\AIConversationMessageWriters;
 use DDD\Domain\AI\Services\Conversations\Channels\AgentVoiceChannelService;
+use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
+use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations;
 use DDD\Domain\AI\Repo\DB\Conversations\TraceEvents\DBAIConversationTraceEventModel;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Repo\DB\Conversations\TraceEvents\DBAIConversationTraceEvents;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
@@ -83,6 +86,8 @@ class AIConversationTraceEventsService extends EntitiesService
             $columnList = implode(', ', array_map(static fn(string $column): string => "`$column`", self::COLUMNS));
             $connection = EntityManagerFactory::getInstance()->getConnection();
             $sqlDialect = EntityManagerFactory::getDialect();
+            // a private conversation records no trace: its events are dropped before the insert
+            $traceEvents = $this->removeEventsOfPrivateConversations($traceEvents);
         } catch (Throwable $failure) {
             $this->logRecordFailure($traceEvents, $failure);
 
@@ -135,7 +140,46 @@ class AIConversationTraceEventsService extends EntitiesService
     }
 
     /**
+     * The events that do not belong to a private conversation ({@see AIConversation::isContentPrivate()}): one read of
+     * the conversations the batch names. Events without a conversation stay (a call's setup events, linked later by
+     * {@see attachCallEventsToConversation()}).
+     *
+     * @param AIConversationTraceEvent[] $traceEvents
+     * @return AIConversationTraceEvent[]
+     * @throws \Doctrine\DBAL\Exception
+     */
+    protected function removeEventsOfPrivateConversations(array $traceEvents): array
+    {
+        $conversationIds = [];
+        foreach ($traceEvents as $traceEvent) {
+            if (isset($traceEvent->aiConversationId)) {
+                $conversationIds[(int)$traceEvent->aiConversationId] = true;
+            }
+        }
+        if ($conversationIds === []) {
+            return $traceEvents;
+        }
+        $privateConversationIds = array_map('intval', EntityManagerFactory::getInstance()->getConnection()->fetchFirstColumn(
+            'SELECT `privateConversation`.`id` FROM `' . DBAIConversationModel::getTableName() . '` `privateConversation`'
+            . ' WHERE `privateConversation`.`id` IN (:conversationIds) AND ' . DBAIConversations::buildIsContentPrivatePredicate('privateConversation'),
+            ['conversationIds' => array_keys($conversationIds)],
+            ['conversationIds' => ArrayParameterType::INTEGER]
+        ));
+        if ($privateConversationIds === []) {
+            return $traceEvents;
+        }
+        $eventsOfOpenConversations = [];
+        foreach ($traceEvents as $traceEvent) {
+            if (!isset($traceEvent->aiConversationId) || !in_array((int)$traceEvent->aiConversationId, $privateConversationIds, true)) {
+                $eventsOfOpenConversations[] = $traceEvent;
+            }
+        }
+        return $eventsOfOpenConversations;
+    }
+
+    /**
      * Link a call's events that were written before the call had a conversation (setup events) to it. Fail-open.
+     * A private conversation records no trace: the call's unlinked events are deleted instead of linked.
      *
      * @param int $agentVoiceCallId
      * @param int $aiConversationId
@@ -144,6 +188,16 @@ class AIConversationTraceEventsService extends EntitiesService
     public function attachCallEventsToConversation(int $agentVoiceCallId, int $aiConversationId): void
     {
         try {
+            /** @var AIConversationContentCodecService $aIConversationContentCodecService */
+            $aIConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+            if ($aIConversationContentCodecService->isConversationContentPrivate($aiConversationId)) {
+                EntityManagerFactory::getInstance()->getConnection()->executeStatement(
+                    'DELETE FROM `' . DBAIConversationTraceEventModel::getTableName() . '`'
+                    . ' WHERE `agentVoiceCallId` = :callId AND `aiConversationId` IS NULL',
+                    ['callId' => $agentVoiceCallId]
+                );
+                return;
+            }
             EntityManagerFactory::getInstance()->getConnection()->executeStatement(
                 'UPDATE `' . DBAIConversationTraceEventModel::getTableName() . '` SET `aiConversationId` = :conversationId'
                 . ' WHERE `agentVoiceCallId` = :callId AND `aiConversationId` IS NULL',
@@ -279,7 +333,32 @@ class AIConversationTraceEventsService extends EntitiesService
             'events' => count($traceEvents),
             'firstEventType' => $firstTraceEvent?->eventType ?? null,
             'agentVoiceCallId' => $firstTraceEvent?->agentVoiceCallId ?? null,
-            'reason' => $failure::class . ': ' . mb_substr($failure->getMessage(), 0, 200),
+            'reason' => $this->describeRecordFailure($traceEvents, $failure),
         ]);
+    }
+
+    /**
+     * The reason of a failed write for the log: class and message while every event names an open conversation; class
+     * and place only otherwise (a statement error may quote the values, and an event without a conversation may be
+     * linked to a private one later).
+     *
+     * @param AIConversationTraceEvent[] $traceEvents
+     */
+    protected function describeRecordFailure(array $traceEvents, Throwable $failure): string
+    {
+        $classAndPlace = $failure::class . ' at ' . basename($failure->getFile()) . ':' . $failure->getLine();
+        foreach ($traceEvents as $traceEvent) {
+            if (!isset($traceEvent->aiConversationId)) {
+                return $classAndPlace;
+            }
+        }
+        try {
+            if (count($this->removeEventsOfPrivateConversations($traceEvents)) !== count($traceEvents)) {
+                return $classAndPlace;
+            }
+        } catch (Throwable) {
+            return $classAndPlace;
+        }
+        return $failure::class . ': ' . mb_substr($failure->getMessage(), 0, 200);
     }
 }

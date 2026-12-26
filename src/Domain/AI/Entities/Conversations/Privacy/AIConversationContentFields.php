@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Privacy;
 
+use DDD\Domain\AI\Entities\Conversations\Memories\AgentMemory;
 use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionThreadMessageModel;
 use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\DBAgentBackgroundJobModel;
 use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\ToolCalls\DBAgentBackgroundToolCallModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Compaction\DBAIConversationCompactionNodeModel;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Repo\DB\Conversations\FileChanges\DBAIConversationFileChangeModel;
-use DDD\Domain\AI\Repo\DB\Conversations\Memories\DBAgentMemoryModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
 use DDD\Domain\AI\Repo\DB\Conversations\StepConfirmations\DBAgentStepConfirmationModel;
 use DDD\Domain\AI\Repo\DB\Conversations\TraceEvents\DBAIConversationTraceEventModel;
@@ -97,6 +97,12 @@ class AIConversationContentFields
         return static::getContentFieldDefinitions()->findByName($contentFieldName)?->controlKeys ?? [];
     }
 
+    /** The model of the memories, read from their repository (the memory store owns the table) */
+    protected static function getMemoryModelClassName(): string
+    {
+        return AgentMemory::getRepoClassInstance()::BASE_ORM_MODEL;
+    }
+
     /** Every column of the package that holds content of a conversation */
     public static function getContentFieldDefinitions(): AIConversationContentFieldDefinitions
     {
@@ -105,7 +111,7 @@ class AIConversationContentFields
             AIConversationContentField::create(self::MESSAGE_TEXT, DBAIConversationMessageModel::class, 'message', 'aiConversationId'),
             AIConversationContentField::create(self::MESSAGE_TOOL_CALL, DBAIConversationMessageModel::class, 'toolCall', 'aiConversationId', true, self::TOOL_CALL_CONTROL_KEYS),
             AIConversationContentField::create(self::MESSAGE_DELEGATION_RESULTS, DBAIConversationMessageModel::class, 'delegationResults', 'aiConversationId', true, [
-                'requestedByToolName', 'modelName', 'modelTier', 'number', 'currentRunNumber', 'verdict', 'notifiesParentWithoutResuming',
+                'requestedByToolName', 'modelName', 'modelTier', 'number', 'currentRunNumber', 'notifiesParentWithoutResuming',
                 'resumesParentOnlyWhenRequestEnded', 'reportsRunEndInOneLine', 'runNumber', 'endKind', 'endedBy',
             ]),
             AIConversationContentField::create(self::MESSAGE_REQUEST_SNAPSHOT, DBAIConversationMessageModel::class, 'requestSnapshot', 'aiConversationId', true, [
@@ -120,9 +126,16 @@ class AIConversationContentFields
             AIConversationContentField::create(self::CONVERSATION_AGENT_WORKING_STATE, DBAIConversationModel::class, 'agentWorkingState', 'id', true, [
                 'interfaceLanguageConfirmedCode', 'interfaceLanguageDetectionAttemptCount', 'turnMinimumSteps',
                 'replyLanguageCode', 'languageCode', 'reasoningEffort', 'skillNames', 'toolNames', 'skillName', 'toolName',
+                // the environment stamp: the environment predicate of the scans reads it by JSON path
+                'environment',
             ]),
             AIConversationContentField::create(self::TURN_EVENT_PAYLOAD, DBAIConversationTurnEventModel::class, 'payload', 'aiConversationId', true, [
                 'arm', 'site', 'skillNames', 'toolNames', 'skillName', 'toolName', 'modelName',
+                // the states, reasons and names the run claims, the trace, the quality and decision reports select by path
+                'outcome', 'pass', 'mode', 'decidedBy', 'skipReason', 'fallbackReason', 'forcedBy', 'move', 'preconditionReason',
+                'secondPassReason', 'stallShape', 'turnClosingMode', 'effectiveEffort', 'resolvedEffort', 'pickedSkillName',
+                'unlockedByRootSkillName', 'coveringMandateActionClass', 'admittedSkillNames', 'preloadedSkillNames', 'sites',
+                'modelVersion', 'batchId', 'transportFailureReason', 'evictedBy',
             ]),
             AIConversationContentField::create(self::TRACE_EVENT_SUMMARY, DBAIConversationTraceEventModel::class, 'summary', 'aiConversationId'),
             AIConversationContentField::create(self::TRACE_EVENT_PAYLOAD, DBAIConversationTraceEventModel::class, 'payload', 'aiConversationId', true),
@@ -142,7 +155,7 @@ class AIConversationContentFields
             AIConversationContentField::create(self::COMPACTION_NODE_SUMMARY_TEXT, DBAIConversationCompactionNodeModel::class, 'summaryText', 'aiConversationId'),
             AIConversationContentField::create(self::COMPACTION_NODE_PRESERVED_FACTS, DBAIConversationCompactionNodeModel::class, 'preservedFacts', 'aiConversationId', true),
             // memories name their source message, not the conversation
-            AIConversationContentField::create(self::MEMORY_CONTENT, DBAgentMemoryModel::class, 'content', null),
+            AIConversationContentField::create(self::MEMORY_CONTENT, static::getMemoryModelClassName(), 'content', null),
             AIConversationContentField::create(self::WRITE_TOOL_CALL_ARGUMENTS_SUMMARY, DBAgentWriteToolCallModel::class, 'argumentsSummary', 'conversationId'),
             AIConversationContentField::create(self::WRITE_TOOL_CALL_REASON, DBAgentWriteToolCallModel::class, 'reason', 'conversationId'),
             AIConversationContentField::create(self::CONNECTION_THREAD_MESSAGE_TEXT, DBAgentConnectionThreadMessageModel::class, 'text', 'aiConversationId'),

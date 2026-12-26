@@ -7,6 +7,8 @@ src/Domain/AI/**/Connections/**	tools
 src/Presentation/**/Connections/**	tools
 src/Symfony/Commands/Agents/AgentConnections*	tools
 src/Presentation/Api/Agents/Conversations/Controller/AgentConversationConnectionsTrait.php	tools
+# context (ddd-module-agents-context-specialist): private conversations — the content codec, the content fields; its Privacy folders pierce every folder rule below
+src/Domain/AI/**/Privacy/**	context
 # entry: the anchored spaces (shared and personal) — their routes, DTOs and commands
 src/Presentation/Api/Agents/Conversations/Controller/AgentConversationAgentSpacesTrait.php	entry
 src/Presentation/Api/Agents/Conversations/Dtos/AIConversationAgentSpaceMove*	entry

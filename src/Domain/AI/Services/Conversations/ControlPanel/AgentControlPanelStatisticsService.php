@@ -21,6 +21,7 @@ use DDD\Domain\AI\Entities\Conversations\Metrics\AIConversationMetrics;
 use DDD\Domain\AI\Entities\Conversations\Quality\AgentQualityPeriodFigures;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversation;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
+use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessage;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
@@ -633,7 +634,9 @@ class AgentControlPanelStatisticsService extends Service
         }
         $titleRows = EntityManagerFactory::getInstance()->getConnection()->fetchAllAssociative(
             'SELECT `id`, ' . EntityManagerFactory::getDialect()->jsonFieldText('`summary`', 'title') . ' AS `title`'
-            . ' FROM `' . DBAIConversationModel::getTableName() . '` WHERE `id` IN (:conversationIds)',
+            // the title of a private conversation is not shown
+            . ' FROM `' . DBAIConversationModel::getTableName() . '` `privateCheckedConversation` WHERE `id` IN (:conversationIds)'
+            . ' AND NOT (' . DBAIConversations::buildIsContentPrivatePredicate('privateCheckedConversation') . ')',
             ['conversationIds' => $conversationIds],
             ['conversationIds' => ArrayParameterType::INTEGER]
         );

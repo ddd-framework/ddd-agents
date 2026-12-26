@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Conversations\WriteToolCalls\AgentWriteToolCalls;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffect;
 use DDD\Domain\AI\Repo\DB\Conversations\WriteToolCalls\DBAgentWriteToolCall;
 use DDD\Domain\AI\Repo\DB\Conversations\WriteToolCalls\DBAgentWriteToolCalls;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\Base\Services\EntitiesService;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
@@ -114,6 +115,15 @@ class AgentWriteToolCallsService extends EntitiesService
      */
     public function recordFinishedCall(AgentWriteToolCall $agentWriteToolCall): AgentWriteToolCall
     {
+        // the journal of a private conversation keeps the facts of the write (tool, outcome, ids), never its texts
+        if (($agentWriteToolCall->conversationId ?? null) !== null) {
+            /** @var AIConversationContentCodecService $aIConversationContentCodecService */
+            $aIConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+            if ($aIConversationContentCodecService->isConversationContentPrivate((int)$agentWriteToolCall->conversationId)) {
+                $agentWriteToolCall->argumentsSummary = null;
+                $agentWriteToolCall->reason = null;
+            }
+        }
         $dddService = DDDService::instance();
         $dddService->deactivateEntityRightsRestrictions();
         try {
