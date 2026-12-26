@@ -16,7 +16,8 @@ it and is the only part that changes per call).
 
 Explicit cache markers and the routing key are sent only for a model whose catalog prompt cache mode is
 `AIModel::PROMPT_CACHE_MODE_EXPLICIT_BREAKPOINTS`, and only over the direct OpenRouter egress
-(`ArgusAIAgentConversation::usesExplicitPromptCacheBreakpoints()`). For every other model the system content goes as
+(`ArgusAIAgentConversation::usesExplicitPromptCacheBreakpoints()`; a model a configured alternative to OpenRouter
+serves, catalog `modelCallProvider`, is not that egress and gets none). For every other model the system content goes as
 one text and no marker and no routing key are sent; the catalog belongs to `mgamadeus/ddd-ai`.
 
 With explicit markers (`ArgusAIAgentConversation::buildModelContext()`):
@@ -163,7 +164,9 @@ settings:
   `messages`; `resolveWireApiOfCatalogValue()`), and a value it does not speak is Chat Completions with one warning
   per model and process — a catalog default never makes a model unusable. `responses` is allowed for an OpenAI model
   and `messages` (the Anthropic Messages API) for an Anthropic model, both over the direct OpenRouter egress only; a
-  catalog value the egress cannot serve (the LiteLLM proxy) is Chat Completions as well.
+  catalog value the egress cannot serve (the LiteLLM proxy, or a model a configured alternative to OpenRouter serves:
+  `ArgusAIAgentConversation::targetsDirectOpenRouterEgress()` is false for it) is Chat Completions as well. Such a
+  provider: skill `ddd-module-agents-specialist` › config-map.md (`agentEgress.php`).
   `RunSettings::AGENT_WIRE_API_RESPONSES_SERVER_STATE` is a test arm (OpenAI keeps the state,
   `AgentResponsesServerStateChain`) and never a catalog value. It calls OpenAI directly with the key in
   `AI_OPENAI_API_KEY` (`ArgusAIAgentConversation::OPENAI_DIRECT_API_KEY_ENV_NAME`, the one name of every direct OpenAI
@@ -280,7 +283,8 @@ mgamadeus/ddd-ai, read with `AIModel::getAgenticPreviousReasoningCarryOver($wire
 the run settings' row, else the catalog's wire after any fallback — so a value under
 `agenticUseCase.previousReasoningByWireApi.<wire API>` replaces the model-wide one on that wire, for the mode and the
 numbers of the cut; host-overridable in `config/app/AI/models.php`; applied on the Responses API, on Messages and on Chat Completions over the direct OpenRouter
-egress only, where `reasoning_details` reach the provider), else the per-API default: `capped` on Responses and on
+egress only, where `reasoning_details` reach the provider; a model a configured alternative to OpenRouter serves never
+carries reasoning), else the per-API default: `capped` on Responses and on
 Messages, `off` on Chat Completions; always `off` on the server-state arm. Catalog values: Kimi K3.1 Pro `currentTurn`
 (it keeps its verdicts — what it saw on pictures — in its reasoning, so without its own items it re-read the same
 pictures until the repeat guard stopped it); GPT-6 Luna and GPT-6.2 Sol `capped` at 1,000 (the more of its own earlier
