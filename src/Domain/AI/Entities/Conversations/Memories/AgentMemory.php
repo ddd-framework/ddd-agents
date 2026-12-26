@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\Memories;
 
+use DDD\Domain\AI\Services\Conversations\Memories\AgentMemoriesService;
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentClock;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
@@ -387,16 +388,23 @@ class AgentMemory extends Entity implements LlmMarkdownRenderable
     }
 
     /**
-     * The md5 of the normalized content (trimmed, lower case, whitespace collapsed): stored as {@see $contentHash} and
-     * used to find an exact duplicate before any model call.
+     * The hash of the normalized content, stored as {@see $contentHash} and used to find an exact duplicate before any
+     * model call: {@see AgentMemoriesService::calculateMemoryContentHash()} (default: the md5 of the content trimmed,
+     * lower case, whitespace collapsed; an application with private content replaces it with a keyed hash).
      *
      * @param string $content
      * @return string
      */
     public static function hashForContent(string $content): string
     {
-        $normalizedContent = mb_strtolower(trim($content));
-        $normalizedContent = (string)preg_replace('/\s+/u', ' ', $normalizedContent);
-        return md5($normalizedContent);
+        /** @var AgentMemoriesService $agentMemoriesService */
+        $agentMemoriesService = DDDService::instance()->getService(AgentMemoriesService::class);
+        return $agentMemoriesService->calculateMemoryContentHash($content);
+    }
+
+    /** The content as the hash reads it: trimmed, lower case, whitespace collapsed */
+    public static function normalizeContentForHash(string $content): string
+    {
+        return (string)preg_replace('/\s+/u', ' ', mb_strtolower(trim($content)));
     }
 }

@@ -330,6 +330,29 @@ class AIConversation extends Entity
     public bool $evalRun = false;
 
     /** The working state, or null while none was written (`isset` — never a lazy load). */
+    /**
+     * Whether the conversation's content is private ({@see ContextRetentionSettings::$isContentPrivate}): its texts go
+     * through the application's codec and nothing is recorded beside the messages.
+     */
+    public function isContentPrivate(): bool
+    {
+        return isset($this->contextRetentionSettings) && $this->contextRetentionSettings?->isContentPrivate();
+    }
+
+    /**
+     * Makes the conversation's content private or open again (persist the conversation afterwards). From the switch on,
+     * every new text of the conversation is written as the new value says; texts written before keep their stored form
+     * (a private text stays readable through the codec after a switch back).
+     */
+    public function setContentPrivate(bool $isContentPrivate): static
+    {
+        if (!isset($this->contextRetentionSettings) || $this->contextRetentionSettings === null) {
+            $this->contextRetentionSettings = new ContextRetentionSettings();
+        }
+        $this->contextRetentionSettings->isContentPrivate = $isContentPrivate ? true : null;
+        return $this;
+    }
+
     public function getAgentWorkingState(): ?AgentWorkingState
     {
         return isset($this->agentWorkingState) ? $this->agentWorkingState : null;
@@ -1020,6 +1043,10 @@ class AIConversation extends Entity
             $this->contextRetentionSettings->skillLoadingStrategy ??= $parentConversation->getSkillLoadingStrategy();
             $this->contextRetentionSettings->rebuildEpochOnSituationChange ??= $parentConversation->rebuildsEpochOnSituationChange();
             $this->contextRetentionSettings->stateChangeDelivery ??= $parentConversation->getStateChangeDelivery();
+        }
+        // a child of a private conversation is private (it reads and writes the same content)
+        if ($parentConversation->isContentPrivate()) {
+            $this->contextRetentionSettings->isContentPrivate = true;
         }
         $this->copyLoadedAccountAndAgentSpaceFrom($parentConversation);
         $this->setDelegatedFromMessage($delegationCallMessage);

@@ -1,0 +1,154 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DDD\Domain\AI\Entities\Conversations\Privacy;
+
+use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionThreadMessageModel;
+use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\DBAgentBackgroundJobModel;
+use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\ToolCalls\DBAgentBackgroundToolCallModel;
+use DDD\Domain\AI\Repo\DB\Conversations\Compaction\DBAIConversationCompactionNodeModel;
+use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
+use DDD\Domain\AI\Repo\DB\Conversations\FileChanges\DBAIConversationFileChangeModel;
+use DDD\Domain\AI\Repo\DB\Conversations\Memories\DBAgentMemoryModel;
+use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
+use DDD\Domain\AI\Repo\DB\Conversations\StepConfirmations\DBAgentStepConfirmationModel;
+use DDD\Domain\AI\Repo\DB\Conversations\TraceEvents\DBAIConversationTraceEventModel;
+use DDD\Domain\AI\Repo\DB\Conversations\TurnEvents\DBAIConversationTurnEventModel;
+use DDD\Domain\AI\Repo\DB\Conversations\WriteToolCalls\DBAgentWriteToolCallModel;
+
+/**
+ * The columns of the package that hold content of a conversation, and how a private conversation stores them
+ * ({@see \DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService}). The names are stable: an
+ * application binds them into its ciphertext as additional data, and its own repositories encode the same columns
+ * the same way.
+ *
+ * A JSON column is encoded fail-closed: every string value is encoded unless its key is a control key — one of
+ * {@see GLOBAL_CONTROL_KEYS}, a key ending in {@see GLOBAL_CONTROL_KEY_SUFFIXES}, or a control key of the column. A key
+ * added later is encoded by default.
+ */
+class AIConversationContentFields
+{
+    public const string MESSAGE_TEXT = 'AIConversationMessage.message';
+    public const string MESSAGE_TOOL_CALL = 'AIConversationMessage.toolCall';
+    public const string MESSAGE_DELEGATION_RESULTS = 'AIConversationMessage.delegationResults';
+    public const string MESSAGE_REQUEST_SNAPSHOT = 'AIConversationMessage.requestSnapshot';
+    public const string MESSAGE_TASK_PLAN_SNAPSHOT = 'AIConversationMessage.taskPlanSnapshot';
+    public const string CONVERSATION_SUMMARY = 'AIConversation.summary';
+    public const string CONVERSATION_EPISODIC_HISTORY = 'AIConversation.episodicHistory';
+    public const string CONVERSATION_AGENT_WORKING_STATE = 'AIConversation.agentWorkingState';
+    public const string TURN_EVENT_PAYLOAD = 'AIConversationTurnEvent.payload';
+    public const string TRACE_EVENT_SUMMARY = 'AIConversationTraceEvent.summary';
+    public const string TRACE_EVENT_PAYLOAD = 'AIConversationTraceEvent.payload';
+    public const string BACKGROUND_JOB_LABEL = 'AgentBackgroundJob.label';
+    public const string BACKGROUND_JOB_LIVE_NOTE = 'AgentBackgroundJob.liveNote';
+    public const string BACKGROUND_JOB_OUTCOME = 'AgentBackgroundJob.outcome';
+    public const string BACKGROUND_TOOL_CALL_OUTCOME_TOOL_CALL = 'AgentBackgroundToolCall.outcomeToolCall';
+    public const string STEP_CONFIRMATION_TOOL_ARGUMENTS = 'AgentStepConfirmation.toolArgumentsJson';
+    public const string STEP_CONFIRMATION_TARGET_LINE = 'AgentStepConfirmation.targetLine';
+    public const string STEP_CONFIRMATION_CONSEQUENCE_LINE = 'AgentStepConfirmation.consequenceLine';
+    public const string STEP_CONFIRMATION_TARGET_TEXT = 'AgentStepConfirmation.targetText';
+    public const string STEP_CONFIRMATION_CONSEQUENCE_TEXT = 'AgentStepConfirmation.consequenceText';
+    public const string STEP_CONFIRMATION_RESULT_EXCERPT = 'AgentStepConfirmation.resultExcerpt';
+    public const string FILE_CHANGE_PATH = 'AIConversationFileChange.path';
+    public const string FILE_CHANGE_PREVIOUS_PATH = 'AIConversationFileChange.previousPath';
+    public const string FILE_CHANGE_DIFF_PREVIEW = 'AIConversationFileChange.diffPreview';
+    public const string COMPACTION_NODE_SUMMARY_TEXT = 'AIConversationCompactionNode.summaryText';
+    public const string COMPACTION_NODE_PRESERVED_FACTS = 'AIConversationCompactionNode.preservedFacts';
+    public const string MEMORY_CONTENT = 'AgentMemory.content';
+    public const string WRITE_TOOL_CALL_ARGUMENTS_SUMMARY = 'AgentWriteToolCall.argumentsSummary';
+    public const string WRITE_TOOL_CALL_REASON = 'AgentWriteToolCall.reason';
+    public const string CONNECTION_THREAD_MESSAGE_TEXT = 'AgentConnectionThreadMessage.text';
+
+    /** @var string[] Keys that stay plain in every JSON column: class markers, states, kinds */
+    public const array GLOBAL_CONTROL_KEYS = ['objectType', 'id', 'status', 'state', 'kind', 'currency', 'scope', 'usageScope'];
+
+    /** @var string[] Suffixes of keys that stay plain in every JSON column: ids, id lists, times */
+    public const array GLOBAL_CONTROL_KEY_SUFFIXES = ['Id', 'Ids', 'At'];
+
+    /** @var string[] Control keys of a tool call (tool and skill names, states, the lease token, measurements) */
+    public const array TOOL_CALL_CONTROL_KEYS = [
+        'name', 'injectionScreening', 'executionLease', 'dictatedWidgetType', 'skill_names', 'skillName', 'skillNames',
+        'toolName', 'toolNames', 'modelName', 'wasHeldForOwnerConsent', 'wasRefusedAsDuplicate', 'returnedUntrustedContent',
+        'emittedBatchSize', 'durationSeconds', 'injectionProbability', 'loopOverheadMs', 'argusEndpointTimings',
+        'executionCosts',
+    ];
+
+    /**
+     * Whether a key of a JSON document of `$contentFieldName` stays plain ({@see GLOBAL_CONTROL_KEYS},
+     * {@see GLOBAL_CONTROL_KEY_SUFFIXES}, the column's own control keys).
+     */
+    public static function isControlKeyOfContentField(string $contentFieldName, string $documentKey): bool
+    {
+        if (in_array($documentKey, static::GLOBAL_CONTROL_KEYS, true)) {
+            return true;
+        }
+        foreach (static::GLOBAL_CONTROL_KEY_SUFFIXES as $controlKeySuffix) {
+            if (strlen($documentKey) > strlen($controlKeySuffix) && str_ends_with($documentKey, $controlKeySuffix)) {
+                return true;
+            }
+        }
+        return in_array($documentKey, static::getContentFieldDefinitions()->findByName($contentFieldName)?->controlKeys ?? [], true);
+    }
+
+    /** @return string[] The control keys of a column besides the global ones */
+    public static function getControlKeysOfContentField(string $contentFieldName): array
+    {
+        return static::getContentFieldDefinitions()->findByName($contentFieldName)?->controlKeys ?? [];
+    }
+
+    /** Every column of the package that holds content of a conversation */
+    public static function getContentFieldDefinitions(): AIConversationContentFieldDefinitions
+    {
+        $definitions = new AIConversationContentFieldDefinitions();
+        foreach ([
+            AIConversationContentField::create(self::MESSAGE_TEXT, DBAIConversationMessageModel::class, 'message', 'aiConversationId'),
+            AIConversationContentField::create(self::MESSAGE_TOOL_CALL, DBAIConversationMessageModel::class, 'toolCall', 'aiConversationId', true, self::TOOL_CALL_CONTROL_KEYS),
+            AIConversationContentField::create(self::MESSAGE_DELEGATION_RESULTS, DBAIConversationMessageModel::class, 'delegationResults', 'aiConversationId', true, [
+                'requestedByToolName', 'modelName', 'modelTier', 'number', 'currentRunNumber', 'verdict', 'notifiesParentWithoutResuming',
+                'resumesParentOnlyWhenRequestEnded', 'reportsRunEndInOneLine', 'runNumber', 'endKind', 'endedBy',
+            ]),
+            AIConversationContentField::create(self::MESSAGE_REQUEST_SNAPSHOT, DBAIConversationMessageModel::class, 'requestSnapshot', 'aiConversationId', true, [
+                'modelName', 'reasoningEffort', 'timezoneIdentifier', 'forceToolChoice', 'toolsHash', 'wireApi', 'skillLoadingStrategy',
+                'toolDelivery', 'appendedToolsHash', 'epochCoverFingerprint', 'epochTopLevelToolSet', 'appendedSkillNames',
+                'appendedToolNames', 'appendedPreloadLoadCallSkillNames', 'appendedSituationKind', 'systemSegmentHashes',
+                'skillSections', 'variants',
+            ]),
+            AIConversationContentField::create(self::MESSAGE_TASK_PLAN_SNAPSHOT, DBAIConversationMessageModel::class, 'taskPlanSnapshot', 'aiConversationId', true),
+            AIConversationContentField::create(self::CONVERSATION_SUMMARY, DBAIConversationModel::class, 'summary', 'id', true),
+            AIConversationContentField::create(self::CONVERSATION_EPISODIC_HISTORY, DBAIConversationModel::class, 'episodicHistory', 'id'),
+            AIConversationContentField::create(self::CONVERSATION_AGENT_WORKING_STATE, DBAIConversationModel::class, 'agentWorkingState', 'id', true, [
+                'interfaceLanguageConfirmedCode', 'interfaceLanguageDetectionAttemptCount', 'turnMinimumSteps',
+                'replyLanguageCode', 'languageCode', 'reasoningEffort', 'skillNames', 'toolNames', 'skillName', 'toolName',
+            ]),
+            AIConversationContentField::create(self::TURN_EVENT_PAYLOAD, DBAIConversationTurnEventModel::class, 'payload', 'aiConversationId', true, [
+                'arm', 'site', 'skillNames', 'toolNames', 'skillName', 'toolName', 'modelName',
+            ]),
+            AIConversationContentField::create(self::TRACE_EVENT_SUMMARY, DBAIConversationTraceEventModel::class, 'summary', 'aiConversationId'),
+            AIConversationContentField::create(self::TRACE_EVENT_PAYLOAD, DBAIConversationTraceEventModel::class, 'payload', 'aiConversationId', true),
+            AIConversationContentField::create(self::BACKGROUND_JOB_LABEL, DBAgentBackgroundJobModel::class, 'label', 'rootConversationId'),
+            AIConversationContentField::create(self::BACKGROUND_JOB_LIVE_NOTE, DBAgentBackgroundJobModel::class, 'liveNote', 'rootConversationId'),
+            AIConversationContentField::create(self::BACKGROUND_JOB_OUTCOME, DBAgentBackgroundJobModel::class, 'outcome', 'rootConversationId', true),
+            AIConversationContentField::create(self::BACKGROUND_TOOL_CALL_OUTCOME_TOOL_CALL, DBAgentBackgroundToolCallModel::class, 'outcomeToolCall', 'rootConversationId', true, self::TOOL_CALL_CONTROL_KEYS),
+            AIConversationContentField::create(self::STEP_CONFIRMATION_TOOL_ARGUMENTS, DBAgentStepConfirmationModel::class, 'toolArgumentsJson', 'aiConversationId'),
+            AIConversationContentField::create(self::STEP_CONFIRMATION_TARGET_LINE, DBAgentStepConfirmationModel::class, 'targetLine', 'aiConversationId'),
+            AIConversationContentField::create(self::STEP_CONFIRMATION_CONSEQUENCE_LINE, DBAgentStepConfirmationModel::class, 'consequenceLine', 'aiConversationId'),
+            AIConversationContentField::create(self::STEP_CONFIRMATION_TARGET_TEXT, DBAgentStepConfirmationModel::class, 'targetText', 'aiConversationId', true),
+            AIConversationContentField::create(self::STEP_CONFIRMATION_CONSEQUENCE_TEXT, DBAgentStepConfirmationModel::class, 'consequenceText', 'aiConversationId', true),
+            AIConversationContentField::create(self::STEP_CONFIRMATION_RESULT_EXCERPT, DBAgentStepConfirmationModel::class, 'resultExcerpt', 'aiConversationId'),
+            AIConversationContentField::create(self::FILE_CHANGE_PATH, DBAIConversationFileChangeModel::class, 'path', 'aiConversationId'),
+            AIConversationContentField::create(self::FILE_CHANGE_PREVIOUS_PATH, DBAIConversationFileChangeModel::class, 'previousPath', 'aiConversationId'),
+            AIConversationContentField::create(self::FILE_CHANGE_DIFF_PREVIEW, DBAIConversationFileChangeModel::class, 'diffPreview', 'aiConversationId'),
+            AIConversationContentField::create(self::COMPACTION_NODE_SUMMARY_TEXT, DBAIConversationCompactionNodeModel::class, 'summaryText', 'aiConversationId'),
+            AIConversationContentField::create(self::COMPACTION_NODE_PRESERVED_FACTS, DBAIConversationCompactionNodeModel::class, 'preservedFacts', 'aiConversationId', true),
+            // memories name their source message, not the conversation
+            AIConversationContentField::create(self::MEMORY_CONTENT, DBAgentMemoryModel::class, 'content', null),
+            AIConversationContentField::create(self::WRITE_TOOL_CALL_ARGUMENTS_SUMMARY, DBAgentWriteToolCallModel::class, 'argumentsSummary', 'conversationId'),
+            AIConversationContentField::create(self::WRITE_TOOL_CALL_REASON, DBAgentWriteToolCallModel::class, 'reason', 'conversationId'),
+            AIConversationContentField::create(self::CONNECTION_THREAD_MESSAGE_TEXT, DBAgentConnectionThreadMessageModel::class, 'text', 'aiConversationId'),
+        ] as $aiConversationContentField) {
+            $definitions->add($aiConversationContentField);
+        }
+        return $definitions;
+    }
+}

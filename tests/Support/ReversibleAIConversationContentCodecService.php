@@ -1,0 +1,40 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DDD\Tests\Agents\Support;
+
+use DDD\Domain\AI\Exceptions\Conversations\AIConversationContentLockedException;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
+
+/**
+ * A codec for tests: "encrypts" by base64 of the field and the text (the field is bound in), unlocked unless the
+ * conversation is listed as locked.
+ */
+class ReversibleAIConversationContentCodecService extends AIConversationContentCodecService
+{
+    /** @var int[] Conversations whose key is not available */
+    public array $lockedConversationIds = [];
+
+    protected function encryptContentOfConversation(int $conversationId, string $plainText, string $contentField): string
+    {
+        return base64_encode($conversationId . '|' . $contentField . '|' . $plainText);
+    }
+
+    protected function decryptContentOfConversation(int $conversationId, string $storedText, string $contentField): string
+    {
+        if (in_array($conversationId, $this->lockedConversationIds, true)) {
+            throw AIConversationContentLockedException::forConversation($conversationId);
+        }
+        [$storedConversationId, $storedContentField, $plainText] = explode('|', (string)base64_decode($storedText), 3);
+        if ((int)$storedConversationId !== $conversationId || $storedContentField !== $contentField) {
+            throw new \RuntimeException('additional data mismatch');
+        }
+        return $plainText;
+    }
+
+    protected function isContentOfConversationUnlocked(int $conversationId): bool
+    {
+        return !in_array($conversationId, $this->lockedConversationIds, true);
+    }
+}

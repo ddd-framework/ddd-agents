@@ -273,6 +273,26 @@ class ContextRetentionSettings extends ValueObject
      */
     public ?bool $storeRequestSnapshot = null;
 
+    // --- Private content ---
+
+    /**
+     * @var bool|null When true, the conversation's content is private: every text the package writes for it goes
+     *      through the application's codec ({@see \DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService},
+     *      encrypted by the application), nothing is kept beside the messages (no traces, turn-event payloads,
+     *      embeddings, memory curation, activity lines, scorecards, quality findings, request snapshots, retries,
+     *      client-tool request cache, change texts), searches and reports leave it out, and a locked conversation is
+     *      skipped. Null/false = an open conversation (unchanged). Switchable both ways
+     *      ({@see \DDD\Domain\AI\Entities\Conversations\AIConversation::setContentPrivate()}); a delegated child
+     *      inherits its parent's value.
+     */
+    public ?bool $isContentPrivate = null;
+
+    /** Whether the conversation's content is private ({@see $isContentPrivate}) */
+    public function isContentPrivate(): bool
+    {
+        return $this->isContentPrivate === true;
+    }
+
     /** Whether the footprint layer is enabled for this conversation (default true when unset). */
     public function isEnabled(): bool
     {

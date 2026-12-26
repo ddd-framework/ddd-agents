@@ -90,6 +90,18 @@ class DBAIConversations extends DBEntitySet
     }
 
     /**
+     * The SQL predicate that is true for a conversation whose content is private (`$alias` = the conversations table
+     * alias): the JSON mark `contextRetentionSettings.isContentPrivate` ({@see \DDD\Domain\AI\Entities\Conversations\Messages\ContextRetentionSettings::$isContentPrivate}).
+     * Searches and reports exclude such rows with `NOT (…)`; {@see \DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService::buildConversationIsNotContentPrivateSqlPredicate()}
+     * builds the exclusion for a table holding a conversation id.
+     */
+    public static function buildIsContentPrivatePredicate(string $alias): string
+    {
+        $contentPrivateMarkSql = '(' . EntityManagerFactory::getDialect()->jsonFieldText('`' . $alias . '`.`contextRetentionSettings`', 'isContentPrivate') . ')';
+        return "COALESCE({$contentPrivateMarkSql}, 'false') = 'true'";
+    }
+
+    /**
      * Restrict a conversation query to what a CUSTOMER may see — the ONE visibility rule of every customer-facing
      * list: no supervisor tandem, no conversation of a platform-internal purpose
      * ({@see AIConversationPurpose::CUSTOMER_HIDDEN_PURPOSE_NAMES}) and no conversation of such a conversation's

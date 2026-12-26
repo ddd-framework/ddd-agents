@@ -210,6 +210,18 @@ class AgentMemoriesService extends Service
         return $agentSpace !== null && isset($agentSpace->id) ? (int)$agentSpace->id : null;
     }
 
+    /**
+     * The hash of a memory's content ({@see AgentMemory::$contentHash}), the exact-duplicate check before any model
+     * call. Default: the md5 of {@see AgentMemory::normalizeContentForHash()} (unchanged). An application whose
+     * memories hold private content overrides it in a same-name subclass with a keyed hash (an md5 of a known text is
+     * guessable); the hash must stay equal for equal normalized content, and a change of it makes existing rows no
+     * duplicates of new ones until they are rewritten.
+     */
+    public function calculateMemoryContentHash(string $content): string
+    {
+        return md5(AgentMemory::normalizeContentForHash($content));
+    }
+
     protected function getAgentMemoryStoreService(): AgentMemoryStoreService
     {
         /** @var AgentMemoryStoreService $agentMemoryStoreService */
