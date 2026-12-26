@@ -7,6 +7,9 @@ namespace DDD\Domain\AI\Repo\DB\Conversations\Memories;
 use DDD\Domain\AI\Entities\Conversations\Memories\AgentMemories;
 use DDD\Domain\AI\Entities\Conversations\Memories\AgentMemory;
 use DDD\Domain\AI\Entities\Texts\Embeddings\TextEmbedding;
+use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversation;
+use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations;
+use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessage;
 use DDD\Domain\Base\Repo\DB\Attributes\EntityCache;
 use DDD\Domain\Base\Repo\DB\DBEntitySet;
 use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
@@ -99,6 +102,7 @@ class DBAgentMemories extends DBEntitySet
         $queryBuilder = static::createQueryBuilder();
         $this->applyScope($queryBuilder, $alias, $accountId, $agentSpaceId);
         $this->applyCurrentValidity($queryBuilder, $alias);
+        $this->applyNotFromPrivateConversation($queryBuilder, $alias);
         $queryBuilder
             ->andWhere("$alias.embedding != VEC_FROM_TEXT(:zeroVector)")
             ->addOrderBy("COSINE_DISTANCE($alias.embedding, VEC_FROM_TEXT(:searchVector))", 'ASC')
@@ -137,6 +141,7 @@ class DBAgentMemories extends DBEntitySet
         $queryBuilder = static::createQueryBuilder();
         $this->applyScope($queryBuilder, $alias, $accountId, $agentSpaceId);
         $this->applyCurrentValidity($queryBuilder, $alias);
+        $this->applyNotFromPrivateConversation($queryBuilder, $alias);
         $queryBuilder
             ->andWhere("LOWER($alias.content) LIKE :searchPattern")
             ->setParameter('searchPattern', '%' . addcslashes(mb_strtolower(trim($searchText)), '%_\\') . '%')
@@ -178,6 +183,22 @@ class DBAgentMemories extends DBEntitySet
             ->setParameter('contentHash', $contentHash)
             ->orderBy("$alias.id", 'DESC');
         return $this->find($queryBuilder)?->first();
+    }
+
+    /**
+     * The package's own memory search leaves out a memory stated in a PRIVATE conversation (its `sourceMessageId` is a
+     * message of a conversation with {@see \DDD\Domain\AI\Entities\Conversations\AIConversation::isContentPrivate()}):
+     * it never answers a search of another conversation. The reads of the current memories of a scope keep them.
+     */
+    protected function applyNotFromPrivateConversation(DoctrineQueryBuilder $queryBuilder, string $alias): void
+    {
+        $messageModelClass = DBAIConversationMessage::BASE_ORM_MODEL;
+        $conversationModelClass = DBAIConversation::BASE_ORM_MODEL;
+        $queryBuilder->andWhere(
+            "($alias.sourceMessageId IS NULL OR $alias.sourceMessageId NOT IN (SELECT privateSourceMessage.id FROM {$messageModelClass} privateSourceMessage"
+            . " WHERE privateSourceMessage.aiConversationId IN (SELECT privateSourceConversation.id FROM {$conversationModelClass} privateSourceConversation WHERE "
+            . DBAIConversations::buildIsContentPrivateDqlCondition('privateSourceConversation') . ')))'
+        );
     }
 
     /**

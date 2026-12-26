@@ -23,13 +23,16 @@ use DDD\Domain\AI\Repo\DB\Conversations\WriteToolCalls\DBAgentWriteToolCallModel
  * application binds them into its ciphertext as additional data, and its own repositories encode the same columns
  * the same way.
  *
- * A JSON column is encoded fail-closed: every string value is encoded unless its key is a control key — one of
- * {@see GLOBAL_CONTROL_KEYS}, a key ending in {@see GLOBAL_CONTROL_KEY_SUFFIXES}, or a control key of the column. A key
- * added later is encoded by default.
+ * A JSON column is encoded fail-closed: every string value is encoded unless it stands under a control key — one of
+ * {@see GLOBAL_CONTROL_KEYS}, a key ending in {@see GLOBAL_CONTROL_KEY_SUFFIXES}, or a control key of the column — at
+ * the top of the document or inside a structural key of the column, or on a control path of the column. Below any
+ * other key (a content key such as tool arguments or a result) every string is encoded, whatever its key is called. A
+ * key added later is encoded by default. Numbers, booleans, null and the property names stay readable.
  */
 class AIConversationContentFields
 {
     public const string MESSAGE_TEXT = 'AIConversationMessage.message';
+    public const string MESSAGE_CLIENT_CONTEXT = 'AIConversationMessage.clientContext';
     public const string MESSAGE_TOOL_CALL = 'AIConversationMessage.toolCall';
     public const string MESSAGE_DELEGATION_RESULTS = 'AIConversationMessage.delegationResults';
     public const string MESSAGE_REQUEST_SNAPSHOT = 'AIConversationMessage.requestSnapshot';
@@ -74,9 +77,42 @@ class AIConversationContentFields
         'executionCosts',
     ];
 
+    /** @var string[] Paths of a tool call read by statements below its content keys (the skills a load call names) */
+    public const array TOOL_CALL_CONTROL_PATHS = ['arguments.skill_names', 'arguments.skill_names.*'];
+
+    /** The value under a key is walked by the top rule (a structural key of the column) */
+    public const string KEY_ROLE_STRUCTURAL = 'structural';
+
+    /** The value under a key stays plain as a whole (a control key) */
+    public const string KEY_ROLE_CONTROL = 'control';
+
+    /** Every string below a key is encoded, but for the control paths of the column (a content key) */
+    public const string KEY_ROLE_CONTENT = 'content';
+
     /**
-     * Whether a key of a JSON document of `$contentFieldName` stays plain ({@see GLOBAL_CONTROL_KEYS},
-     * {@see GLOBAL_CONTROL_KEY_SUFFIXES}, the column's own control keys).
+     * The role of a key at the top of a JSON document of `$contentFieldName` or inside one of its structural keys:
+     * {@see KEY_ROLE_CONTROL}, {@see KEY_ROLE_STRUCTURAL} or {@see KEY_ROLE_CONTENT}. Below a content key no key has a
+     * role of its own (only {@see AIConversationContentField::isControlPath()} counts there).
+     */
+    public static function findRoleOfKey(string $contentFieldName, string $documentKey): string
+    {
+        $aiConversationContentField = static::getContentFieldDefinitions()->findByName($contentFieldName);
+        if (in_array($documentKey, $aiConversationContentField?->structuralKeys ?? [], true)) {
+            return self::KEY_ROLE_STRUCTURAL;
+        }
+        return static::isControlKeyOfContentField($contentFieldName, $documentKey) ? self::KEY_ROLE_CONTROL : self::KEY_ROLE_CONTENT;
+    }
+
+    /** Whether a dotted path below a content key of `$contentFieldName` stays plain */
+    public static function isControlPathOfContentField(string $contentFieldName, string $documentPath): bool
+    {
+        return static::getContentFieldDefinitions()->findByName($contentFieldName)?->isControlPath($documentPath) ?? false;
+    }
+
+    /**
+     * Whether a key NAME counts as a control key of `$contentFieldName` ({@see GLOBAL_CONTROL_KEYS},
+     * {@see GLOBAL_CONTROL_KEY_SUFFIXES}, the column's own control keys) — where a name counts at all: see
+     * {@see findRoleOfKey()}.
      */
     public static function isControlKeyOfContentField(string $contentFieldName, string $documentKey): bool
     {
@@ -109,11 +145,12 @@ class AIConversationContentFields
         $definitions = new AIConversationContentFieldDefinitions();
         foreach ([
             AIConversationContentField::create(self::MESSAGE_TEXT, DBAIConversationMessageModel::class, 'message', 'aiConversationId'),
-            AIConversationContentField::create(self::MESSAGE_TOOL_CALL, DBAIConversationMessageModel::class, 'toolCall', 'aiConversationId', true, self::TOOL_CALL_CONTROL_KEYS),
+            AIConversationContentField::create(self::MESSAGE_TOOL_CALL, DBAIConversationMessageModel::class, 'toolCall', 'aiConversationId', true, self::TOOL_CALL_CONTROL_KEYS, [], self::TOOL_CALL_CONTROL_PATHS),
+            AIConversationContentField::create(self::MESSAGE_CLIENT_CONTEXT, DBAIConversationMessageModel::class, 'clientContext', 'aiConversationId', true),
             AIConversationContentField::create(self::MESSAGE_DELEGATION_RESULTS, DBAIConversationMessageModel::class, 'delegationResults', 'aiConversationId', true, [
                 'requestedByToolName', 'modelName', 'modelTier', 'number', 'currentRunNumber', 'notifiesParentWithoutResuming',
                 'resumesParentOnlyWhenRequestEnded', 'reportsRunEndInOneLine', 'runNumber', 'endKind', 'endedBy',
-            ]),
+            ], ['subAgent', 'runs']),
             AIConversationContentField::create(self::MESSAGE_REQUEST_SNAPSHOT, DBAIConversationMessageModel::class, 'requestSnapshot', 'aiConversationId', true, [
                 'modelName', 'reasoningEffort', 'timezoneIdentifier', 'forceToolChoice', 'toolsHash', 'wireApi', 'skillLoadingStrategy',
                 'toolDelivery', 'appendedToolsHash', 'epochCoverFingerprint', 'epochTopLevelToolSet', 'appendedSkillNames',
@@ -142,7 +179,7 @@ class AIConversationContentFields
             AIConversationContentField::create(self::BACKGROUND_JOB_LABEL, DBAgentBackgroundJobModel::class, 'label', 'rootConversationId'),
             AIConversationContentField::create(self::BACKGROUND_JOB_LIVE_NOTE, DBAgentBackgroundJobModel::class, 'liveNote', 'rootConversationId'),
             AIConversationContentField::create(self::BACKGROUND_JOB_OUTCOME, DBAgentBackgroundJobModel::class, 'outcome', 'rootConversationId', true),
-            AIConversationContentField::create(self::BACKGROUND_TOOL_CALL_OUTCOME_TOOL_CALL, DBAgentBackgroundToolCallModel::class, 'outcomeToolCall', 'rootConversationId', true, self::TOOL_CALL_CONTROL_KEYS),
+            AIConversationContentField::create(self::BACKGROUND_TOOL_CALL_OUTCOME_TOOL_CALL, DBAgentBackgroundToolCallModel::class, 'outcomeToolCall', 'rootConversationId', true, self::TOOL_CALL_CONTROL_KEYS, [], self::TOOL_CALL_CONTROL_PATHS),
             AIConversationContentField::create(self::STEP_CONFIRMATION_TOOL_ARGUMENTS, DBAgentStepConfirmationModel::class, 'toolArgumentsJson', 'aiConversationId'),
             AIConversationContentField::create(self::STEP_CONFIRMATION_TARGET_LINE, DBAgentStepConfirmationModel::class, 'targetLine', 'aiConversationId'),
             AIConversationContentField::create(self::STEP_CONFIRMATION_CONSEQUENCE_LINE, DBAgentStepConfirmationModel::class, 'consequenceLine', 'aiConversationId'),

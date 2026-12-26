@@ -29,6 +29,7 @@ use DDD\Domain\AI\Entities\Conversations\AIConversations;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNode;
 use DDD\Domain\AI\Repo\DB\Conversations\ConversationSearchReaderRule;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Infrastructure\Base\DateTime\DateTime;
@@ -238,10 +239,16 @@ class SemanticSearchService extends Service
         int $excerptChars = self::DEFAULT_EXCERPT_CHARS,
         ?array $turnRange = null
     ): array {
+        // a private conversation is never searched: no query embedding, no rerank call, no verdict cached for its texts
         if (!isset($conversation->id) || trim($query) === '') {
             return [];
         }
         $conversationId = (int)$conversation->id;
+        /** @var AIConversationContentCodecService $aiConversationContentCodecService */
+        $aiConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        if ($aiConversationContentCodecService->isConversationContentPrivate($conversationId)) {
+            return [];
+        }
         // no query embedding → the vector legs find nothing, the keyword leg still answers
         $queryEmbedding = $this->embedQueryOrEmptyEmbedding($query);
         $overFetch = $this->calculateCandidatesPerLeg($limit);
@@ -658,6 +665,8 @@ class SemanticSearchService extends Service
         }
         // the platform's own runs are no conversation the customer had
         $fusedMessages = $this->withoutMessagesOfCustomerHiddenConversations($fusedMessages);
+        // a private conversation is never searched (the queries leave it out already; this holds for a host's legs too)
+        $fusedMessages = $this->withoutMessagesOfPrivateConversations($fusedMessages);
         // a conversation of another account in a space that does not authorize the read: only under the reader's rights
         if ($searchableAgentSpaceIds !== []) {
             $fusedMessages = $this->withoutMessagesOfConversationsTheReaderMayNotRead($fusedMessages, $account);
@@ -1019,6 +1028,56 @@ class SemanticSearchService extends Service
         return array_values(array_filter(
             $messages,
             static fn (AIConversationMessage $message): bool => !in_array((int)($message->aiConversationId ?? 0), $hiddenConversationIds, true)
+        ));
+    }
+
+    /**
+     * The candidates without the messages of PRIVATE conversations ({@see AIConversation::isContentPrivate()}): their
+     * texts are never searched, reranked or shown in a search. One id lookup over the candidates' conversations;
+     * fail-closed — when the lookup fails, nothing is returned rather than a private conversation's text.
+     *
+     * @param AIConversationMessage[] $messages
+     * @return AIConversationMessage[]
+     */
+    protected function withoutMessagesOfPrivateConversations(array $messages): array
+    {
+        $conversationIds = [];
+        foreach ($messages as $message) {
+            if (($message->aiConversationId ?? null) !== null) {
+                $conversationIds[(int)$message->aiConversationId] = true;
+            }
+        }
+        if ($conversationIds === []) {
+            return $messages;
+        }
+        try {
+            $privateConversationIds = $this->findPrivateConversationIdsAmong(array_keys($conversationIds));
+        } catch (Throwable) {
+            return [];
+        }
+        if ($privateConversationIds === []) {
+            return $messages;
+        }
+        return array_values(array_filter(
+            $messages,
+            static fn (AIConversationMessage $message): bool => !in_array((int)($message->aiConversationId ?? 0), $privateConversationIds, true)
+        ));
+    }
+
+    /**
+     * The ids among `$conversationIds` whose conversation is private ({@see DBAIConversations::buildIsContentPrivatePredicate()}).
+     *
+     * @param int[] $conversationIds
+     * @return int[]
+     */
+    protected function findPrivateConversationIdsAmong(array $conversationIds): array
+    {
+        $conversationsTableName = DBAIConversationModel::getTableName();
+        return array_map('intval', EntityManagerFactory::getInstance()->getConnection()->fetchFirstColumn(
+            'SELECT `privateConversation`.`id` FROM `' . $conversationsTableName . '` `privateConversation`'
+            . ' WHERE `privateConversation`.`id` IN (:conversationIds) AND ' . DBAIConversations::buildIsContentPrivatePredicate('privateConversation'),
+            ['conversationIds' => array_map('intval', $conversationIds)],
+            ['conversationIds' => ArrayParameterType::INTEGER]
         ));
     }
 

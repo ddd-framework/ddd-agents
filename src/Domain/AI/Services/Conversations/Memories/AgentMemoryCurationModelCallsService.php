@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations\Memories;
 
+use DDD\Infrastructure\Services\IssuesLogService;
 use DDD\Domain\AI\Entities\Conversations\Memories\AgentMemories;
 use DDD\Domain\AI\Entities\Conversations\Memories\Curation\AgentMemoryCurationModelCalls;
 use DDD\Domain\AI\Entities\Conversations\Memories\Curation\AgentMemoryCurationResult;
@@ -136,7 +137,12 @@ class AgentMemoryCurationModelCallsService extends Service
         if ($result->schemaValid) {
             return $result;
         }
-        $rawResponseExcerpt = mb_substr((string)json_encode($loadedCall->lastRawResponse ?? null, JSON_UNESCAPED_UNICODE), 0, 600);
+        // inside a private content scope (a private conversation) the model's answer is never quoted in a log or an error
+        /** @var IssuesLogService $issuesLogService */
+        $issuesLogService = DDDService::instance()->getService(IssuesLogService::class);
+        $rawResponseExcerpt = $issuesLogService->isPrivateContentScopeOpen()
+            ? '(answer not quoted: private content)'
+            : mb_substr((string)json_encode($loadedCall->lastRawResponse ?? null, JSON_UNESCAPED_UNICODE), 0, 600);
         $modelName = $loadedCall->getAIModel()->name ?? 'unknown';
         if ($loadedCall->result === null) {
             throw new AgentMemoryCurationUnavailableException(sprintf(

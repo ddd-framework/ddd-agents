@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Services\Conversations\Trace;
 
+use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations;
 use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationDelegationBatch;
 use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationDelegationBatches;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectWaitingWindows;
@@ -43,7 +44,11 @@ class AgentConversationInspectExcerptsAndWaitingWindowsTest extends UnitTestCase
         self::assertSame(2, substr_count($statement->sql, 'LEFT(`m`.`message`, ' . AgentInspectedConversation::TEXT_EXCERPT_SOURCE_CHARS . ')'), 'only the start of a text is read');
         self::assertStringContainsString('ORDER BY `m`.`indexInConversation` ASC LIMIT 1) AS `firstOwnerText`', $statement->sql);
         self::assertStringContainsString('ORDER BY `m`.`indexInConversation` DESC LIMIT 1) AS `lastAnswerText`', $statement->sql);
-        self::assertStringEndsWith("FROM `{$conversationsTable}` `c` WHERE `c`.`id` IN (:excerptConversationIds_4)", $statement->sql);
+        self::assertStringEndsWith(
+            "FROM `{$conversationsTable}` `c` WHERE `c`.`id` IN (:excerptConversationIds_4) AND NOT (" . DBAIConversations::buildIsContentPrivatePredicate('c') . ')',
+            $statement->sql,
+            'no excerpt of a private conversation'
+        );
         self::assertStringNotContainsString('`message` <>', $statement->sql, 'no condition reads a text');
         self::assertStringNotContainsString('LIKE', $statement->sql);
         self::assertSame(

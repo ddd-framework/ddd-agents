@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\MessageHandlers;
 
+use DDD\Domain\AI\Exceptions\Conversations\AIConversationContentLockedException;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Services\Conversations\AIConversationsService;
@@ -42,6 +43,11 @@ class AIConversationMessageEmbeddingHandler extends AIDomainMessageHandler
                 $this->aiTrace('embedding.skipped', ['messageId' => $message->aiConversationMessageId, 'reason' => 'message not found in DB']);
                 return;
             }
+            // a message of a private conversation is never embedded (its text never goes to the embedding provider)
+            if ($this->isConversationContentPrivate((int)$conversationMessage->aiConversationId)) {
+                $this->aiTrace('embedding.skipped', ['messageId' => $message->aiConversationMessageId, 'reason' => 'private conversation']);
+                return;
+            }
             // embeddings run through ArgusTrait without cost recording, so the model-call gate
             // never sees them — this entry check is what stops them on a deleted / locked scope.
             $embeddedConversation = AIConversation::getService()->find((int)$conversationMessage->aiConversationId);
@@ -56,6 +62,10 @@ class AIConversationMessageEmbeddingHandler extends AIDomainMessageHandler
             $messagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
             $messagesService->embedMessage($conversationMessage, async: false);
         } catch (Throwable $t) {
+            if ($t instanceof AIConversationContentLockedException) {
+                $this->logSkippedForLockedConversation('AIConversationMessageEmbeddingHandler', (int)$t->conversationId);
+                return;
+            }
             // the message was deleted while its embedding was generated: no row to write, no error
             if ($this->isForeignKeyViolation($t) && !$this->conversationMessageExists($message->aiConversationMessageId)) {
                 $this->logSkippedForDeletedRow('AIConversationMessageEmbeddingHandler', 'message', $message->aiConversationMessageId);

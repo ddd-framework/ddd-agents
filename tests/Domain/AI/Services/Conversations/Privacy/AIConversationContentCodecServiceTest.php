@@ -72,6 +72,53 @@ class AIConversationContentCodecServiceTest extends TestCase
         self::assertSame($toolCall, json_decode($codec->decodeJsonDocument($privateConversation, $storedJson, AIConversationContentFields::MESSAGE_TOOL_CALL), true));
     }
 
+    public function testBelowAContentKeyEveryStringIsEncodedWhateverItsKeyIsCalled(): void
+    {
+        $codec = new ReversibleAIConversationContentCodecService();
+        $privateConversation = $this->buildConversation(7, true);
+        $toolCall = ['name' => 'writeLetter', 'arguments' => [
+            'name' => 'Mira', 'state' => 'angry', 'kind' => 'letter', 'lookedAt' => 'the letter', 'recipientId' => 'abc', 'tone' => 'dry',
+            'skill_names' => ['Letters.Write'],
+        ]];
+
+        $storedDocument = json_decode($codec->encodeJsonDocument($privateConversation, json_encode($toolCall), AIConversationContentFields::MESSAGE_TOOL_CALL), true);
+
+        self::assertSame('writeLetter', $storedDocument['name']);
+        foreach (['name', 'state', 'kind', 'lookedAt', 'recipientId', 'tone'] as $argumentKey) {
+            self::assertStringStartsWith(AIConversationContentCodecService::STORED_FORM_PREFIX, $storedDocument['arguments'][$argumentKey], $argumentKey);
+        }
+        self::assertSame(['Letters.Write'], $storedDocument['arguments']['skill_names'], 'a control path below a content key');
+    }
+
+    public function testInsideAStructuralKeyTheControlKeysStayPlain(): void
+    {
+        $codec = new ReversibleAIConversationContentCodecService();
+        $privateConversation = $this->buildConversation(7, true);
+        $delegationResults = ['subAgent' => ['requestedByToolCallId' => 'call_1', 'label' => 'Research the offer', 'runs' => [
+            ['status' => 'ended', 'startedAt' => '2026-12-27 01:00:00', 'verdict' => 'The offer is fine'],
+        ]]];
+
+        $storedDocument = json_decode($codec->encodeJsonDocument($privateConversation, json_encode($delegationResults), AIConversationContentFields::MESSAGE_DELEGATION_RESULTS), true);
+
+        self::assertSame('call_1', $storedDocument['subAgent']['requestedByToolCallId']);
+        self::assertSame('ended', $storedDocument['subAgent']['runs'][0]['status']);
+        self::assertSame('2026-12-27 01:00:00', $storedDocument['subAgent']['runs'][0]['startedAt']);
+        self::assertStringStartsWith(AIConversationContentCodecService::STORED_FORM_PREFIX, $storedDocument['subAgent']['label']);
+        self::assertStringStartsWith(AIConversationContentCodecService::STORED_FORM_PREFIX, $storedDocument['subAgent']['runs'][0]['verdict']);
+    }
+
+    public function testATextThatOnlyLooksEncodedIsEncodedAndReadBack(): void
+    {
+        $codec = new ReversibleAIConversationContentCodecService();
+        $privateConversation = $this->buildConversation(7, true);
+        $typedText = AIConversationContentCodecService::STORED_FORM_PREFIX . 'typed by a person';
+
+        $storedText = $codec->encodeText($privateConversation, $typedText, AIConversationContentFields::MESSAGE_TEXT);
+
+        self::assertNotSame($typedText, $storedText);
+        self::assertSame($typedText, $codec->decodeText($privateConversation, $storedText, AIConversationContentFields::MESSAGE_TEXT));
+    }
+
     public function testAPathValueTakesTheRuleOfItsKey(): void
     {
         $codec = new ReversibleAIConversationContentCodecService();
@@ -122,6 +169,20 @@ class AIConversationContentCodecServiceTest extends TestCase
             }
             self::assertNotSame('', $aiConversationContentField->getTableName());
         }
+    }
+
+    public function testAnObjectLoadedBeforeASwitchToPrivateCountsAsPrivate(): void
+    {
+        $codec = new ReversibleAIConversationContentCodecService();
+        $objectLoadedAtTheStartOfTheTurn = $this->buildConversation(31, false);
+        $objectTheToolSwitched = $this->buildConversation(31, false);
+
+        $objectTheToolSwitched->setContentPrivate(true);
+
+        self::assertTrue($codec->isConversationContentPrivate($objectLoadedAtTheStartOfTheTurn));
+        self::assertStringStartsWith(AIConversationContentCodecService::STORED_FORM_PREFIX, $codec->encodeText($objectLoadedAtTheStartOfTheTurn, 'x', AIConversationContentFields::MESSAGE_TEXT));
+        $objectTheToolSwitched->setContentPrivate(false);
+        self::assertFalse($codec->isConversationContentPrivate($objectLoadedAtTheStartOfTheTurn));
     }
 
     public function testADelegatedChildInheritsThePrivateSetting(): void

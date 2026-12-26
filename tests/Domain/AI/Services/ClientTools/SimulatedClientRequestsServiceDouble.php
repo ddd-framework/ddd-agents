@@ -61,6 +61,17 @@ class SimulatedClientRequestsServiceDouble extends AgentClientToolRequestsServic
     {
     }
 
+    /** @var int[]|null The private conversations; null: the codec answers (a test that replaces the codec service) */
+    public ?array $privateConversationIds = [];
+
+    protected function isConversationContentPrivate(int $conversationId): bool
+    {
+        if ($this->privateConversationIds === null) {
+            return parent::isConversationContentPrivate($conversationId);
+        }
+        return in_array($conversationId, $this->privateConversationIds, true);
+    }
+
     protected function isCurrentAccountAllowedToUseUI(): bool
     {
         return $this->mayUseUI;

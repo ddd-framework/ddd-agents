@@ -24,6 +24,12 @@ use Symfony\Component\Console\Output\OutputInterface;
  */
 class AgentReapStuckConversationsProbeCommand extends AgentReapStuckConversationsCommand
 {
+    /** The conversations of these tests are open: no row is read for the private mark */
+    protected function skipsLockedConversation(int $conversationId, string $passName, OutputInterface $output): bool
+    {
+        return false;
+    }
+
     /** @var string The name of the probe; its own, so it never meets the real command */
     public const string PROBE_COMMAND_NAME = 'app:test:reap-probe';
 

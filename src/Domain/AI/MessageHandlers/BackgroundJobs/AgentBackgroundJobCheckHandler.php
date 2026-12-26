@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\MessageHandlers\BackgroundJobs;
 
+use DDD\Domain\AI\Exceptions\Conversations\AIConversationContentLockedException;
 use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJob;
 use DDD\Domain\AI\MessageHandlers\AIDomainMessageHandler;
 use DDD\Domain\AI\Services\Conversations\BackgroundJobs\AgentBackgroundJobsService;
@@ -34,7 +35,24 @@ class AgentBackgroundJobCheckHandler extends AIDomainMessageHandler
             if (!$agentBackgroundJob instanceof AgentBackgroundJob) {
                 return;
             }
-            $agentBackgroundJobsService->checkJob($agentBackgroundJob, $message->expectedNextCheckAt);
+            // the job of a private conversation whose content is locked now: the check moves to later, nothing is
+            // counted, nothing is written
+            $jobConversationId = $message->aiConversationId ?? (isset($agentBackgroundJob->rootConversationId) ? (int)$agentBackgroundJob->rootConversationId : null);
+            if ($jobConversationId !== null && $this->isConversationContentLocked($jobConversationId)) {
+                $this->logSkippedForLockedConversation('AgentBackgroundJobCheckHandler', $jobConversationId);
+                $this->rescheduleAfterFailure($agentBackgroundJob, $message);
+                return;
+            }
+            $privateContentScopeOpenBefore = $jobConversationId !== null ? $this->openPrivateContentScopeOfConversation($jobConversationId) : null;
+            try {
+                $agentBackgroundJobsService->checkJob($agentBackgroundJob, $message->expectedNextCheckAt);
+            } finally {
+                $this->closePrivateContentScopeOfConversation($privateContentScopeOpenBefore);
+            }
+        } catch (AIConversationContentLockedException $contentLocked) {
+            // the content became locked during the check: never a failure, the check moves to later
+            $this->logSkippedForLockedConversation('AgentBackgroundJobCheckHandler', (int)$contentLocked->conversationId);
+            $this->rescheduleAfterFailure($agentBackgroundJob, $message);
         } catch (Throwable $checkFailure) {
             $this->logShortException($this->getLogger(), "Check of background job {$message->agentBackgroundJobId}", $checkFailure);
             $this->rescheduleAfterFailure($agentBackgroundJob, $message);

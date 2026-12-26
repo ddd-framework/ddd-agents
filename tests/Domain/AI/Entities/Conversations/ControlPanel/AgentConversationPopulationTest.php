@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Entities\Conversations\ControlPanel;
 
+use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentBudgetMeter;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentBudgetMeters;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationPopulation;
@@ -87,7 +89,11 @@ class AgentConversationPopulationTest extends IntegrationTestCase
             [12, '7', 12, 31]
         );
 
-        self::assertSame('`message`.`aiConversationId` IN (12,7,31)', $scope->buildMembershipConditionSql('`message`.`aiConversationId`'), 'integers only, each once');
+        self::assertSame(
+            '`message`.`aiConversationId` IN (12,7,31) AND ' . AIConversationContentCodecService::buildConversationIsNotContentPrivateSqlPredicate('`message`.`aiConversationId`'),
+            $scope->buildMembershipConditionSql('`message`.`aiConversationId`'),
+            'integers only, each once; a private conversation is never a member'
+        );
         self::assertSame([], $scope->getSqlParameters());
         self::assertFalse($scope->isUnrestricted());
         self::assertFalse($scope->isEmpty());
@@ -102,7 +108,7 @@ class AgentConversationPopulationTest extends IntegrationTestCase
         $unrestrictedScope = AgentConversationPopulationScope::unrestricted();
         self::assertTrue($unrestrictedScope->isUnrestricted());
         self::assertFalse($unrestrictedScope->isEmpty());
-        self::assertSame('1 = 1', $unrestrictedScope->buildMembershipConditionSql('`c`.`id`'));
+        self::assertSame(AIConversationContentCodecService::buildConversationIsNotContentPrivateSqlPredicate('`c`.`id`'), $unrestrictedScope->buildMembershipConditionSql('`c`.`id`'), 'every conversation but a private one');
         self::assertTrue($unrestrictedScope->coversPeriod(new DateTime('1999-01-01'), new DateTime('2099-01-01')));
     }
 
@@ -135,7 +141,7 @@ class AgentConversationPopulationTest extends IntegrationTestCase
             AgentConversationPopulationService::buildMemberConversationIdsSqlParameters($population, $windowFrom, $windowTo, 'scope')
         );
 
-        self::assertSame("`c`.`id` IN ({$memberIdsSql})", $scope->buildMembershipConditionSql('`c`.`id`'));
+        self::assertSame("`c`.`id` IN ({$memberIdsSql}) AND " . AIConversationContentCodecService::buildConversationIsNotContentPrivateSqlPredicate('`c`.`id`'), $scope->buildMembershipConditionSql('`c`.`id`'));
         self::assertSame(
             ['scopeFrom' => '2026-11-01 00:00:00', 'scopeTo' => '2026-11-28 23:59:59', 'scopeFromDay' => '2026-11-01', 'scopeToDay' => '2026-11-28', 'environment' => 'prod'],
             $scope->getSqlParameters()
@@ -156,7 +162,11 @@ class AgentConversationPopulationTest extends IntegrationTestCase
         self::assertStringContainsString("FROM `{$conversationsTable}` `populationStarted` WHERE `populationStarted`.`created` >= :populationFrom ", $memberIdsSql, 'a start in the window');
         self::assertStringContainsString('FROM `' . DBAIConversationTurnEventModel::getTableName() . '` `populationTurnEvent` WHERE `populationTurnEvent`.`created` >= :populationFrom ', $memberIdsSql, 'a turn event in the window');
         self::assertSame(2, substr_count($memberIdsSql, ' UNION ALL '));
-        self::assertStringEndsWith(AgentConversationPopulation::of('prod')->buildConversationConditionSql('populationRoot'), $memberIdsSql, 'the marks are read on the root only');
+        self::assertStringEndsWith(
+            AgentConversationPopulation::of('prod')->buildConversationConditionSql('populationRoot') . ' AND NOT (' . DBAIConversations::buildIsContentPrivatePredicate('populationRoot') . ')',
+            $memberIdsSql,
+            'the marks are read on the root only, the private mark too'
+        );
         self::assertStringNotContainsString('`populationMember`.`agentWorkingState`', $memberIdsSql);
         self::assertStringNotContainsString('`populationMember`.`runSettings`', $memberIdsSql);
     }

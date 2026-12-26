@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations;
 
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentRun;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionRollUpGroup;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionRoundSettings;
@@ -350,6 +351,9 @@ class AIConversation extends Entity
             $this->contextRetentionSettings = new ContextRetentionSettings();
         }
         $this->contextRetentionSettings->isContentPrivate = $isContentPrivate ? true : null;
+        if (isset($this->id)) {
+            AIConversationContentCodecService::noteContentPrivacyChangeOfConversation((int)$this->id, $isContentPrivate);
+        }
         return $this;
     }
 
@@ -2078,6 +2082,10 @@ class AIConversation extends Entity
      */
     public function storesFullRequestSnapshots(): bool
     {
+        // a private conversation stores no request snapshot, whatever the retention or run settings say
+        if ($this->isContentPrivate()) {
+            return false;
+        }
         return (isset($this->contextRetentionSettings) && $this->contextRetentionSettings->shouldStoreRequestSnapshot())
             || (isset($this->runSettings) && $this->runSettings->storeRequestSnapshot === true);
     }

@@ -225,6 +225,21 @@ class AgentRunRelease extends ValueObject
     }
 
     /**
+     * The content of a private conversation became locked during the turn
+     * ({@see \DDD\Domain\AI\Exceptions\Conversations\AIConversationContentLockedException}): never a failure. The run
+     * goes IDLE with a fresh handover marker (the turn stays owed; the owed-turn recovery pass drives it once the content
+     * is unlocked again), the attempt count stays as it is, no turn end is recorded and realtime IDLE.
+     */
+    public static function afterContentLocked(DateTime $now): self
+    {
+        $runRelease = new static();
+        $runRelease->runState = AIConversationRunState::IDLE;
+        $runRelease->agentTurnOwedAt = $now;
+        $runRelease->realtimeStatus = AIConversationRealtimeSignalService::STATUS_IDLE;
+        return $runRelease;
+    }
+
+    /**
      * The supervisor tandem ran its checkpoint (it never parks, never delegates): IDLE with attempts 0, realtime IDLE;
      * the caller re-fires once after the release when a beat is still owed.
      */

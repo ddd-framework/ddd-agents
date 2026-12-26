@@ -26,7 +26,11 @@ class ReversibleAIConversationContentCodecService extends AIConversationContentC
         if (in_array($conversationId, $this->lockedConversationIds, true)) {
             throw AIConversationContentLockedException::forConversation($conversationId);
         }
-        [$storedConversationId, $storedContentField, $plainText] = explode('|', (string)base64_decode($storedText), 3);
+        $storedParts = explode('|', (string)base64_decode($storedText, true), 3);
+        if (count($storedParts) !== 3) {
+            throw new \RuntimeException('not a ciphertext of this codec');
+        }
+        [$storedConversationId, $storedContentField, $plainText] = $storedParts;
         if ((int)$storedConversationId !== $conversationId || $storedContentField !== $contentField) {
             throw new \RuntimeException('additional data mismatch');
         }

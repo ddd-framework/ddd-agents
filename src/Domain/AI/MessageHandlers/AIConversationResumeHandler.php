@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\MessageHandlers;
 
+use DDD\Domain\AI\Exceptions\Conversations\AIConversationContentLockedException;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentWorkerJobReceipt;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\UsageLogs\Enums\AIUsageInitiator;
@@ -70,6 +71,21 @@ class AIConversationResumeHandler extends AIDomainMessageHandler
         }
     }
 
+    /**
+     * Whether the loaded conversation may be driven now (open, or private and unlocked). A failed read of the mark
+     * answers true: the drive asks again before its claim, and every text passes the codec.
+     */
+    protected function isConversationContentUnlockedForDrive(AIConversation $conversation): bool
+    {
+        try {
+            return $this->getAIConversationContentCodecService()->isConversationContentUnlocked($conversation);
+        } catch (AIConversationContentLockedException) {
+            return false;
+        } catch (Throwable) {
+            return true;
+        }
+    }
+
     protected function loadAndDriveConversation(AIConversationResumeMessage $message, AgentWorkerJobReceipt $agentWorkerJobReceipt): void
     {
         $this->getLogger()->info("AIConversationResumeHandler: driving conversation {$message->aiConversationId}");
@@ -92,15 +108,29 @@ class AIConversationResumeHandler extends AIDomainMessageHandler
                 $conversationsService->restoreThrowErrors($throwErrorsBeforeFind);
             }
         } catch (Throwable $loadThrowable) {
+            if ($loadThrowable instanceof AIConversationContentLockedException) {
+                // a locked private conversation is no load failure: no retry, the turn stays owed
+                $this->logSkippedForLockedConversation('AIConversationResumeHandler', (int)$message->aiConversationId);
+                return;
+            }
             $this->logIssue($loadThrowable, $message, "AIConversationResumeHandler: conversation load failed for {$message->aiConversationId} — rethrowing for retry");
             throw $loadThrowable;
         }
+        // a private conversation whose content is locked now is not driven: no claim, no attempt counted, the turn
+        // stays owed (resumeConversationIfReady asks again before its claim, for every other caller)
+        if (!$this->isConversationContentUnlockedForDrive($conversation)) {
+            $this->logSkippedForLockedConversation('AIConversationResumeHandler', (int)$message->aiConversationId);
+            return;
+        }
         // DRIVE phase: keep the swallow — resumeConversationIfReady handles its own turn errors (FAILED terminal +
-        // realtime signal + resume-attempt cap); a rethrow here would re-drive a half-executed turn.
+        // realtime signal + resume-attempt cap); a rethrow here would re-drive a half-executed turn. The drive opens
+        // the issues log's private content scope of a private conversation itself.
         try {
             /** @var AIConversationAgentService $agentService */
             $agentService = DDDService::instance()->getService(AIConversationAgentService::class);
             $agentService->resumeConversationIfReady($conversation, async: false, agentWorkerJobReceipt: $agentWorkerJobReceipt);
+        } catch (AIConversationContentLockedException) {
+            $this->logSkippedForLockedConversation('AIConversationResumeHandler', (int)$message->aiConversationId);
         } catch (Throwable $t) {
             $this->logIssue($t, $message, "AIConversationResumeHandler: turn failed for conversation {$message->aiConversationId}");
         }

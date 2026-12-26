@@ -18,6 +18,12 @@ class MetricsThenThrowingExecutionService extends AgentToolCallExecutionService
     {
     }
 
+    /** The conversation of this test is open: no row is read for the private mark */
+    protected function isConversationContentPrivateForRecorders(AIConversation $conversation): bool
+    {
+        return false;
+    }
+
     /** The execution with its records for a call that passed its refusals (the throwing executor is no loaded package) */
     public function runPassedToolCall(ToolCall $toolCall, AIConversation $conversation): ToolResult
     {

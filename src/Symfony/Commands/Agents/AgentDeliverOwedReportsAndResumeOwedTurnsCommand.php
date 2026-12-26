@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Symfony\Commands\Agents;
 
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentApplicationWording;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
@@ -218,6 +219,9 @@ class AgentDeliverOwedReportsAndResumeOwedTurnsCommand extends AgentConsoleComma
         $aIConversationOwnerReportDeliveryService = $this->getAIConversationOwnerReportDeliveryService();
         $owingConversation = null;
         try {
+            if ($this->skipsLockedConversation($owingConversationId, 'OwedReports', $output)) {
+                return;
+            }
             $owingConversation = $aIConversationsService->find($owingConversationId, useEntityRegistrCache: false);
             if (!$owingConversation instanceof AIConversation) {
                 return; // row deleted between the id selection and the load
@@ -253,6 +257,27 @@ class AgentDeliverOwedReportsAndResumeOwedTurnsCommand extends AgentConsoleComma
     }
 
     /**
+     * Whether a pass leaves `$conversationId` alone because it is private and its content locked now
+     * ({@see AIConversationContentCodecService::isConversationContentUnlocked()}): nothing is delivered, resumed,
+     * deferred or cleared — the owed report or turn stays owed (its marker untouched) and a run after the unlock takes it.
+     */
+    protected function skipsLockedConversation(int $conversationId, string $passName, OutputInterface $output): bool
+    {
+        /** @var AIConversationContentCodecService $aiConversationContentCodecService */
+        $aiConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        try {
+            if ($aiConversationContentCodecService->isConversationContentUnlocked($conversationId)) {
+                return false;
+            }
+        } catch (Throwable) {
+            // a failed read of the mark skips nothing: the resume checks the lock again before it claims the run
+            return false;
+        }
+        $output->writeln("{$passName}: conversation {$conversationId} is private and locked — skipped, its work stays owed");
+        return true;
+    }
+
+    /**
      * Pass 2 for one conversation: clears the marker of a run that ended, else resumes the owed turn as the
      * conversation's account. A failure stamps the marker again, which restarts the quiet window, so a conversation
      * that keeps failing cannot occupy the batch every tick.
@@ -267,6 +292,9 @@ class AgentDeliverOwedReportsAndResumeOwedTurnsCommand extends AgentConsoleComma
     {
         $strandedConversation = null;
         try {
+            if ($this->skipsLockedConversation($strandedConversationId, 'OwedTurns', $output)) {
+                return;
+            }
             $strandedConversation = $aIConversationsService->find($strandedConversationId, useEntityRegistrCache: false);
             if (!$strandedConversation instanceof AIConversation) {
                 return; // row deleted between the id selection and the load
@@ -319,6 +347,9 @@ class AgentDeliverOwedReportsAndResumeOwedTurnsCommand extends AgentConsoleComma
     protected function recoverLostResume(int $idleConversationId, bool $dryRun, AIConversationsService $aIConversationsService, OutputInterface $output): void
     {
         try {
+            if ($this->skipsLockedConversation($idleConversationId, 'LostResumes', $output)) {
+                return;
+            }
             $idleConversation = $aIConversationsService->find($idleConversationId, useEntityRegistrCache: false);
             if (!$idleConversation instanceof AIConversation || $idleConversation->isClosed()) {
                 return;

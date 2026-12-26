@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations\Memories;
 
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Memories\AgentMemories;
 use DDD\Domain\AI\Entities\Conversations\Memories\AgentMemory;
@@ -455,6 +456,12 @@ class AgentMemoryCurationService extends Service
     protected function injectConflictSignal(AIConversation $conversation, AgentMemoryOperations $conflicts, AgentMemories $orderedNeighbours): void
     {
         if (!isset($conversation->id)) {
+            return;
+        }
+        // no conflict signal (texts of other memories and conversations) is written into a private conversation
+        /** @var AIConversationContentCodecService $aiConversationContentCodecService */
+        $aiConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        if ($aiConversationContentCodecService->isConversationContentPrivate((int)$conversation->id)) {
             return;
         }
         $conflictLines = [];

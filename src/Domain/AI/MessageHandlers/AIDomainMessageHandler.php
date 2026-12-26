@@ -6,7 +6,10 @@ namespace DDD\Domain\AI\MessageHandlers;
 
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\Base\Entities\MessageHandlers\AppMessageHandler;
+use DDD\Infrastructure\Services\DDDService;
+use DDD\Infrastructure\Services\IssuesLogService;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Throwable;
 
@@ -61,6 +64,68 @@ abstract class AIDomainMessageHandler extends AppMessageHandler
         } catch (Throwable) {
             return true;
         }
+    }
+
+    protected function getAIConversationContentCodecService(): AIConversationContentCodecService
+    {
+        /** @var AIConversationContentCodecService $aiConversationContentCodecService */
+        $aiConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        return $aiConversationContentCodecService;
+    }
+
+    /**
+     * Whether the conversation is private ({@see AIConversation::isContentPrivate()}), read from its row. A failed read
+     * answers true (fail-closed: a job that is off for a private conversation then does nothing).
+     */
+    protected function isConversationContentPrivate(int $aiConversationId): bool
+    {
+        try {
+            return $this->getAIConversationContentCodecService()->isConversationContentPrivate($aiConversationId);
+        } catch (Throwable) {
+            return true;
+        }
+    }
+
+    /**
+     * Whether the conversation is private and its content locked now: the job skips it (no attempt counted, no error,
+     * the owed work stays owed; {@see \DDD\Domain\AI\Exceptions\Conversations\AIConversationContentLockedException}).
+     */
+    protected function isConversationContentLocked(int $aiConversationId): bool
+    {
+        try {
+            return !$this->getAIConversationContentCodecService()->isConversationContentUnlocked($aiConversationId);
+        } catch (Throwable) {
+            // a failed read of the mark skips nothing: every text the job writes or reads passes the codec, which
+            // refuses a locked conversation itself
+            return false;
+        }
+    }
+
+    /**
+     * Opens the issues log's private content scope while the job works on a private conversation
+     * ({@see IssuesLogService::enterPrivateContentScope()}): an error inside is logged with its class and place only.
+     * Returns the state to restore with {@see closePrivateContentScopeOfConversation()}; null for an open conversation.
+     */
+    protected function openPrivateContentScopeOfConversation(int $aiConversationId): ?bool
+    {
+        // a failed read of the mark opens the scope (isConversationContentPrivate() answers true)
+        if (!$this->isConversationContentPrivate($aiConversationId)) {
+            return null;
+        }
+        /** @var IssuesLogService $issuesLogService */
+        $issuesLogService = DDDService::instance()->getService(IssuesLogService::class);
+        return $issuesLogService->enterPrivateContentScope();
+    }
+
+    protected function closePrivateContentScopeOfConversation(?bool $privateContentScopeOpenBefore): void
+    {
+        $this->getAIConversationContentCodecService()->restorePrivateContentScopeOf($privateContentScopeOpenBefore);
+    }
+
+    /** Logs at info level that a job skipped a locked private conversation: never an error, nothing is counted. */
+    protected function logSkippedForLockedConversation(string $jobName, int $aiConversationId): void
+    {
+        $this->getLogger()->info(sprintf('%s: conversation %d is private and locked; skipped, its work stays owed', $jobName, $aiConversationId));
     }
 
     /** Logs at info level that a job skipped its work because its row was deleted meanwhile: never an error. */

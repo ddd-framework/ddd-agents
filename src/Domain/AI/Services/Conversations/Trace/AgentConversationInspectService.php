@@ -67,6 +67,7 @@ use DDD\Domain\AI\Entities\Conversations\Trace\AgentTurnTraces;
 use DDD\Domain\AI\Entities\Conversations\Widgets\WidgetBlocks;
 use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
+use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessage;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
 use DDD\Domain\AI\Repo\DB\Conversations\TurnEvents\DBAIConversationTurnEventModel;
@@ -306,7 +307,9 @@ class AgentConversationInspectService extends Service
             . ' (' . $this->buildTextStartOfRoleSql(AIConversationMessage::ROLE_USER, 'ASC', $statement) . ') AS `firstOwnerText`,'
             . ' (' . $this->buildTextStartOfRoleSql(AIConversationMessage::ROLE_ASSISTANT, 'DESC', $statement) . ') AS `lastAnswerText`'
             . " FROM `{$conversationsTable}` `c`"
-            . ' WHERE `c`.`id` IN (' . $statement->bind('excerptConversationIds', $conversationIds, ArrayParameterType::INTEGER) . ')';
+            . ' WHERE `c`.`id` IN (' . $statement->bind('excerptConversationIds', $conversationIds, ArrayParameterType::INTEGER) . ')'
+            // no excerpt of a private conversation (its texts are stored encoded)
+            . ' AND NOT (' . DBAIConversations::buildIsContentPrivatePredicate('c') . ')';
         return $statement;
     }
 
@@ -583,6 +586,8 @@ class AgentConversationInspectService extends Service
         $conditions[] = $filters->listsSubAgentConversations()
             ? "`{$alias}`.`delegatedFromMessageId` IS NOT NULL"
             : "`{$alias}`.`delegatedFromMessageId` IS NULL AND `{$alias}`.`supervisedConversationId` IS NULL";
+        // a private conversation is never inspected (a delegated child inherits the mark)
+        $conditions[] = 'NOT (' . DBAIConversations::buildIsContentPrivatePredicate($alias) . ')';
         $agentConversationPopulation = AgentConversationPopulation::of($filters->environment, $filters->includesEvalRuns);
         if ($agentConversationPopulation->isRestricted()) {
             // the marks of the population are read on the root of the tree: a sub-agent's conversation carries none
@@ -957,7 +962,8 @@ class AgentConversationInspectService extends Service
         $agentInspectConversationHeader->delegatedFromMessageId = $conversation->delegatedFromMessageId ?? null;
         $agentInspectConversationHeader->accountId = $conversation->accountId ?? null;
         $agentInspectConversationHeader->agentSpaceId = $conversation->agentSpaceId ?? null;
-        $agentInspectConversationHeader->title = ($conversation->summary ?? null)?->title ?? null;
+        // isset() reads the loaded summary without its lazy-load: inspecting never generates a summary (a model call)
+        $agentInspectConversationHeader->title = isset($conversation->summary) ? ($conversation->summary?->title ?? null) : null;
         $agentInspectConversationHeader->purposeName = $conversation->purposeName ?? null;
         $agentInspectConversationHeader->initiatorType = $conversation->initiatorType ?? null;
         $agentInspectConversationHeader->scheduleId = $conversation->scheduleId ?? null;

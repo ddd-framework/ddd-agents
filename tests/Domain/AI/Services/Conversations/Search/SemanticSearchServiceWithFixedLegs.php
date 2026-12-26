@@ -15,6 +15,12 @@ use DDD\Domain\Common\Entities\Accounts\Account;
  */
 class SemanticSearchServiceWithFixedLegs extends SemanticSearchService
 {
+    /** The conversations of these tests are open: no row is read for the private mark */
+    protected function findPrivateConversationIdsAmong(array $conversationIds): array
+    {
+        return [];
+    }
+
     /** @var AIConversationMessage[] What the message vector leg finds */
     public array $vectorMessages = [];
 

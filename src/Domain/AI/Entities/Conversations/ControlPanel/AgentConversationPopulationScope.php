@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\ControlPanel;
 
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\Base\Entities\ValueObject;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 
@@ -137,14 +138,16 @@ class AgentConversationPopulationScope extends ValueObject
      */
     public function buildMembershipConditionSql(string $conversationIdColumnSql): string
     {
+        // a private conversation is never a member of a report, whatever the scope
+        $notPrivateConditionSql = AIConversationContentCodecService::buildConversationIsNotContentPrivateSqlPredicate($conversationIdColumnSql);
         if ($this->isUnrestricted()) {
-            return '1 = 1';
+            return $notPrivateConditionSql;
         }
         if ($this->conversationIds !== null) {
             // integers only (see ofConversationIds): written into the statement, so a long list needs no placeholders
-            return $this->conversationIds === [] ? '1 = 0' : "{$conversationIdColumnSql} IN (" . implode(',', $this->conversationIds) . ')';
+            return $this->conversationIds === [] ? '1 = 0' : "{$conversationIdColumnSql} IN (" . implode(',', $this->conversationIds) . ") AND {$notPrivateConditionSql}";
         }
-        return "{$conversationIdColumnSql} IN ({$this->memberConversationIdsSql})";
+        return "{$conversationIdColumnSql} IN ({$this->memberConversationIdsSql}) AND {$notPrivateConditionSql}";
     }
 
     /**

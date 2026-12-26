@@ -11,6 +11,7 @@ use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentToolResponseStat;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentToolResponseStats;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
 use DDD\Domain\AI\Services\Conversations\Rights\AgentAccountRightsService;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffectCatalog;
 use DDD\Domain\Base\Entities\DefaultObject;
@@ -345,6 +346,8 @@ class DBAIConversationMessage extends DBEntity
         $connection = EntityManagerFactory::getInstance()->getConnection();
         $tableName = DBAIConversationMessageModel::getTableName();
         $limit = max(1, min(500, $limit));
+        // a sample points at a message to inspect: never one of a private conversation
+        $notPrivateConditionSql = AIConversationContentCodecService::buildConversationIsNotContentPrivateSqlPredicate('`aiConversationId`');
 
         // A call without a result sorts as 0 characters, so it comes last on both engines (a NULL sorts last in a
         // descending order on MariaDB and first on PostgreSQL).
@@ -359,6 +362,7 @@ class DBAIConversationMessage extends DBEntity
             WHERE `virtualCreatedDate` >= :fromDay
             AND `virtualCreatedDate` <= :toDay
             AND `virtualToolName` = :toolName
+            AND $notPrivateConditionSql
             ORDER BY COALESCE(`virtualToolResultChars`, 0) DESC
             LIMIT $limit
         SQL;

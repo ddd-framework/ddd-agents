@@ -33,6 +33,12 @@ use Throwable;
  */
 class AIConversationContentCodecService extends Service
 {
+    /**
+     * @var array<int, true> Conversations made private in this process ({@see noteContentPrivacyChangeOfConversation()}):
+     *      an object of such a conversation loaded before the switch is treated as private too
+     */
+    protected static array $conversationIdsMadePrivateInThisProcess = [];
+
     /** @var string The prefix of an encoded text (a version for a later format) */
     public const string STORED_FORM_PREFIX = 'ddd-private:v1:';
 
@@ -41,6 +47,11 @@ class AIConversationContentCodecService extends Service
      */
     public function isConversationContentPrivate(AIConversation|int $conversation): bool
     {
+        // a conversation made private in this process (e.g. by a tool in the middle of a turn) is private for every
+        // object of it, also one loaded before the switch
+        if (isset(static::$conversationIdsMadePrivateInThisProcess[static::getConversationId($conversation)])) {
+            return true;
+        }
         if ($conversation instanceof AIConversation) {
             return $conversation->isContentPrivate();
         }
@@ -54,6 +65,20 @@ class AIConversationContentCodecService extends Service
         }
         $decodedSettings = json_decode($storedSettings, true);
         return is_array($decodedSettings) && ($decodedSettings['isContentPrivate'] ?? null) === true;
+    }
+
+    /**
+     * Notes a switch of a conversation's privacy in this process ({@see AIConversation::setContentPrivate()}): from a
+     * switch to private on, every object of the conversation counts as private, also one loaded before; a switch back
+     * removes the note.
+     */
+    public static function noteContentPrivacyChangeOfConversation(int $conversationId, bool $isContentPrivate): void
+    {
+        if ($isContentPrivate) {
+            static::$conversationIdsMadePrivateInThisProcess[$conversationId] = true;
+            return;
+        }
+        unset(static::$conversationIdsMadePrivateInThisProcess[$conversationId]);
     }
 
     /**
@@ -90,14 +115,16 @@ class AIConversationContentCodecService extends Service
      */
     public function encodeText(AIConversation|int $conversation, ?string $plainText, string $contentField): ?string
     {
-        if ($plainText === null || $plainText === '' || static::isEncodedText($plainText)
-            || !$this->isConversationContentPrivate($conversation)
-        ) {
+        if ($plainText === null || $plainText === '' || !$this->isConversationContentPrivate($conversation)) {
             return $plainText;
         }
         $conversationId = static::getConversationId($conversation);
         if (!$this->isContentOfConversationUnlocked($conversationId)) {
             throw AIConversationContentLockedException::forConversation($conversationId);
+        }
+        // a stored form of this conversation is not encoded twice; a text that only looks like one is encoded
+        if ($this->isStoredFormOfConversation($conversationId, $plainText, $contentField)) {
+            return $plainText;
         }
         return self::STORED_FORM_PREFIX . $this->encryptContentOfConversation($conversationId, $plainText, $contentField);
     }
@@ -152,9 +179,10 @@ class AIConversationContentCodecService extends Service
 
     /**
      * A JSON document (decoded: arrays, scalars) with its content encoded, fail-closed: for a private conversation
-     * every string value is encoded unless its key is a control key of the column
-     * ({@see AIConversationContentFields::isControlKeyOfContentField()}: ids, states, tool and skill names, times); numbers, booleans and null stay as they are, keys (property names) stay readable, a control key holding
-     * an object or list is walked by the same rule. For an open conversation the document is returned as it is.
+     * every string value is encoded unless it stands under a control key at the top or inside a structural key, or on
+     * a control path of the column ({@see AIConversationContentFields::findRoleOfKey()}); below a content key (tool
+     * arguments, a result) every string is encoded whatever its key is called. Numbers, booleans, null and the
+     * property names stay readable. For an open conversation the document is returned as it is.
      *
      * @throws AIConversationContentLockedException
      */
@@ -167,7 +195,7 @@ class AIConversationContentCodecService extends Service
         if (!$this->isContentOfConversationUnlocked($conversationId)) {
             throw AIConversationContentLockedException::forConversation($conversationId);
         }
-        return $this->encodeJsonContentValue($conversationId, $document, $contentField, false);
+        return $this->encodeJsonContentValue($conversationId, $document, $contentField, AIConversationContentFields::KEY_ROLE_STRUCTURAL, '');
     }
 
     /**
@@ -239,10 +267,17 @@ class AIConversationContentCodecService extends Service
         return $this->encodeJsonContent($conversation, [$pathKey => $value], $contentField)[$pathKey];
     }
 
-    protected function encodeJsonContentValue(int $conversationId, mixed $value, string $contentField, bool $isUnderControlKey): mixed
+    /**
+     * Walks one value of a JSON document: `$keyRole` is the role of the key it stands under
+     * ({@see AIConversationContentFields::KEY_ROLE_STRUCTURAL} at the top), `$documentPath` its dotted path.
+     */
+    protected function encodeJsonContentValue(int $conversationId, mixed $value, string $contentField, string $keyRole, string $documentPath): mixed
     {
         if (is_string($value)) {
-            if ($isUnderControlKey || $value === '' || static::isEncodedText($value)) {
+            if ($keyRole === AIConversationContentFields::KEY_ROLE_CONTROL || $value === ''
+                || ($keyRole === AIConversationContentFields::KEY_ROLE_CONTENT && AIConversationContentFields::isControlPathOfContentField($contentField, $documentPath))
+                || $this->isStoredFormOfConversation($conversationId, $value, $contentField)
+            ) {
                 return $value;
             }
             return self::STORED_FORM_PREFIX . $this->encryptContentOfConversation($conversationId, $value, $contentField);
@@ -251,11 +286,38 @@ class AIConversationContentCodecService extends Service
             return $value;
         }
         foreach ($value as $valueKey => $nestedValue) {
-            // a list element takes the rule of the key the list stands under
-            $nestedIsUnderControlKey = is_int($valueKey) ? $isUnderControlKey : AIConversationContentFields::isControlKeyOfContentField($contentField, (string)$valueKey);
-            $value[$valueKey] = $this->encodeJsonContentValue($conversationId, $nestedValue, $contentField, $nestedIsUnderControlKey);
+            $nestedDocumentPath = $documentPath === '' ? (string)$valueKey : $documentPath . '.' . $valueKey;
+            $nestedKeyRole = match (true) {
+                // a list element takes the role of the key the list stands under
+                is_int($valueKey) => $keyRole,
+                // a key counts by its name only at the top and inside a structural key
+                $keyRole === AIConversationContentFields::KEY_ROLE_STRUCTURAL => AIConversationContentFields::findRoleOfKey($contentField, (string)$valueKey),
+                default => $keyRole,
+            };
+            $value[$valueKey] = $this->encodeJsonContentValue($conversationId, $nestedValue, $contentField, $nestedKeyRole, $nestedDocumentPath);
         }
         return $value;
+    }
+
+    /**
+     * Whether a text is a stored form this codec wrote for the conversation (the prefix, and the application decrypts
+     * it): a text that only begins like one (typed by a person) is encoded like any other text.
+     *
+     * @throws AIConversationContentLockedException
+     */
+    protected function isStoredFormOfConversation(int $conversationId, string $text, string $contentField): bool
+    {
+        if (!static::isEncodedText($text)) {
+            return false;
+        }
+        try {
+            $this->decryptContentOfConversation($conversationId, substr($text, strlen(self::STORED_FORM_PREFIX)), $contentField);
+            return true;
+        } catch (AIConversationContentLockedException $aiConversationContentLockedException) {
+            throw $aiConversationContentLockedException;
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     /**

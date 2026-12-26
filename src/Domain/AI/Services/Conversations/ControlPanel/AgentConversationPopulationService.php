@@ -7,6 +7,7 @@ namespace DDD\Domain\AI\Services\Conversations\ControlPanel;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationPopulation;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationPopulationScope;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
+use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
 use DDD\Domain\AI\Repo\DB\Conversations\TurnEvents\DBAIConversationTurnEventModel;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
@@ -184,7 +185,10 @@ class AgentConversationPopulationService extends Service
             . " WHERE `populationStarted`.`created` >= :{$parameterPrefix}From AND `populationStarted`.`created` <= :{$parameterPrefix}To"
             . ' UNION ALL SELECT `populationTurnEvent`.`aiConversationId` FROM `' . $turnEventsTable . '` `populationTurnEvent`'
             . " WHERE `populationTurnEvent`.`created` >= :{$parameterPrefix}From AND `populationTurnEvent`.`created` <= :{$parameterPrefix}To"
-            . ') AND ' . $agentConversationPopulation->buildConversationConditionSql('populationRoot');
+            . ') AND ' . $agentConversationPopulation->buildConversationConditionSql('populationRoot')
+            // a private conversation is no member of a report: the mark is read on the root, like every mark of the
+            // population (a delegated child inherits it, a supervisor conversation belongs to the conversation it watches)
+            . ' AND NOT (' . DBAIConversations::buildIsContentPrivatePredicate('populationRoot') . ')';
     }
 
     /**

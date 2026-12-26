@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations\Agent;
 
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Libs\Settings\AgentLimitSettings;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolEffectCatalog;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
@@ -507,7 +508,9 @@ class AIConversationModelCallsService extends Service
             $requestSnapshot->reasoningEffort = ($argusLanguageModelInstance !== null ? $argusLanguageModelInstance->reasoningEffort : null)
                 ?? $argusAIAgentConversation->getAIModel()?->agenticUseCase?->reasoningEffort;
             $requestSnapshot->sentAt = new DateTime();
-            $requestSnapshot->modelCallRetriesJson = $modelCallRetriesJson;
+            // a private conversation keeps no retry record (its error texts may quote the conversation); the full
+            // payload is off as well ({@see AIConversation::storesFullRequestSnapshots()})
+            $requestSnapshot->modelCallRetriesJson = $this->isConversationContentPrivateForRecorders($conversation) ? null : $modelCallRetriesJson;
             // the turn's one cache lifetime: the later calls of the turn read it here
             $requestSnapshot->promptCacheWriteTtl = $argusAIAgentConversation->usesAnthropicCacheControl()
                 ? ($argusAIAgentConversation->anthropicPromptCacheWriteTtl ?? AIModel::PROMPT_CACHE_WRITE_TTL_DEFAULT)
@@ -1084,6 +1087,20 @@ class AIConversationModelCallsService extends Service
             }
         }
         return $toolCallIds;
+    }
+
+    /**
+     * Whether the conversation is private ({@see AIConversationContentCodecService::isConversationContentPrivate()}):
+     * the recorders of a model call (retry record, full request snapshot) write nothing for it.
+     */
+    protected function isConversationContentPrivateForRecorders(AIConversation $conversation): bool
+    {
+        if (!isset($conversation->id)) {
+            return $conversation->isContentPrivate();
+        }
+        /** @var AIConversationContentCodecService $aiConversationContentCodecService */
+        $aiConversationContentCodecService = \DDD\Infrastructure\Services\DDDService::instance()->getService(AIConversationContentCodecService::class);
+        return $aiConversationContentCodecService->isConversationContentPrivate($conversation);
     }
 
     /** {@see RequestSnapshot::redactImagePayload()} */

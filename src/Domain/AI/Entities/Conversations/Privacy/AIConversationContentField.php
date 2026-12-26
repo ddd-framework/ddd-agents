@@ -31,11 +31,29 @@ class AIConversationContentField extends ValueObject
     /** @var bool Whether the column is a JSON document (encoded value by value) rather than one text */
     public bool $isJsonDocument = false;
 
-    /** @var string[] The keys of a JSON document that stay plain beside {@see AIConversationContentFields::GLOBAL_CONTROL_KEYS} */
+    /**
+     * @var string[] The keys of a JSON document that stay plain (with their whole value) beside
+     *      {@see AIConversationContentFields::GLOBAL_CONTROL_KEYS}; they count at the top of the document and inside
+     *      {@see $structuralKeys} only, never below a content key
+     */
     public array $controlKeys = [];
 
     /**
+     * @var string[] Keys whose value is a container walked by the same rule as the top (its control keys stay plain, its
+     *      other keys are content): the structure the package reads by path (e.g. a sub-agent record and its runs)
+     */
+    public array $structuralKeys = [];
+
+    /**
+     * @var string[] Dotted paths that stay plain below a content key (`arguments.skill_names`; `*` = any key or list
+     *      position), for the few values a statement reads by path inside content
+     */
+    public array $controlPaths = [];
+
+    /**
      * @param string[] $controlKeys
+     * @param string[] $structuralKeys
+     * @param string[] $controlPaths
      */
     public static function create(
         string $name,
@@ -43,7 +61,9 @@ class AIConversationContentField extends ValueObject
         string $columnName,
         ?string $conversationIdColumnName,
         bool $isJsonDocument = false,
-        array $controlKeys = []
+        array $controlKeys = [],
+        array $structuralKeys = [],
+        array $controlPaths = []
     ): static {
         $aiConversationContentField = new static();
         $aiConversationContentField->name = $name;
@@ -52,6 +72,8 @@ class AIConversationContentField extends ValueObject
         $aiConversationContentField->conversationIdColumnName = $conversationIdColumnName;
         $aiConversationContentField->isJsonDocument = $isJsonDocument;
         $aiConversationContentField->controlKeys = $controlKeys;
+        $aiConversationContentField->structuralKeys = $structuralKeys;
+        $aiConversationContentField->controlPaths = $controlPaths;
         return $aiConversationContentField;
     }
 
@@ -59,6 +81,18 @@ class AIConversationContentField extends ValueObject
     public function getTableName(): string
     {
         return ($this->modelClassName)::getTableName();
+    }
+
+    /** Whether a dotted path (`arguments.skill_names`, list positions as numbers) is one of {@see $controlPaths} */
+    public function isControlPath(string $documentPath): bool
+    {
+        foreach ($this->controlPaths as $controlPath) {
+            $pattern = '/^' . str_replace('\\*', '[^.]+', preg_quote($controlPath, '/')) . '$/';
+            if (preg_match($pattern, $documentPath) === 1) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public function uniqueKey(): string

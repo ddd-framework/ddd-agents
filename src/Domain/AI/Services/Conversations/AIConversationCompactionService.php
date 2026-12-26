@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations;
 
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionExposedNodesByLevel;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionConsistencyReport;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessages;
@@ -173,7 +174,9 @@ class AIConversationCompactionService extends Service
             // The degenerate fallback plans its ranges without footprints: they are built at the first leaf that lands.
             $footprints ??= $conversation->buildMessageFootprints();
             $leafNode = AIConversationCompactionNode::buildLeafFor($conversation, $leafRange, $compactionSummary, $footprints, $preservedFacts);
-            $this->embedCompactionNode($leafNode);
+            if ($this->isCompactionNodeEmbeddingWanted($conversation)) {
+                $this->embedCompactionNode($leafNode);
+            }
             $this->persistCompactionNode($conversation, $leafNode);
             $nodesLanded++;
         }
@@ -208,7 +211,9 @@ class AIConversationCompactionService extends Service
                     break;
                 }
                 $rollUpNode = AIConversationCompactionNode::buildRollUpOf($rollUpGroup, $compactionSummary);
-                $this->embedCompactionNode($rollUpNode);
+                if ($this->isCompactionNodeEmbeddingWanted($conversation)) {
+                    $this->embedCompactionNode($rollUpNode);
+                }
                 $this->persistCompactionNode($conversation, $rollUpNode);
                 $nodesLanded++;
                 $rolledUpAtThisLevel = true;
@@ -484,6 +489,18 @@ class AIConversationCompactionService extends Service
                 ['aiConversationId' => $compactionNode->aiConversationId ?? null, 'level' => $compactionNode->level ?? null]
             );
         }
+    }
+
+    /**
+     * Whether the nodes of `$conversation` are embedded: not for a private conversation (its summaries are never sent
+     * to the embedding provider nor searched). Such a node keeps the zero-vector default, which every node search
+     * leaves out; the compaction itself runs as for any conversation.
+     */
+    protected function isCompactionNodeEmbeddingWanted(AIConversation $conversation): bool
+    {
+        /** @var AIConversationContentCodecService $aiConversationContentCodecService */
+        $aiConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        return !$aiConversationContentCodecService->isConversationContentPrivate(isset($conversation->id) ? (int)$conversation->id : $conversation);
     }
 
     /**

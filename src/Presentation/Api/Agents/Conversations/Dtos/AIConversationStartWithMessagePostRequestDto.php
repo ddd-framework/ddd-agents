@@ -142,6 +142,14 @@ class AIConversationStartWithMessagePostRequestDto extends RequestDto
     #[Parameter(in: Parameter::QUERY, required: false)]
     public ?bool $storeRequestSnapshot = null;
 
+    /**
+     * @var bool|null Start the new conversation PRIVATE: its texts are stored encoded by the application, it is never
+     * searched, embedded, harvested into memories or reported, and its recorders write nothing. Private before its first
+     * text is stored. Ignored when the start reopens a conversation of its entry point (that one keeps its own setting).
+     */
+    #[Parameter(in: Parameter::QUERY, required: false)]
+    public ?bool $isContentPrivate = null;
+
     /** @var string|null The id of the client that sends (random per mount of the agent window; `Agent.UI`) */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $clientId = null;

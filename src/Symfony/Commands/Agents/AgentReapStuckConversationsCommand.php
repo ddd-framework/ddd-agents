@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Symfony\Commands\Agents;
 
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Services\Conversations\BackgroundJobs\ToolCalls\AgentToolCallBackgroundJobsService;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Purposes\AIConversationPurpose;
@@ -315,6 +316,9 @@ class AgentReapStuckConversationsCommand extends AgentConsoleCommand
     {
         foreach ($stuckConversationIds as $stuckConversationId) {
             try {
+                if ($this->skipsLockedConversation((int)$stuckConversationId, 'stuck', $output)) {
+                    continue;
+                }
                 $stuckConversation = $aIConversationsService->find($stuckConversationId);
                 if (!$this->actAsAccount($this->findAccountOfConversation($stuckConversation))) {
                     $output->writeln("<error>Reaper: conversation {$stuckConversationId} has no resolvable account — skipped (never dispatch under a foreign impersonation)</error>");
@@ -356,6 +360,9 @@ class AgentReapStuckConversationsCommand extends AgentConsoleCommand
         foreach ($timedOutBatchIds as $timedOutBatchId) {
             try {
                 $deadlineParentConversation = $this->findParentConversationOfBatch((int)$timedOutBatchId, $aIConversationDelegationBatchesService, $aIConversationsService);
+                if ($deadlineParentConversation !== null && $this->skipsLockedConversation((int)$deadlineParentConversation->id, 'batch timeout', $output)) {
+                    continue;
+                }
                 if (!$this->actAsAccount($this->findAccountOfConversation($deadlineParentConversation))) {
                     $output->writeln("<error>Reaper: batch {$timedOutBatchId} has no parent with a resolvable account — skipped (foreign-impersonation guard)</error>");
                     continue;
@@ -459,6 +466,9 @@ class AgentReapStuckConversationsCommand extends AgentConsoleCommand
     {
         foreach ($settledUnfoldedParentIds as $settledUnfoldedParentId) {
             try {
+                if ($this->skipsLockedConversation((int)$settledUnfoldedParentId, 'settled-unfolded parent', $output)) {
+                    continue;
+                }
                 $parentConversation = $aIConversationsService->find($settledUnfoldedParentId);
                 if (!$this->actAsAccount($this->findAccountOfConversation($parentConversation))) {
                     $output->writeln("<error>Reaper: parent {$settledUnfoldedParentId} has no resolvable account — re-fire skipped (foreign-impersonation guard)</error>");
@@ -502,6 +512,9 @@ class AgentReapStuckConversationsCommand extends AgentConsoleCommand
         }
         foreach ($conversationIdsWithoutSummary as $conversationIdWithoutSummary) {
             try {
+                if ($this->skipsLockedConversation((int)$conversationIdWithoutSummary, 'missing summary', $output)) {
+                    continue;
+                }
                 $conversationWithoutSummary = $aIConversationsService->find($conversationIdWithoutSummary);
                 if (!$this->actAsAccount($this->findAccountOfConversation($conversationWithoutSummary))) {
                     $output->writeln("<error>Reaper: conversation {$conversationIdWithoutSummary} has no resolvable account — summary request skipped (foreign-impersonation guard)</error>");
@@ -547,6 +560,9 @@ class AgentReapStuckConversationsCommand extends AgentConsoleCommand
         foreach ($aIConversationDelegationBatchesService->findEndedUnreportedSubAgentRunDeadlineIds() as $unreportedDeadlineId) {
             try {
                 $unreportedParentConversation = $this->findParentConversationOfBatch((int)$unreportedDeadlineId, $aIConversationDelegationBatchesService, $aIConversationsService);
+                if ($unreportedParentConversation !== null && $this->skipsLockedConversation((int)$unreportedParentConversation->id, 'run-end notification', $output)) {
+                    continue;
+                }
                 if (!$this->actAsAccount($this->findAccountOfConversation($unreportedParentConversation))) {
                     $output->writeln("<error>Reaper: deadline {$unreportedDeadlineId} has no parent with a resolvable account — skipped (foreign-impersonation guard)</error>");
                     continue;
@@ -652,6 +668,9 @@ class AgentReapStuckConversationsCommand extends AgentConsoleCommand
         $closedCount = 0;
         foreach ($conversationIds as $conversationId) {
             try {
+                if ($this->skipsLockedConversation((int)$conversationId, 'settle', $output)) {
+                    continue;
+                }
                 $conversation = $aIConversationsService->find($conversationId);
                 if (!$conversation instanceof AIConversation) {
                     $output->writeln("<comment>Reaper: conversation {$conversationId} not found — settle skipped</comment>");
@@ -718,6 +737,27 @@ class AgentReapStuckConversationsCommand extends AgentConsoleCommand
         }
         $account = $conversation->account ?? null;
         return $account instanceof Account ? $account : null;
+    }
+
+    /**
+     * Whether a pass leaves `$conversationId` alone because it is private and its content locked now
+     * ({@see AIConversationContentCodecService::isConversationContentUnlocked()}): never a failure, its owed work stays
+     * owed and the next run after the unlock takes it. One comment line names the skip.
+     */
+    protected function skipsLockedConversation(int $conversationId, string $passName, OutputInterface $output): bool
+    {
+        /** @var AIConversationContentCodecService $aiConversationContentCodecService */
+        $aiConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        try {
+            if ($aiConversationContentCodecService->isConversationContentUnlocked($conversationId)) {
+                return false;
+            }
+        } catch (Throwable) {
+            // a failed read of the mark skips nothing: the resume checks the lock again before it claims the run
+            return false;
+        }
+        $output->writeln("<comment>Reaper: conversation {$conversationId} is private and locked — {$passName} skipped, its work stays owed</comment>");
+        return true;
     }
 
     /**

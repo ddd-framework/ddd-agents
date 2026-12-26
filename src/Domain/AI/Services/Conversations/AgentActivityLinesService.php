@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations;
 
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Entities\Conversations\Agent\Activity\AgentActivityLine;
 use DDD\Domain\AI\Entities\Conversations\Agent\Activity\AgentActivityLines;
 use DDD\Domain\AI\Entities\Conversations\Agent\Activity\AgentActivityTurnFeed;
@@ -171,6 +172,12 @@ class AgentActivityLinesService extends Service
         if ($elements->count() === 0) {
             return $elements;
         }
+        // a private conversation shows the states only: no narrator call, no line or feed in the shared cache
+        if ($this->isActivityNarrationOffForConversation($conversation)) {
+            $this->lastNarratedLineCount = 0;
+            $this->lastNarrationFoundTheLockHeld = false;
+            return $elements;
+        }
         $languageCode = $conversation->resolveReplyLanguageCode();
         $cache = $this->cache();
         $this->fillLinesFromCache($cache, $elements, $languageCode);
@@ -307,7 +314,9 @@ class AgentActivityLinesService extends Service
     {
         try {
             $rootConversationId = $conversation->getTreeRootConversationId();
-            if ($rootConversationId <= 0 || !$this->hasReader($rootConversationId)) {
+            if ($rootConversationId <= 0 || !$this->hasReader($rootConversationId)
+                || $this->isActivityNarrationOffForConversation($rootConversationId)
+            ) {
                 return;
             }
             $cache = $this->cache();
@@ -337,6 +346,9 @@ class AgentActivityLinesService extends Service
     public function narrateTurnActivityLines(AIConversation $rootConversation, bool $async = false): void
     {
         $rootConversationId = $rootConversation->getTreeRootConversationId();
+        if ($this->isActivityNarrationOffForConversation($rootConversationId > 0 ? $rootConversationId : $rootConversation)) {
+            return;
+        }
         if ($async) {
             (new AgentActivityLinesNarrateMessage($rootConversationId))->dispatch();
             return;
@@ -377,6 +389,24 @@ class AgentActivityLinesService extends Service
             } catch (Throwable) {
             }
             (new AgentActivityLinesNarrateMessage($rootConversationId))->dispatch();
+        }
+    }
+
+    /**
+     * Whether the activity lines of the conversation are narrated: never for a private conversation (a delegated
+     * child inherits the mark of its root). No narrator call, no line, feed or counter in the shared cache. Fail-closed:
+     * a failing lookup counts as private.
+     */
+    protected function isActivityNarrationOffForConversation(AIConversation|int $conversation): bool
+    {
+        try {
+            /** @var AIConversationContentCodecService $aiConversationContentCodecService */
+            $aiConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+            return $aiConversationContentCodecService->isConversationContentPrivate(
+                $conversation instanceof AIConversation && isset($conversation->id) ? (int)$conversation->id : $conversation
+            );
+        } catch (Throwable) {
+            return true;
         }
     }
 

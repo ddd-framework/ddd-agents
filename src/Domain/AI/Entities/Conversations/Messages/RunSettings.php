@@ -480,6 +480,14 @@ class RunSettings extends ValueObject
     public ?string $requestedSkillLoadingStrategy = null;
 
     /**
+     * @var bool|null Whether this conversation is ASKED to start private ({@see ContextRetentionSettings::$isContentPrivate})
+     *      — read ONCE, by the creation stamp, which writes it onto the conversation's retention settings before its
+     *      first text is stored; never read afterwards (a reopened conversation keeps its own setting). The carrier of
+     *      the start request's `isContentPrivate` through the start seams that pass run settings only. Null = open.
+     */
+    public ?bool $requestedContentPrivate = null;
+
+    /**
      * @var bool|null The {@see ContextRetentionSettings::$rebuildEpochOnSituationChange} this
      *      conversation is ASKED to start with — read ONCE by the creation stamp, never afterwards; the carrier of the
      *      eval arm `--rebuild-epoch-on-situation-change` through the obtain seams that pass run settings only. Null =

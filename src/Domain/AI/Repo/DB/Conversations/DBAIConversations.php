@@ -102,6 +102,36 @@ class DBAIConversations extends DBEntitySet
     }
 
     /**
+     * {@see self::buildIsContentPrivatePredicate()} in DQL (`$conversationAlias` = the conversation alias of a query
+     * builder): true for a conversation whose content is private.
+     */
+    public static function buildIsContentPrivateDqlCondition(string $conversationAlias): string
+    {
+        return "COALESCE(JSON_FIELD_TEXT($conversationAlias.contextRetentionSettings, 'isContentPrivate'), 'false') = 'true'";
+    }
+
+    /**
+     * Leaves private conversations out of a search or report over conversations ({@see AIConversation::isContentPrivate()}):
+     * their texts are stored encoded and are never searched, embedded or reported.
+     */
+    public static function restrictToConversationsWhoseContentIsNotPrivate(DoctrineQueryBuilder $queryBuilder, string $conversationAlias): void
+    {
+        $queryBuilder->andWhere('NOT (' . static::buildIsContentPrivateDqlCondition($conversationAlias) . ')');
+    }
+
+    /**
+     * The DQL condition that `$conversationIdDql` (a field holding a conversation id, e.g. `message.aiConversationId`)
+     * names no private conversation: for a search or report over a table that is not the conversation table.
+     * `$subqueryAlias` keeps the alias of the subquery apart when one query uses the condition twice.
+     */
+    public static function buildConversationIdIsNotContentPrivateDqlCondition(string $conversationIdDql, string $subqueryAlias = 'privateContentConversation'): string
+    {
+        $modelClass = DBAIConversation::BASE_ORM_MODEL;
+        return "($conversationIdDql IS NULL OR $conversationIdDql NOT IN (SELECT $subqueryAlias.id FROM {$modelClass} $subqueryAlias WHERE "
+            . static::buildIsContentPrivateDqlCondition($subqueryAlias) . '))';
+    }
+
+    /**
      * Restrict a conversation query to what a CUSTOMER may see — the ONE visibility rule of every customer-facing
      * list: no supervisor tandem, no conversation of a platform-internal purpose
      * ({@see AIConversationPurpose::CUSTOMER_HIDDEN_PURPOSE_NAMES}) and no conversation of such a conversation's
@@ -192,6 +222,8 @@ class DBAIConversations extends DBEntitySet
     ): void {
         static::restrictToConversationsNotDeletedByOwner($queryBuilder, $conversationAlias, 'deletedRootOfSearchedConversation');
         $queryBuilder->andWhere("$conversationAlias.delegatedFromMessageId IS NULL");
+        // a private conversation is never searched (recall, keyword and vector searches across conversations)
+        static::restrictToConversationsWhoseContentIsNotPrivate($queryBuilder, $conversationAlias);
 
         $rootConditions = [];
         $leftOutPurposeNames = AIConversationPurpose::getPurposeNamesLeftOutOfTheSearchAcrossConversations();
@@ -636,6 +668,9 @@ class DBAIConversations extends DBEntitySet
         // the summary is a JSON column: its title, text and outcome are read as text, decoded (an umlaut is a letter,
         // not its JSON escape) and on both databases (LOWER over json fails on PostgreSQL)
         if ($searchTerm) {
+            // a search by text never answers from a private conversation (its summary is stored encoded); the list
+            // without a search term keeps the owner's private conversations
+            static::restrictToConversationsWhoseContentIsNotPrivate($queryBuilder, $alias);
             $searchTermLower = mb_strtolower(trim(urldecode($searchTerm)));
             $summaryTextConditions = [];
             foreach (['title', 'text', 'outcome'] as $summaryFieldName) {

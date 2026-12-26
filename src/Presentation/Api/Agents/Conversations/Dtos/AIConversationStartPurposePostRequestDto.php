@@ -38,4 +38,12 @@ class AIConversationStartPurposePostRequestDto extends RequestDto
      */
     #[Parameter(in: Parameter::BODY, required: false)]
     public ?string $prefill = null;
+
+    /**
+     * @var bool|null Start the new conversation PRIVATE: its texts are stored encoded by the application, it is never
+     * searched, embedded, harvested into memories or reported, and its recorders write nothing. Private before its first
+     * text is stored. Ignored when an open conversation of the purpose is resumed (that one keeps its own setting).
+     */
+    #[Parameter(in: Parameter::BODY, required: false)]
+    public ?bool $isContentPrivate = null;
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Services\Conversations\Quality;
 
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationPopulation;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationPopulationScope;
 use DDD\Domain\AI\Repo\DB\Conversations\TurnEvents\DBAIConversationTurnEventModel;
@@ -31,7 +32,11 @@ class AgentQualityTurnPopulationSqlTest extends IntegrationTestCase
             'an attempt that failed before a later one answered is no turn of its own'
         );
         self::assertStringContainsString('COALESCE(`e`.`evalRun`, FALSE) = FALSE', $turnReadSql, 'the events of evaluation runs are left out');
-        self::assertStringEndsWith(' AND `e`.`aiConversationId` IN (4,9)', $turnReadSql, 'only the conversations of the population');
+        self::assertStringEndsWith(
+            ' AND `e`.`aiConversationId` IN (4,9) AND ' . AIConversationContentCodecService::buildConversationIsNotContentPrivateSqlPredicate('`e`.`aiConversationId`'),
+            $turnReadSql,
+            'only the conversations of the population, never a private one'
+        );
     }
 
     public function testAPopulationWithEvalRunsKeepsTheirEventsAndAnEmptyOneCountsNothing(): void

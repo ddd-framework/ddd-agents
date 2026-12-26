@@ -8,6 +8,7 @@ use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Quality\AgentConversationScorecardSelection;
 use DDD\Domain\AI\Entities\Conversations\Scopes\AgentApplicationSqlFilter;
 use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
+use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations;
 use DDD\Domain\Base\Repo\DB\Dialect\Json\JsonPath;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
@@ -71,6 +72,8 @@ class AgentConversationScorecardsService extends Service
             ->from($sqlDialect->quote(DBAIConversationModel::getTableName()), $sqlDialect->quote(self::CONVERSATION_TABLE_ALIAS))
             ->where($this->buildConversationColumnSql('created') . ' >= :createdSince')
             ->andWhere($this->buildConversationColumnSql('delegatedFromMessageId') . ' IS NULL')
+            // a private conversation is never scored (its texts are no material of a report)
+            ->andWhere('NOT (' . DBAIConversations::buildIsContentPrivatePredicate(self::CONVERSATION_TABLE_ALIAS) . ')')
             ->setParameter('createdSince', $selection->createdSince)
             ->orderBy($this->buildConversationColumnSql('id'), 'ASC')
             ->setMaxResults(max(1, $selection->limit));

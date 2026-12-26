@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations\Agent;
 
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\OwnerConsent\OwnerConsentVerdict;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\ToolCalls\AgentBackgroundToolCallWriteGuard;
@@ -158,6 +159,21 @@ class AgentToolCallExecutionService extends Service
         return $this->buildProvenanceOfToolCall($toolCall, $conversation, $sourceUserMessage);
     }
 
+    /**
+     * Whether the conversation is private ({@see AIConversationContentCodecService::isConversationContentPrivate()}):
+     * the call's recorders (the Argus request journal, the record-change capture) write nothing for it. A loaded
+     * conversation is asked by its setting, a stand-in by its row.
+     */
+    protected function isConversationContentPrivateForRecorders(AIConversation $conversation): bool
+    {
+        if (!isset($conversation->id)) {
+            return $conversation->isContentPrivate();
+        }
+        /** @var AIConversationContentCodecService $aiConversationContentCodecService */
+        $aiConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        return $aiConversationContentCodecService->isConversationContentPrivate($conversation);
+    }
+
     /** @return array<string, mixed> The log context of the executor's failure log */
     protected function buildLogContextOfToolCall(ToolCall $toolCall, AIConversation $conversation): array
     {
@@ -191,7 +207,10 @@ class AgentToolCallExecutionService extends Service
         $startedAt = microtime(true);
         // The Argus request journal runs ONLY for a conversation that stores request snapshots (debug/eval), and only
         // for the duration of this call — never globally.
-        $journalArgusRequests = (isset($conversation->contextRetentionSettings) ? $conversation->contextRetentionSettings : null)?->storeRequestSnapshot ?? false;
+        // A private conversation records neither the journal nor the record changes (their texts are the conversation's).
+        $recordsCallContent = !$this->isConversationContentPrivateForRecorders($conversation);
+        $journalArgusRequests = $recordsCallContent
+            && ((isset($conversation->contextRetentionSettings) ? $conversation->contextRetentionSettings : null)?->storeRequestSnapshot ?? false);
         $argusCallJournalLengthBefore = ArgusApiOperations::getCallJournal()->count();
         if ($journalArgusRequests) {
             ArgusApiOperations::$journalRequests = true;
@@ -207,7 +226,7 @@ class AgentToolCallExecutionService extends Service
         // The records a writing call changes, each field before and after, read at the call's own write statements
         // (the trace's changes pane shows them); a read runs without the capture.
         $toolEffect = $toolCall->getEffect()?->effect;
-        $recordChangeCapture = $toolEffect === MCPToolEffect::WRITE || $toolEffect === MCPToolEffect::DELETE
+        $recordChangeCapture = $recordsCallContent && ($toolEffect === MCPToolEffect::WRITE || $toolEffect === MCPToolEffect::DELETE)
             ? AgentToolCallRecordChangeCapture::start()
             : null;
         // the rows of a record the call's declarations name are read BEFORE the call (their owners stay known when the

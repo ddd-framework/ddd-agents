@@ -33,6 +33,11 @@ class AgentMemoryCurateHandler extends AIDomainMessageHandler
         DDDService::instance()->raiseMemoryLimitToAtLeast('1024M');
         $this->setAuthAccountFromMessage($message);
         $this->aiTrace('memory.curate.handler.received', ['conversationId' => $message->aiConversationId, 'requeueAttempt' => $message->requeueAttempts]);
+        // a private conversation is never harvested: the message is dropped (no requeue, nothing logged with a text)
+        if ($this->isConversationContentPrivate($message->aiConversationId)) {
+            $this->aiTrace('memory.curate.handler.skipped', ['conversationId' => $message->aiConversationId, 'reason' => 'private conversation']);
+            return;
+        }
 
         try {
             $conversation = AIConversation::getService()->find($message->aiConversationId, useEntityRegistrCache: false);

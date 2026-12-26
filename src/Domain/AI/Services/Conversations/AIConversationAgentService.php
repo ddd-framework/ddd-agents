@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations;
 
+use DDD\Infrastructure\Services\IssuesLogService;
+use DDD\Domain\AI\Exceptions\Conversations\AIConversationContentLockedException;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Services\ClientTools\AgentClientPresenceService;
 use DDD\Domain\AI\Services\AgentSpaces\AgentWorkingContextsService;
 use DDD\Domain\AI\Services\Conversations\OutboundCalls\AgentProcessReadCachesService;
@@ -486,6 +489,13 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             return;
         }
 
+        // A private conversation whose content is locked now is not claimed: the claim would clear the owed marker.
+        // Its turn stays owed (no attempt counted, nothing written) until the content is unlocked again.
+        if (!$this->isConversationContentUnlockedForTurn($conversation)) {
+            $this->aiTrace('turn.skipped.contentLocked', ['conversationId' => $conversation->id ?? null]);
+            return;
+        }
+
         // 1. Take the run-claim FIRST — the exactly-once gate against the four duplicate-resume sources
         //    (concurrent sibling delegations, RabbitMQ redelivery, reaper, recover-on-interaction). affectedRows=0 ⇒ a
         //    live worker holds it ⇒ clean no-op.
@@ -505,7 +515,18 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
         }
         $this->aiTrace('turn.claim.won', ['conversationId' => $conversation->id ?? null, 'runState' => $conversation->runState]);
         $this->bindTurnInitiatorOfStartingTurn($conversation);
-        $this->driveConversationUnderClaim($conversation, $agentRun, $runToken);
+        $privateContentScopeOpenBefore = $this->openPrivateContentScopeOfConversation($conversation);
+        try {
+            $this->driveConversationUnderClaim($conversation, $agentRun, $runToken);
+        } catch (Throwable $driveThrowable) {
+            // a throwable that leaves the drive of a private conversation is logged with its class and place only
+            if ($privateContentScopeOpenBefore !== null) {
+                $this->aiConversationContentCodecService()->markPrivateContentThrowableOf($conversation, $driveThrowable);
+            }
+            throw $driveThrowable;
+        } finally {
+            $this->closePrivateContentScope($privateContentScopeOpenBefore);
+        }
     }
 
     /**
@@ -549,7 +570,18 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
         $conversation->runState = AIConversationRunState::RUNNING;
         $conversation->runToken = $runToken;
         $this->aiTrace('turn.claim.held', ['conversationId' => $conversation->id ?? null]);
-        $this->driveConversationUnderClaim($conversation, $agentRun, $runToken);
+        $privateContentScopeOpenBefore = $this->openPrivateContentScopeOfConversation($conversation);
+        try {
+            $this->driveConversationUnderClaim($conversation, $agentRun, $runToken);
+        } catch (Throwable $driveThrowable) {
+            // a throwable that leaves the drive of a private conversation is logged with its class and place only
+            if ($privateContentScopeOpenBefore !== null) {
+                $this->aiConversationContentCodecService()->markPrivateContentThrowableOf($conversation, $driveThrowable);
+            }
+            throw $driveThrowable;
+        } finally {
+            $this->closePrivateContentScope($privateContentScopeOpenBefore);
+        }
     }
 
     /**
@@ -618,6 +650,10 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             $settledUnfoldedBatchId = isset($conversation->id)
                 ? $aIConversationDelegationBatchesService->findOldestBatchIdWithUnreadChildResultsForParent((int)$conversation->id)
                 : null;
+        } catch (AIConversationContentLockedException) {
+            // the content of the private conversation is locked: no failure, the turn stays owed, no attempt counted
+            $this->releaseRunOfLockedContent($agentRun, $conversation, $runToken);
+            return;
         } catch (Throwable $deriveError) {
             // Pre-drive throw: the claim has already CLEARED agentTurnOwedAt, the handler
             // swallows what is rethrown here, and a plain IDLE release left the row with an unanswered inbound that no
@@ -972,6 +1008,10 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
                 ['exception' => $modelCallTransportFailed]
             );
             $this->releaseAfterTurnFailure($agentRun, $conversation, $runToken, $runRelease);
+        } catch (AIConversationContentLockedException) {
+            // The content of the private conversation became locked during the turn: never a turn error — no attempt
+            // counted, no error row, no rethrow; the turn stays owed and is driven once the content is unlocked again.
+            $this->releaseRunOfLockedContent($agentRun, $conversation, $runToken);
         } catch (Throwable $turnError) {
             // A claim lost to the owner's stop in a step after the loop (the loop itself ends silently): the stop has
             // ended the turn, so this is no turn error. A claim lost to another worker keeps the path below.
@@ -1149,6 +1189,68 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
         }
         $runRelease = AgentRunRelease::afterScopeNotEligible($scopeGoneForGood, $conversation->isDelegation() && ($conversation->delegationBatchId ?? null) !== null);
         $this->releaseAfterTurnFailure($agentRun, $conversation, $runToken, $runRelease);
+    }
+
+    /**
+     * Whether the turn may touch the conversation's content now: an open conversation always, a private one while the
+     * application holds its key ({@see AIConversationContentCodecService::isConversationContentUnlocked()}), asked by
+     * the setting of the loaded conversation (the turn always holds a loaded one; no row is read). A failure answers true: this check
+     * only decides whether the turn stops early; every text the turn writes or reads passes the codec, which refuses a
+     * locked conversation itself.
+     */
+    protected function isConversationContentUnlockedForTurn(AIConversation $conversation): bool
+    {
+        if (!isset($conversation->id)) {
+            return true;
+        }
+        try {
+            return $this->aiConversationContentCodecService()->isConversationContentUnlocked($conversation);
+        } catch (AIConversationContentLockedException) {
+            return false;
+        } catch (Throwable) {
+            return true;
+        }
+    }
+
+    /**
+     * Releases the run of a private conversation whose content is locked ({@see AgentRunRelease::afterContentLocked()}):
+     * IDLE, owed again, the attempt count unchanged, nothing written into the chat. One info line, no issue.
+     */
+    protected function releaseRunOfLockedContent(AgentRun $agentRun, AIConversation $conversation, string $runToken): void
+    {
+        $this->aiTrace('turn.released.contentLocked', ['conversationId' => $conversation->id ?? null]);
+        DDDService::instance()->getLogger()->info(
+            'AIConversationAgentService: conversation ' . ($conversation->id ?? 'transient') . ' is private and locked; the run is released, its turn stays owed'
+        );
+        $this->applyRunRelease($agentRun, $conversation, $runToken, AgentRunRelease::afterContentLocked(new DateTime()));
+    }
+
+    /**
+     * Opens the issues log's private content scope while a private conversation is driven
+     * ({@see IssuesLogService::enterPrivateContentScope()}); null for an open conversation (nothing to restore). A
+     * failed read of the private mark opens the scope (fail-closed: the log then holds class and place only).
+     */
+    protected function openPrivateContentScopeOfConversation(AIConversation $conversation): ?bool
+    {
+        try {
+            return $this->aiConversationContentCodecService()->enterPrivateContentScopeOf($conversation);
+        } catch (Throwable) {
+            /** @var IssuesLogService $issuesLogService */
+            $issuesLogService = DDDService::instance()->getService(IssuesLogService::class);
+            return $issuesLogService->enterPrivateContentScope();
+        }
+    }
+
+    protected function closePrivateContentScope(?bool $privateContentScopeOpenBefore): void
+    {
+        $this->aiConversationContentCodecService()->restorePrivateContentScopeOf($privateContentScopeOpenBefore);
+    }
+
+    protected function aiConversationContentCodecService(): AIConversationContentCodecService
+    {
+        /** @var AIConversationContentCodecService $aiConversationContentCodecService */
+        $aiConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        return $aiConversationContentCodecService;
     }
 
     /**
@@ -1700,6 +1802,10 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
                 // a strategy taken from the global default follows the model's wire API (a Chat Completions model gets the swap)
                 $contextRetentionSettingsForNewConversation = ContextRetentionSettings::buildForNewConversation($contextRetentionSettings, $runSettings?->requestedSkillLoadingStrategy, $runSettings?->requestedRebuildEpochOnSituationChange, $runSettings?->requestedStateChangeDelivery,
                     $aIConversationModelCallsService->resolveAgentWireApi($aiModelNameOfNewConversation, $runSettingsForValidation));
+                // a conversation the start asks to be private is private from its creation on
+                if ($runSettings?->requestedContentPrivate === true) {
+                    $contextRetentionSettingsForNewConversation->isContentPrivate = true;
+                }
                 $agentWireConfigurationForNewConversation = $aIConversationModelCallsService->resolveAgentWireConfigurationForNewConversation(
                     $aiModelNameOfNewConversation,
                     $runSettingsForValidation,
@@ -1712,6 +1818,14 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             // a schedule firing passes its schedule so the run freezes the SCHEDULE's zone, not the zone of the space.
             $spawningSchedule = $scheduleId !== null ? AIConversationSchedule::getService()->find($scheduleId) : null;
             $conversation = $aIConversationsService->findOrCreateConversationToDrive($existingConversation, (int)$account->id, $agentSpaceOfConversation, $spawningSchedule);
+            // a private start: the mark is stored right after the row's creation, before any text of the conversation
+            // (subject binding, purpose stamps, the owner's message) is written
+            if (!$existingConversation instanceof AIConversation && isset($conversation->id)
+                && $contextRetentionSettingsForNewConversation?->isContentPrivate() === true
+            ) {
+                $conversation->contextRetentionSettings = $contextRetentionSettingsForNewConversation;
+                $conversation->updatePartialIgnoringRights('contextRetentionSettings');
+            }
 
             // a USER-ABSENT TASK conversation (admin console "unattended task") — stamp the initiator
             // discriminator + the raised step budget at CREATION only (an existing conversation keeps its identity;
@@ -2471,6 +2585,11 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             if ($runToken !== null && !$aIConversationRunClaimsService->heartbeat($conversation, $runToken)) {
                 throw new AgentRunClaimLostException('Run-claim lost at step boundary (heartbeat) — another worker owns this conversation.');
             }
+            // a private conversation whose content became locked meanwhile reaches no further model call: the loop
+            // stops silently ({@see AIConversationContentLockedException}, released by the resume boundary)
+            if (!$this->isConversationContentUnlockedForTurn($conversation)) {
+                throw AIConversationContentLockedException::forConversation((int)($conversation->id ?? 0));
+            }
             // the step flag "a tool call of this step started a background job" belongs to one step: the step's end
             // ({@see appendTurn()}) reads it, the next step head forgets it
             $conversation->clearBackgroundJobStartedInThisStep();
@@ -3042,6 +3161,11 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
             $aIConversationRealtimeSignalService->settleInFlightSignal();
             $aIConversationRunClaimsService->forgetRunTokenClaimedInThisProcess($conversation);
             $loopStopReason = AgentLoopStopReason::claimLostAfter($loopStopReason);
+        } catch (AIConversationContentLockedException $contentLocked) {
+            // The content of the private conversation is locked: no error row, no report, no fallback text in plain
+            // text. The in-flight realtime signal is settled only; the resume boundary releases the run owed.
+            $aIConversationRealtimeSignalService->settleInFlightSignal();
+            throw $contentLocked;
         } catch (MessageIndexLockUnavailableException $indexLockUnavailable) {
             // The index lock could not be taken twice, so a row was NOT written
             // (a pre-dispatch persist that fails runs no tool). Never the silent claim-lost exit — nobody else drives

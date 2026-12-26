@@ -21,6 +21,8 @@ use DDD\Domain\Base\Repo\DB\DBEntitySet;
 use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Infrastructure\Libs\Config;
+use DDD\Infrastructure\Services\DDDService;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use Doctrine\Common\Collections\ArrayCollection;
 use Throwable;
 
@@ -86,7 +88,8 @@ class DBAIConversationMessages extends DBEntitySet
         ?int $fromIndexInConversation = null,
         ?int $toIndexInConversation = null
     ): ?AIConversationMessages {
-        if ($queryEmbedding->isEmpty()) {
+        // a private conversation is never searched: its messages carry no embedding and their texts are stored encoded
+        if ($queryEmbedding->isEmpty() || static::isConversationContentPrivate($conversationId)) {
             return AIConversationMessages::newInstance();
         }
         $alias = self::getBaseModelAlias();
@@ -357,6 +360,14 @@ class DBAIConversationMessages extends DBEntitySet
         return $queryBuilder;
     }
 
+    /** Whether conversation `$conversationId` is private ({@see AIConversationContentCodecService::isConversationContentPrivate()}) */
+    protected static function isConversationContentPrivate(int $conversationId): bool
+    {
+        /** @var AIConversationContentCodecService $aiConversationContentCodecService */
+        $aiConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        return $aiConversationContentCodecService->isConversationContentPrivate($conversationId);
+    }
+
     /** The text form of the all-zero vector of `$dimensions` values (`[0,0,…,0]`), as `VEC_FROM_TEXT` reads it. Pure. */
     public static function buildZeroVectorText(int $dimensions): string
     {
@@ -380,7 +391,8 @@ class DBAIConversationMessages extends DBEntitySet
         ?int $fromIndexInConversation = null,
         ?int $toIndexInConversation = null
     ): ?AIConversationMessages {
-        if (trim($query) === '') {
+        // a private conversation is never searched: its texts are stored encoded, a keyword cannot match them
+        if (trim($query) === '' || static::isConversationContentPrivate($conversationId)) {
             return AIConversationMessages::newInstance();
         }
         $alias = self::getBaseModelAlias();
@@ -780,6 +792,8 @@ class DBAIConversationMessages extends DBEntitySet
             ->andWhere("$alias.message IS NOT NULL")
             ->andWhere("TRIM($alias.message) != ''")
             ->andWhere("$alias.truncatedAt IS NULL")
+            // a message of a private conversation is never embedded
+            ->andWhere(DBAIConversations::buildConversationIdIsNotContentPrivateDqlCondition("$alias.aiConversationId"))
             ->addOrderBy("$alias.id", 'ASC')
             ->setParameter('textType', AIConversationMessage::MESSAGE_TEXT)
             ->setMaxResults($limit);

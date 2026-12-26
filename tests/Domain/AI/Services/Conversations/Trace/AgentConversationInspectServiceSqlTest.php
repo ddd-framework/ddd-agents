@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Domain\AI\Services\Conversations\Trace;
 
+use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversations;
 use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationDelegationBatch;
 use DDD\Domain\AI\Entities\Conversations\Agent\AIConversationDelegationBatches;
 use DDD\Domain\AI\Entities\Conversations\Trace\AgentInspectWaitingWindows;
@@ -125,10 +126,10 @@ class AgentConversationInspectServiceSqlTest extends UnitTestCase
         $filters = new AgentInspectFilters();
         $filters->segment = AgentInspectFilters::SEGMENT_SUB_AGENTS;
         $subAgents = $this->inspectService()->buildInspectedConversationsStatement($filters, 10, 0, new MariaDbDialect());
-        self::assertStringContainsString('WHERE `c`.`delegatedFromMessageId` IS NOT NULL AND EXISTS (SELECT 1 FROM', $subAgents->sql);
+        self::assertStringContainsString('WHERE `c`.`delegatedFromMessageId` IS NOT NULL AND NOT (' . DBAIConversations::buildIsContentPrivatePredicate('c') . ') AND EXISTS (SELECT 1 FROM', $subAgents->sql);
         $filters->includesEvalRuns = true;
         $subAgentsOfEveryRun = $this->inspectService()->buildInspectedConversationsStatement($filters, 10, 0, new MariaDbDialect());
-        self::assertStringContainsString('WHERE `c`.`delegatedFromMessageId` IS NOT NULL ORDER BY', $subAgentsOfEveryRun->sql);
+        self::assertStringContainsString('WHERE `c`.`delegatedFromMessageId` IS NOT NULL AND NOT (' . DBAIConversations::buildIsContentPrivatePredicate('c') . ') ORDER BY', $subAgentsOfEveryRun->sql);
         $filters->includesEvalRuns = false;
 
         $filters->segment = AgentInspectFilters::SEGMENT_RUNNING;

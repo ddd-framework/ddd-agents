@@ -21,6 +21,17 @@ use Throwable;
  */
 class RunReleaseAgentServiceDouble extends AIConversationAgentService
 {
+    /** The conversations of these tests are open: no row is read for the private mark */
+    protected function isConversationContentUnlockedForTurn(AIConversation $conversation): bool
+    {
+        return true;
+    }
+
+    protected function openPrivateContentScopeOfConversation(AIConversation $conversation): ?bool
+    {
+        return null;
+    }
+
     public RunReleaseEventLog $eventLog;
 
     public RunReleaseMessagesServiceDouble $messagesServiceDouble;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Presentation\Api\Agents\Conversations\Controller;
 
+use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
 use DDD\Domain\AI\Entities\Conversations\AIConversationDriveScope;
 use DDD\Domain\AI\Entities\Conversations\Usage\AgentAIUsageScope;
 use DDD\Domain\AI\Services\Conversations\AIConversationAgentService;
@@ -96,19 +97,27 @@ trait AgentConversationPurposeStartTrait
             // 400 for a malformed subject, 404 for a record the caller cannot read (or that does not exist)
             $aIConversationSubject->findReadableSubjectEntity();
         }
+        // a private start: the new conversation is private before its first text is stored
+        $runSettings = null;
+        if (($requestDto->isContentPrivate ?? false) === true) {
+            $runSettings = RunSettings::newInstance();
+            $runSettings->requestedContentPrivate = true;
+        }
         $agentPurposedConversationStart = $aIConversationSubject !== null
             ? $aiConversationAgentService->startOrResumePurposedConversationOfSubject(
                 AIConversationDriveScope::CUSTOMER,
                 $agentSpace,
                 $purposeName,
                 $aIConversationSubject,
-                kickoffSignalAppendix: $prefill !== '' ? $prefill : null
+                kickoffSignalAppendix: $prefill !== '' ? $prefill : null,
+                runSettings: $runSettings
             )
             : $aiConversationAgentService->startOrResumePurposedConversation(
                 AIConversationDriveScope::CUSTOMER,
                 $agentSpace,
                 $purposeName,
-                kickoffSignalAppendix: $prefill !== '' ? $prefill : null
+                kickoffSignalAppendix: $prefill !== '' ? $prefill : null,
+                runSettings: $runSettings
             );
         $responseDto = new AIConversationStartPurposePostResponseDto();
         $responseDto->aiConversationId = (int)$agentPurposedConversationStart->conversation->id;

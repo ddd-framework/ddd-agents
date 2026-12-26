@@ -12,6 +12,9 @@ use DDD\Domain\AI\Entities\ClientTools\AgentClientToolRequestType;
 use DDD\Domain\AI\Entities\ClientTools\AgentClientToolRequestTypes;
 use DDD\Domain\AI\Entities\ClientTools\AgentScreenPicture;
 use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentAccountRights;
+use DDD\Domain\AI\Entities\Conversations\Privacy\AIConversationContentFields;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
+use DDD\Domain\AI\Exceptions\Conversations\AIConversationContentLockedException;
 use DDD\Domain\AI\Entities\Conversations\Realtime\AgentRealtimeAudience;
 use DDD\Domain\AI\Entities\Conversations\Realtime\AgentRealtimeMessage;
 use DDD\Domain\AI\Services\Conversations\AIConversationRunClaimsService;
@@ -61,6 +64,13 @@ class AgentClientToolRequestsService extends Service
     public const int ANSWER_TTL_MARGIN_SECONDS = 30;
 
     /** @var string The prefix of a request's record (what the answer route checks) */
+    /**
+     * @var string The payload of the realtime message of a request of a private conversation: no arguments (the
+     *             mailbox and the transport are no place for its text); the client reads the request from its
+     *             run-state read, which decodes it
+     */
+    public const string PRIVATE_CONTENT_REQUEST_PAYLOAD_JSON = '{"contentPrivate":true}';
+
     public const string REQUEST_KEY_PREFIX = 'agent-client-tool-request-';
 
     /** @var string The prefix of a request's answer */
@@ -179,7 +189,18 @@ class AgentClientToolRequestsService extends Service
         $agentClientToolRequest->targetClientId = $targetClientId;
         $agentClientToolRequest->targetAccountId = $targetAccountId ?? $accountId;
         $agentClientToolRequest->expiresAt = (clone $now)->modify('+' . $waitSeconds . ' seconds');
-        $sharedCache->set($this->buildRequestKey($agentClientToolRequest->id), $agentClientToolRequest->toCacheEntry(), $waitSeconds + static::ANSWER_TTL_MARGIN_SECONDS);
+        // a private conversation: the shared cache holds the arguments encoded ({@see AIConversationContentCodecService}),
+        // and the realtime message carries no arguments (the client takes the request from its run-state read)
+        $isContentPrivate = $this->isConversationContentPrivate($conversationId);
+        $storedRequestEntry = $agentClientToolRequest->toCacheEntry();
+        if ($isContentPrivate) {
+            $storedRequestEntry['argumentsJson'] = $this->getAIConversationContentCodecService()->encodeText(
+                $conversationId,
+                $argumentsJson,
+                AIConversationContentFields::MESSAGE_TOOL_CALL
+            );
+        }
+        $sharedCache->set($this->buildRequestKey($agentClientToolRequest->id), $storedRequestEntry, $waitSeconds + static::ANSWER_TTL_MARGIN_SECONDS);
 
         $agentRealtimeAudience = AgentRealtimeAudience::forConversation($accountId, $conversationId);
         try {
@@ -189,7 +210,9 @@ class AgentClientToolRequestsService extends Service
                 $this->getAgentRealtimeChannelService()->sendMessage(AgentRealtimeMessage::create(
                     AgentUIRealtimeMessageTypeProviderService::MESSAGE_TYPE_CLIENT_TOOL_REQUEST,
                     (string)$agentClientToolRequest->id,
-                    (string)json_encode($agentClientToolRequest->toDelivery($now)->toObject(false), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                    $isContentPrivate
+                        ? static::PRIVATE_CONTENT_REQUEST_PAYLOAD_JSON
+                        : (string)json_encode($agentClientToolRequest->toDelivery($now)->toObject(false), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
                     $agentClientToolRequest->expiresAt,
                     $agentRealtimeAudience,
                     $targetClientId
@@ -292,13 +315,27 @@ class AgentClientToolRequestsService extends Service
         }
         $agentScreenPicture = $pictureBase64 !== null && $pictureBase64 !== '' ? static::checkScreenPicture($pictureBase64) : null;
         $answerTtlSeconds = $agentClientToolRequest->getSecondsLeft(new DateTime()) + static::ANSWER_TTL_MARGIN_SECONDS;
+        // a private conversation: the answer's text and details are stored encoded (the picture is no text and is
+        // stored as it is, for the wait window only)
+        $storedText = $text;
+        $storedDetailsJson = $detailsJson;
+        if ($this->isConversationContentPrivate($conversationId)) {
+            $aiConversationContentCodecService = $this->getAIConversationContentCodecService();
+            try {
+                $storedText = $aiConversationContentCodecService->encodeText($conversationId, $text, AIConversationContentFields::MESSAGE_TOOL_CALL);
+                $storedDetailsJson = $aiConversationContentCodecService->encodeText($conversationId, $detailsJson, AIConversationContentFields::MESSAGE_TOOL_CALL);
+            } catch (AIConversationContentLockedException) {
+                // the content is locked now: the waiting turn could not read the answer either; never a plain-text answer
+                throw new ConflictException('Client tool request ' . $requestId . ' no longer waits for an answer.');
+            }
+        }
         if (!$this->claimAnswer($requestId, $answerTtlSeconds)) {
             throw new ConflictException('Client tool request ' . $requestId . ' no longer waits for an answer.');
         }
         $this->getSharedCache()?->set($this->buildAnswerKey($requestId), [
             'outcome' => $outcome,
-            'text' => $text,
-            'detailsJson' => $detailsJson,
+            'text' => $storedText,
+            'detailsJson' => $storedDetailsJson,
             'picture' => $agentScreenPicture?->toCacheEntry(),
         ], $answerTtlSeconds);
     }
@@ -348,7 +385,16 @@ class AgentClientToolRequestsService extends Service
     public function findRequest(int $requestId): ?AgentClientToolRequest
     {
         try {
-            return AgentClientToolRequest::fromCacheEntry($this->getSharedCache()?->get($this->buildRequestKey($requestId)));
+            $agentClientToolRequest = AgentClientToolRequest::fromCacheEntry($this->getSharedCache()?->get($this->buildRequestKey($requestId)));
+            if ($agentClientToolRequest !== null && AIConversationContentCodecService::isEncodedText($agentClientToolRequest->argumentsJson)) {
+                // the arguments of a private conversation; a locked conversation delivers no request
+                $agentClientToolRequest->argumentsJson = (string)$this->getAIConversationContentCodecService()->decodeText(
+                    $agentClientToolRequest->conversationId,
+                    $agentClientToolRequest->argumentsJson,
+                    AIConversationContentFields::MESSAGE_TOOL_CALL
+                );
+            }
+            return $agentClientToolRequest;
         } catch (Throwable) {
             return null;
         }
@@ -363,7 +409,7 @@ class AgentClientToolRequestsService extends Service
         $deadline = microtime(true) + $waitSeconds;
         $nextHeartbeatAt = 0.0;
         while (true) {
-            $agentClientToolAnswer = $this->readAnswer($agentClientToolRequest->id, $startedAt);
+            $agentClientToolAnswer = $this->readAnswer($agentClientToolRequest->id, $startedAt, $agentClientToolRequest->conversationId);
             if ($agentClientToolAnswer !== null) {
                 return $agentClientToolAnswer;
             }
@@ -376,7 +422,7 @@ class AgentClientToolRequestsService extends Service
             }
             $this->pauseBetweenReads();
         }
-        $agentClientToolAnswer = $this->readAnswer($agentClientToolRequest->id, $startedAt);
+        $agentClientToolAnswer = $this->readAnswer($agentClientToolRequest->id, $startedAt, $agentClientToolRequest->conversationId);
         if ($agentClientToolAnswer !== null) {
             return $agentClientToolAnswer;
         }
@@ -387,8 +433,11 @@ class AgentClientToolRequestsService extends Service
         return $agentClientToolAnswer;
     }
 
-    /** The answer of a request when one is stored; null otherwise */
-    protected function readAnswer(int $requestId, DateTime $startedAt): ?AgentClientToolAnswer
+    /**
+     * The answer of a request when one is stored; null otherwise. `$conversationId` decodes the text and details of a
+     * private conversation; an encoded value that cannot be decoded is left out.
+     */
+    protected function readAnswer(int $requestId, DateTime $startedAt, ?int $conversationId = null): ?AgentClientToolAnswer
     {
         try {
             $storedAnswer = $this->getSharedCache()?->get($this->buildAnswerKey($requestId));
@@ -403,11 +452,42 @@ class AgentClientToolRequestsService extends Service
         );
         $agentClientToolAnswer->requestId = $requestId;
         $agentClientToolAnswer->outcome = $storedAnswer['outcome'];
-        $agentClientToolAnswer->text = is_string($storedAnswer['text'] ?? null) ? $storedAnswer['text'] : null;
-        $agentClientToolAnswer->detailsJson = static::keepFlatDetailsJson(is_string($storedAnswer['detailsJson'] ?? null) ? $storedAnswer['detailsJson'] : null);
+        $agentClientToolAnswer->text = $this->decodeStoredAnswerValue($conversationId, is_string($storedAnswer['text'] ?? null) ? $storedAnswer['text'] : null);
+        $agentClientToolAnswer->detailsJson = static::keepFlatDetailsJson(
+            $this->decodeStoredAnswerValue($conversationId, is_string($storedAnswer['detailsJson'] ?? null) ? $storedAnswer['detailsJson'] : null)
+        );
         $agentClientToolAnswer->picture = AgentScreenPicture::fromCacheEntry($storedAnswer['picture'] ?? null);
         $agentClientToolAnswer->secondsWaited = (new DateTime())->getTimestamp() - $startedAt->getTimestamp();
         return $agentClientToolAnswer;
+    }
+
+    /** A stored answer value as text: an encoded value of a private conversation decoded; null when it cannot be */
+    protected function decodeStoredAnswerValue(?int $conversationId, ?string $storedValue): ?string
+    {
+        if (!AIConversationContentCodecService::isEncodedText($storedValue)) {
+            return $storedValue;
+        }
+        if ($conversationId === null) {
+            return null;
+        }
+        try {
+            return $this->getAIConversationContentCodecService()->decodeText($conversationId, $storedValue, AIConversationContentFields::MESSAGE_TOOL_CALL);
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /** Whether the conversation is private ({@see AIConversationContentCodecService::isConversationContentPrivate()}) */
+    protected function isConversationContentPrivate(int $conversationId): bool
+    {
+        return $this->getAIConversationContentCodecService()->isConversationContentPrivate($conversationId);
+    }
+
+    protected function getAIConversationContentCodecService(): AIConversationContentCodecService
+    {
+        /** @var AIConversationContentCodecService $aiConversationContentCodecService */
+        $aiConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        return $aiConversationContentCodecService;
     }
 
     /** Whether an answer of the request is stored (the cache answers a miss with `false`, some doubles with null: both are no answer) */

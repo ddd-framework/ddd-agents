@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations\Memories;
 
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Memories\AgentEmbeddingRepairTarget;
 use DDD\Domain\AI\Entities\Conversations\Memories\AgentEmbeddingRepairTargets;
@@ -364,6 +365,12 @@ class AgentMemoryStoreService extends EntitiesService
             return false;
         }
         if ($conversation->isSupervisorTandem() || !$conversation->isUserPresentRun()) {
+            return false;
+        }
+        // a private conversation is never harvested into memories (its statements stay in the conversation)
+        /** @var AIConversationContentCodecService $aiConversationContentCodecService */
+        $aiConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        if ($aiConversationContentCodecService->isConversationContentPrivate((int)$conversation->id)) {
             return false;
         }
         return (isset($conversation->runSettings) ? ($conversation->runSettings->evalRun ?? null) : null) !== true;

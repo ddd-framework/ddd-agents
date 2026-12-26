@@ -81,6 +81,11 @@ trait AgentConversationStartTrait
             $runSettings = RunSettings::newInstance();
             $runSettings->storeRequestSnapshot = true;
         }
+        // a private start: the new conversation is private before its first text is stored
+        if (($requestDto->isContentPrivate ?? false) === true) {
+            $runSettings ??= RunSettings::newInstance();
+            $runSettings->requestedContentPrivate = true;
+        }
         // the record the new conversation is about: refused before anything is stored (400 malformed, 404 a class
         // the application does not allow or a record the caller cannot read)
         $aIConversationSubject = $requestDto->subject ?? null;
