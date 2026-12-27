@@ -236,6 +236,11 @@ class AIConversationContentCodecService extends Service
             foreach ($document as $documentKey => $documentValue) {
                 $document[$documentKey] = $this->decodeJsonContent($conversation, $documentValue, $contentField);
             }
+        } elseif ($document instanceof \stdClass) {
+            // a decoded JSON object stays an object (an empty one too), so the document reads back byte for byte
+            foreach (get_object_vars($document) as $documentKey => $documentValue) {
+                $document->$documentKey = $this->decodeJsonContent($conversation, $documentValue, $contentField);
+            }
         }
         return $document;
     }
@@ -251,7 +256,7 @@ class AIConversationContentCodecService extends Service
         if ($plainJson === null || !$this->isConversationContentPrivate($conversation)) {
             return $plainJson;
         }
-        $document = json_decode($plainJson, true);
+        $document = json_decode($plainJson, false);
         if ($document === null && trim($plainJson) !== 'null') {
             return json_encode($this->encodeText($conversation, $plainJson, $contentField), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         }
@@ -268,8 +273,8 @@ class AIConversationContentCodecService extends Service
         if ($storedJson === null || !str_contains($storedJson, self::STORED_FORM_PREFIX)) {
             return $storedJson;
         }
-        $document = json_decode($storedJson, true);
-        if (!is_array($document) && !is_string($document)) {
+        $document = json_decode($storedJson, false);
+        if (!is_array($document) && !is_object($document) && !is_string($document)) {
             return $storedJson;
         }
         $decodedDocument = $this->decodeJsonContent($conversation, $document, $contentField);
@@ -305,14 +310,25 @@ class AIConversationContentCodecService extends Service
             }
             return self::STORED_FORM_PREFIX . $this->encryptContentOfConversation($conversationId, $value, $contentField);
         }
+        if ($value instanceof \stdClass) {
+            // a decoded JSON object stays an object (an empty one too)
+            foreach (get_object_vars($value) as $valueKey => $nestedValue) {
+                // a numbered entry (a map keyed by run number) takes the role of the key it stands under, as a list element
+                $nestedKeyRole = $keyRole === AIConversationContentFields::KEY_ROLE_STRUCTURAL && !is_int($valueKey) && !ctype_digit((string)$valueKey)
+                    ? AIConversationContentFields::findRoleOfKey($contentField, (string)$valueKey)
+                    : $keyRole;
+                $value->$valueKey = $this->encodeJsonContentValue($conversationId, $nestedValue, $contentField, $nestedKeyRole, $documentPath === '' ? (string)$valueKey : $documentPath . '.' . $valueKey);
+            }
+            return $value;
+        }
         if (!is_array($value)) {
             return $value;
         }
         foreach ($value as $valueKey => $nestedValue) {
             $nestedDocumentPath = $documentPath === '' ? (string)$valueKey : $documentPath . '.' . $valueKey;
             $nestedKeyRole = match (true) {
-                // a list element takes the role of the key the list stands under
-                is_int($valueKey) => $keyRole,
+                // a list element (or a numbered entry) takes the role of the key the list stands under
+                is_int($valueKey) || ctype_digit((string)$valueKey) => $keyRole,
                 // a key counts by its name only at the top and inside a structural key
                 $keyRole === AIConversationContentFields::KEY_ROLE_STRUCTURAL => AIConversationContentFields::findRoleOfKey($contentField, (string)$valueKey),
                 default => $keyRole,

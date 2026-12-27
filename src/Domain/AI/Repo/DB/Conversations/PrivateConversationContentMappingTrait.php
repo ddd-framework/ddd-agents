@@ -68,6 +68,8 @@ trait PrivateConversationContentMappingTrait
         if (!$isContentPrivate) {
             return;
         }
+        // a locked conversation is never written (an empty value read while locked would replace its stored text)
+        $aiConversationContentCodecService->assertConversationContentUnlocked($conversation);
         $contentFields = $writtenContentFields;
         foreach ($contentFields as $aiConversationContentField) {
             $columnName = $aiConversationContentField->columnName;
@@ -108,9 +110,12 @@ trait PrivateConversationContentMappingTrait
                     ? ($aiConversationContentField->isJsonDocument
                         ? $aiConversationContentCodecService->decodeJsonDocument($conversationId, $storedValue, $aiConversationContentField->name)
                         : $aiConversationContentCodecService->decodeText($conversationId, $storedValue, $aiConversationContentField->name))
-                    : $aiConversationContentCodecService->decodeJsonContent($conversationId, json_decode((string)json_encode($storedValue), true), $aiConversationContentField->name);
+                    : $aiConversationContentCodecService->decodeJsonContent($conversationId, static::copyJsonValueExactly($storedValue, true), $aiConversationContentField->name);
             } catch (AIConversationContentLockedException) {
-                // locked: the entity carries the stored form, never a plain text
+                // locked: the entity reads no content (empty), never the stored form as if it were the text; a write of
+                // the conversation is refused while it is locked, so the empty value is never written back
+                $storedValuesByColumn[$columnName] = $storedValue;
+                $this->ormInstance->$columnName = is_string($storedValue) && !$aiConversationContentField->isJsonDocument ? '' : null;
                 continue;
             }
             $storedValuesByColumn[$columnName] = $storedValue;
@@ -235,9 +240,19 @@ trait PrivateConversationContentMappingTrait
                 : $aiConversationContentCodecService->encodeText($conversation, $value, $aiConversationContentField->name);
         }
         if (is_array($value) || is_object($value)) {
-            return $aiConversationContentCodecService->encodeJsonContent($conversation, json_decode((string)json_encode($value), true), $aiConversationContentField->name);
+            return $aiConversationContentCodecService->encodeJsonContent($conversation, static::copyJsonValueExactly($value), $aiConversationContentField->name);
         }
         return $value;
+    }
+
+    /**
+     * A JSON value (arrays, objects, VOs) as decoded JSON: `1.0` stays a float, a large integer stays exact. For a
+     * write objects stay objects (also an empty one, so the stored JSON is the one an open row gets); for a read the
+     * shape Doctrine gives an open row (associative arrays).
+     */
+    protected static function copyJsonValueExactly(mixed $value, bool $asAssociativeArrays = false): mixed
+    {
+        return json_decode((string)json_encode($value, JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $asAssociativeArrays);
     }
 
     protected function getContentCodecServiceOfMapping(): AIConversationContentCodecService

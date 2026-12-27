@@ -101,6 +101,32 @@ class EveryContentColumnWrittenAloneIsEncodedDatabaseTest extends DatabaseTestCa
         self::assertCount(AIConversationContentFields::getContentFieldDefinitions()->count(), $refusedFieldNames, 'every content column of a locked private conversation is refused');
     }
 
+    public function testAPrivateDocumentReadsBackExactlyAndALockedOneReadsNoText(): void
+    {
+        $payloadField = AIConversationContentFields::getContentFieldDefinitions()->findByName(AIConversationContentFields::TURN_EVENT_PAYLOAD);
+        $rowId = $this->insertRowOfContentField($payloadField);
+        $plainPayload = '{"ratio":1.0,"options":{},"list":[],"none":null,"nested":{"deeper":{}},"text":"' . self::MARKER_TEXT . '"}';
+        $turnEventClassName = ($payloadField->modelClassName)::ENTITY_CLASS;
+        $turnEvent = $turnEventClassName::newInstance();
+        $turnEvent->id = $rowId;
+        $turnEvent->payload = $plainPayload;
+        $turnEvent->updatePartialIgnoringRights('payload');
+        $storedPayload = (string)$this->getDatabaseConnection()->fetchOne(
+            'SELECT ' . $this->getSqlDialect()->quote('payload') . ' FROM ' . $this->getSqlDialect()->quote($payloadField->getTableName()) . ' WHERE ' . $this->getSqlDialect()->quote('id') . ' = ?',
+            [$rowId]
+        );
+        self::assertStringNotContainsString('Secret world', $storedPayload);
+
+        $loadedTurnEvent = $turnEventClassName::getService()->find($rowId, false);
+        self::assertSame($plainPayload, $loadedTurnEvent->payload, 'a private document reads back as it was written');
+
+        $this->codec->lockedConversationIds = [self::PRIVATE_CONVERSATION_ID];
+        \DDD\Domain\Base\Repo\DB\Doctrine\DoctrineEntityRegistry::getInstance()->forgetEntity(($payloadField->modelClassName)::ENTITY_CLASS::getRepoClassInstance()::class, $rowId);
+        $lockedTurnEvent = $turnEventClassName::getService()->find($rowId, false);
+        self::assertNull($lockedTurnEvent->payload ?? null, 'a locked document reads no content, never its stored form');
+        $this->codec->lockedConversationIds = [];
+    }
+
     /**
      * A row of the field's table that belongs to the private conversation: the id, the conversation column (for a
      * memory a source message of the conversation), and a value for every NOT NULL column without default.

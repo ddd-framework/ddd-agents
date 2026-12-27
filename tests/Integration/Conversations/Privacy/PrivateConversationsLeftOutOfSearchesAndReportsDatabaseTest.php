@@ -52,9 +52,14 @@ class PrivateConversationsLeftOutOfSearchesAndReportsDatabaseTest extends Databa
 
     protected ?Account $accountBefore = null;
 
+    protected ReversibleAIConversationContentCodecService $contentCodec;
+
     protected function setUp(): void
     {
         parent::setUp();
+        // private conversations are in use: the application replaced the codec
+        $this->contentCodec = new ReversibleAIConversationContentCodecService();
+        $this->replaceService(AIConversationContentCodecService::class, $this->contentCodec);
         $this->accountBefore = AuthService::instance()->getAccount();
         $this->insertRow(DBAccountModel::getTableName(), ['id' => self::ACCOUNT_ID, 'email' => 'private@example.test']);
         $account = Account::newInstance();
@@ -167,9 +172,7 @@ class PrivateConversationsLeftOutOfSearchesAndReportsDatabaseTest extends Databa
 
     public function testALockedPrivateConversationIsNotClaimedAndItsTurnStaysOwed(): void
     {
-        $codec = new ReversibleAIConversationContentCodecService();
-        $codec->lockedConversationIds = [self::PRIVATE_CONVERSATION_ID];
-        $this->replaceService(AIConversationContentCodecService::class, $codec);
+        $this->contentCodec->lockedConversationIds = [self::PRIVATE_CONVERSATION_ID];
         $this->getDatabaseConnection()->executeStatement(
             'UPDATE `' . DBAIConversationModel::getTableName() . '` SET `runState` = ?, `agentTurnOwedAt` = ?, `resumeAttempts` = 1 WHERE `id` = ?',
             [AIConversationRunState::IDLE, '2026-03-02 09:05:00', self::PRIVATE_CONVERSATION_ID]

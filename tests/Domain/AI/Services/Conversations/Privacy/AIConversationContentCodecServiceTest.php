@@ -125,6 +125,20 @@ class AIConversationContentCodecServiceTest extends TestCase
         self::assertSame($typedText, $codec->decodeText($privateConversation, $storedText, AIConversationContentFields::MESSAGE_TEXT));
     }
 
+    public function testAPrivateDocumentReadsBackExactlyAsItWasWritten(): void
+    {
+        $codec = new ReversibleAIConversationContentCodecService();
+        $privateConversation = $this->buildConversation(7, true);
+        $plainJson = '{"name":"lookUp","arguments":{"ratio":1.0,"options":{},"list":[],"none":null,"nested":{"deeper":{}},"count":9007199254740993,"text":"Ms Example"}}';
+
+        $storedJson = $codec->encodeJsonDocument($privateConversation, $plainJson, AIConversationContentFields::MESSAGE_TOOL_CALL);
+
+        self::assertStringNotContainsString('Ms Example', $storedJson);
+        self::assertStringContainsString('"ratio":1.0', $storedJson);
+        self::assertStringContainsString('"options":{}', $storedJson);
+        self::assertSame($plainJson, $codec->decodeJsonDocument($privateConversation, $storedJson, AIConversationContentFields::MESSAGE_TOOL_CALL));
+    }
+
     public function testAPathValueTakesTheRuleOfItsKey(): void
     {
         $codec = new ReversibleAIConversationContentCodecService();
