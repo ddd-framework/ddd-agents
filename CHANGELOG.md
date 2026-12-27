@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Private conversations.** A conversation can keep its content private
+  (`ContextRetentionSettings::$isContentPrivate`, `AIConversation::setContentPrivate()`, `isContentPrivate` on the
+  start requests; switchable both ways, also in the middle of a turn; a delegated child inherits it). Its texts are
+  stored only through the application's codec: `AIConversationContentCodecService`, which the application replaces
+  with a same-name subclass (three protected methods: encrypt, decrypt, unlocked). Text columns hold
+  `ddd-private:v1:<ciphertext>`; JSON columns are encoded value by value, fail-closed, with ids, states, times and tool
+  and skill names plain (`AIConversationContentFields` lists every column and its control keys). Every raw write and
+  read of these columns in the package passes the codec; the application's repositories encode the mapped writes with
+  the same codec. Nothing is recorded beside the messages (no traces, embeddings, memory curation, activity lines,
+  scorecard, request snapshots or retries, diff texts, write-call texts, prompt cache); searches and text reports leave
+  it out, counts and costs keep it. While the application holds no key, the conversation is locked
+  (`AIConversationContentLockedException`): not claimed, a run stops silently at the next step
+  (`AgentRunRelease::afterContentLocked()`), handlers and the reaper skip it, nothing is written in plain text. Errors
+  of private work are logged with class and place only (mgamadeus/ddd 4.15). The memories' duplicate hash is a hook
+  (`AgentMemoriesService::calculateMemoryContentHash()`). Converting existing conversations follows in a later
+  release. Open conversations are unchanged. Requires mgamadeus/ddd ^4.15.0. No host step for open conversations.
+  Skill `ddd-module-agents-context-specialist` › private-conversations.
+
+### Fixed
+
+- **Inspecting a conversation no longer generates its summary** (reading the summary through the lazy load called
+  the model).
+
 ## 3.32.0 (2026-12-26)
 
 ### Added
