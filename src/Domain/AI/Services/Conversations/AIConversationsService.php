@@ -1813,25 +1813,11 @@ class AIConversationsService extends EntitiesService
         if (!isset($conversation->id)) {
             return;
         }
-        $episodicHistoryText = $conversation->episodicHistory ?? null;
+        // the mapping encodes it for a private conversation; a locked one writes nothing
         try {
-            $storedEpisodicHistory = $this->contentCodecService()->encodeText(
-                $this->getContentPrivacySubjectOfConversation($conversation),
-                $episodicHistoryText,
-                AIConversationContentFields::CONVERSATION_EPISODIC_HISTORY
-            );
+            $conversation->updatePartialIgnoringRights('episodicHistory');
         } catch (AIConversationContentLockedException) {
             return;
-        }
-        if ($storedEpisodicHistory === $episodicHistoryText) {
-            $conversation->updatePartialIgnoringRights('episodicHistory');
-            return;
-        }
-        $conversation->episodicHistory = $storedEpisodicHistory;
-        try {
-            $conversation->updatePartialIgnoringRights('episodicHistory');
-        } finally {
-            $conversation->episodicHistory = $episodicHistoryText;
         }
     }
 
@@ -2338,13 +2324,34 @@ class AIConversationsService extends EntitiesService
     public function findFinalizedConversationIdsOwingCompletionCompaction(int $batchSize): array
     {
         $tableName = DBAIConversationModel::getTableName();
-        $rows = EntityManagerFactory::getInstance()->getConnection()->fetchFirstColumn(
-            "SELECT `id` FROM `{$tableName}` WHERE `finalizedAt` IS NOT NULL"
+        $batchSize = max(1, $batchSize);
+        $selectSql = "SELECT `id` FROM `{$tableName}` WHERE `finalizedAt` IS NOT NULL"
             . ' AND (`finalizeCompactedAt` IS NULL OR `finalizeCompactedAt` < `finalizedAt`)'
-            . ' ORDER BY `finalizedAt` ASC LIMIT ' . max(1, $batchSize)
-        );
-        return array_map('intval', $rows);
+            . ' ORDER BY `finalizedAt` ASC, `id` ASC LIMIT ' . $batchSize;
+        $connection = EntityManagerFactory::getInstance()->getConnection();
+        $contentCodecService = $this->contentCodecService();
+        if (!$contentCodecService->isPrivateContentInUse()) {
+            return array_map('intval', $connection->fetchFirstColumn($selectSql));
+        }
+        // a locked private conversation stays owed but takes no place of the batch: the read goes on past it, so locked
+        // conversations never starve the others (at most PRIVATE_LOCKED_SKIP_PAGES pages per run)
+        $owingConversationIds = [];
+        for ($page = 0; $page < self::PRIVATE_LOCKED_SKIP_PAGES && count($owingConversationIds) < $batchSize; $page++) {
+            $candidateIds = array_map('intval', $connection->fetchFirstColumn($selectSql . ' OFFSET ' . ($page * $batchSize)));
+            foreach ($candidateIds as $candidateId) {
+                if (count($owingConversationIds) < $batchSize && $contentCodecService->isConversationContentUnlocked($candidateId)) {
+                    $owingConversationIds[] = $candidateId;
+                }
+            }
+            if (count($candidateIds) < $batchSize) {
+                break;
+            }
+        }
+        return $owingConversationIds;
     }
+
+    /** @var int How many batches the owed-compaction read looks through past locked private conversations per run */
+    public const int PRIVATE_LOCKED_SKIP_PAGES = 20;
 
     /**
      * Set + persist the per-conversation context-retention thresholds (lazy/eager tool loading + the

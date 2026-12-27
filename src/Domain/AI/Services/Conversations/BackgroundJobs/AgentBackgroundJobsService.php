@@ -1693,19 +1693,12 @@ class AgentBackgroundJobsService extends EntitiesService
      */
     protected function insertJobRow(AgentBackgroundJob $agentBackgroundJob): void
     {
-        // the label of a private conversation's job is stored encoded; the loaded job keeps the text
-        $labelText = $agentBackgroundJob->label ?? null;
-        $agentBackgroundJob->label = $this->contentCodecService()->encodeText(
-            (int)$agentBackgroundJob->rootConversationId,
-            $labelText,
-            AIConversationContentFields::BACKGROUND_JOB_LABEL
-        );
+        // the label of a private conversation's job is encoded by the mapping (after the validation of its plain text)
         DDDService::instance()->deactivateEntityRightsRestrictions();
         try {
             $agentBackgroundJob->insert();
         } finally {
             DDDService::instance()->restoreEntityRightsRestrictionsStateSnapshot();
-            $agentBackgroundJob->label = $labelText;
         }
     }
 

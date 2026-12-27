@@ -350,6 +350,24 @@ class PrivateConversationRecordsDatabaseTest extends DatabaseTestCase
         $agentStepConfirmationsService->execute(self::PRIVATE_CONVERSATION_ID, 1, 'any', self::ACCOUNT_ID);
     }
 
+    public function testAJobOfAPrivateConversationStartsWithALabelOfTheFullLength(): void
+    {
+        /** @var AgentBackgroundJobsService $agentBackgroundJobsService */
+        $agentBackgroundJobsService = DDDService::instance()->getService(AgentBackgroundJobsService::class);
+        $fullLengthLabel = str_pad(self::MARKER_TEXT, 255, '.');
+        $privateConversation = AIConversation::getService()->find(self::PRIVATE_CONVERSATION_ID, false);
+
+        $agentBackgroundJob = $agentBackgroundJobsService->startJobOfConversation(
+            $privateConversation,
+            \DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJobStart::create('test', 'ref-full-label', $fullLengthLabel, (new DateTime())->modify('+10 minutes'))
+        );
+
+        $storedLabel = $this->readColumn(DBAgentBackgroundJobModel::getTableName(), 'label', (int)$agentBackgroundJob->id);
+        self::assertStringNotContainsString('Secret plan', $storedLabel, 'the label is stored encoded');
+        self::assertSame($fullLengthLabel, $agentBackgroundJob->label, 'the started job keeps its text');
+        self::assertSame($fullLengthLabel, AgentBackgroundJob::getService()->find((int)$agentBackgroundJob->id, false)->label, 'and reads it back');
+    }
+
     protected function buildStandInConversation(int $conversationId): AIConversation
     {
         $aiConversation = AIConversation::newInstance();

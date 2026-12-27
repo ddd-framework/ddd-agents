@@ -132,7 +132,9 @@ is the SQL mark of a private conversation.
 `AIConversationContentLockedException::$conversationId`). A locked conversation is not claimed; a run that meets the
 lock at a step boundary stops silently (`AgentRunRelease::afterContentLocked()`: idle, the turn stays owed, no attempt
 counted); handlers (compaction, finalize, summarize, screening, resume, background jobs) and the reaper skip it, the
-max-age expiry never fails it. A background job's check moves to later; a `tool.call` job is dispatched again after
+max-age expiry never fails it, and the owed-compaction selection passes over it (up to
+`AIConversationsService::PRIVATE_LOCKED_SKIP_PAGES` batches per run), so locked conversations never take the places of
+open ones. A background job's check moves to later; a `tool.call` job is dispatched again after
 `AgentToolCallBackgroundJobHandler::LOCKED_CONTENT_RETRY_DELAY_SECONDS` (60). Lists and reports show no title or
 outcome of a locked conversation (null). The symptom: `IDLE`, an owner message unanswered, `agentTurnOwedAt` set,
 `resumeAttempts` unchanged, no `turnEnd` and no error row; the owed-turn pass drives it once the application reports

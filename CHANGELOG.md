@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.33.0 (2026-12-27)
 
 ### Added
 
@@ -36,6 +36,8 @@
 
 ### Fixed
 
+- **Owed compaction is not starved by locked conversations:** `app:agent:compact-finalized-conversations` passes
+  over locked private conversations (`AIConversationsService::PRIVATE_LOCKED_SKIP_PAGES`).
 - **Inspecting a conversation no longer generates its summary** (reading the summary through the lazy load called
   the model).
 

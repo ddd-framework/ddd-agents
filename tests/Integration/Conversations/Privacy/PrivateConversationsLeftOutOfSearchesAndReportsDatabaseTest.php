@@ -170,6 +170,25 @@ class PrivateConversationsLeftOutOfSearchesAndReportsDatabaseTest extends Databa
         self::assertSame(self::OPEN_CONVERSATION_ID, $samples[0]->conversationId);
     }
 
+    public function testALockedConversationOwingCompactionTakesNoPlaceOfTheBatch(): void
+    {
+        $this->getDatabaseConnection()->executeStatement(
+            'UPDATE ' . $this->getSqlDialect()->quote(DBAIConversationModel::getTableName()) . ' SET ' . $this->getSqlDialect()->quote('finalizedAt') . ' = ? WHERE ' . $this->getSqlDialect()->quote('id') . ' = ?',
+            ['2026-03-01 08:00:00', self::PRIVATE_CONVERSATION_ID]
+        );
+        $this->getDatabaseConnection()->executeStatement(
+            'UPDATE ' . $this->getSqlDialect()->quote(DBAIConversationModel::getTableName()) . ' SET ' . $this->getSqlDialect()->quote('finalizedAt') . ' = ? WHERE ' . $this->getSqlDialect()->quote('id') . ' = ?',
+            ['2026-03-01 09:00:00', self::OPEN_CONVERSATION_ID]
+        );
+        $this->contentCodec->lockedConversationIds = [self::PRIVATE_CONVERSATION_ID];
+        /** @var \DDD\Domain\AI\Services\Conversations\AIConversationsService $aIConversationsService */
+        $aIConversationsService = \DDD\Domain\AI\Entities\Conversations\AIConversation::getService();
+
+        self::assertSame([self::OPEN_CONVERSATION_ID], $aIConversationsService->findFinalizedConversationIdsOwingCompletionCompaction(1), 'the older locked one is passed over');
+        $this->contentCodec->lockedConversationIds = [];
+        self::assertSame([self::PRIVATE_CONVERSATION_ID], $aIConversationsService->findFinalizedConversationIdsOwingCompletionCompaction(1), 'unlocked, it is first again');
+    }
+
     public function testALockedPrivateConversationIsNotClaimedAndItsTurnStaysOwed(): void
     {
         $this->contentCodec->lockedConversationIds = [self::PRIVATE_CONVERSATION_ID];
