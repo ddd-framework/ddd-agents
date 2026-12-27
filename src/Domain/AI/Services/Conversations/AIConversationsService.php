@@ -3917,6 +3917,13 @@ class AIConversationsService extends EntitiesService
                 $stateParameters
             )
         );
+        // a private conversation whose key is not available now is not failed: its run is revived once it is unlocked
+        /** @var AIConversationContentCodecService $aiConversationContentCodecService */
+        $aiConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        $expiredConversationIds = array_values(array_filter(
+            $expiredConversationIds,
+            [$aiConversationContentCodecService, 'isConversationContentUnlocked']
+        ));
         if ($expiredConversationIds === []) {
             return [];
         }

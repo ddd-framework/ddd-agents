@@ -540,7 +540,7 @@ class AgentQualityService extends Service
             . ' FROM `' . DBAIConversationMessageModel::getTableName() . '` `m`'
             . ' WHERE `m`.`messageType` = :toolCallMessageType AND ' . $this->buildMessageRangeSql('m') . ' AND `m`.`truncatedAt` IS NULL'
             . " AND (`m`.`status` = :failedStatus OR {$refusedByGateSql} OR {$refusedAsDuplicateSql})"
-            . ' AND ' . $populationScope->buildMembershipConditionSql('`m`.`aiConversationId`')
+            . ' AND ' . $populationScope->buildMembershipConditionSql('`m`.`aiConversationId`', true)
             . ' ORDER BY `m`.`id` DESC LIMIT ' . static::MAX_CLASSIFIED_ROWS,
             $this->buildMessageRangeParameters($agentControlPanelRange) + $populationScope->getSqlParameters() + [
                 'toolCallMessageType' => AIConversationMessage::MESSAGE_TOOL_CALL,
@@ -565,7 +565,7 @@ class AgentQualityService extends Service
             . ' `m`.`aiModelName` AS `modelName`, ' . static::buildTextHeadUnlessEncodedSql('`m`.`message`') . ' AS `textHead`'
             . ' FROM `' . DBAIConversationMessageModel::getTableName() . '` `m`'
             . ' WHERE `m`.`messageType` = :errorMessageType AND ' . $this->buildMessageRangeSql('m') . ' AND `m`.`truncatedAt` IS NULL'
-            . ' AND ' . $populationScope->buildMembershipConditionSql('`m`.`aiConversationId`')
+            . ' AND ' . $populationScope->buildMembershipConditionSql('`m`.`aiConversationId`', true)
             . ' ORDER BY `m`.`id` DESC LIMIT ' . static::MAX_CLASSIFIED_ROWS,
             $this->buildMessageRangeParameters($agentControlPanelRange) + $populationScope->getSqlParameters()
             + ['errorMessageType' => AIConversationMessage::MESSAGE_ERROR]
@@ -638,7 +638,7 @@ class AgentQualityService extends Service
             . ($populationScope->population->includesEvalRuns ? '' : ' AND COALESCE(`e`.`evalRun`, FALSE) = FALSE')
             . " AND NOT EXISTS (SELECT 1 FROM `{$eventsTable}` `newer` WHERE `newer`.`aiConversationId` = `e`.`aiConversationId`"
             . ' AND `newer`.`kind` = :turnEndKind AND `newer`.`initiatorMessageIndex` = `e`.`initiatorMessageIndex` AND `newer`.`id` > `e`.`id`)'
-            . ' AND ' . $populationScope->buildMembershipConditionSql('`e`.`aiConversationId`');
+            . ' AND ' . $populationScope->buildMembershipConditionSql('`e`.`aiConversationId`', true);
     }
 
     /**
@@ -681,7 +681,7 @@ class AgentQualityService extends Service
             . ' FROM `' . DBAIConversationMessageModel::getTableName() . '` `m`'
             . ' WHERE ' . $this->buildMessageRangeSql('m') . ' AND `m`.`truncatedAt` IS NULL'
             . ' AND (`m`.`messageType` = :errorMessageType OR (`m`.`messageType` = :toolCallMessageType AND `m`.`status` = :failedStatus))'
-            . ' AND ' . $populationScope->buildMembershipConditionSql('`m`.`aiConversationId`'),
+            . ' AND ' . $populationScope->buildMembershipConditionSql('`m`.`aiConversationId`', true),
             $this->buildMessageRangeParameters($agentControlPanelRange) + $populationScope->getSqlParameters() + [
                 'errorMessageType' => AIConversationMessage::MESSAGE_ERROR,
                 'toolCallMessageType' => AIConversationMessage::MESSAGE_TOOL_CALL,

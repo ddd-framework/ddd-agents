@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\SystemPrompts;
 
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Entities\Conversations\Agent\SystemPrompts\AgentBaseSystemPromptInputsVersionBump;
 use DDD\Domain\AI\Libs\Caches\AgentDatabaseScopeCacheKeys;
 use DDD\Domain\AI\Listeners\Conversations\AgentBaseSystemPromptTransactionEndListener;
@@ -153,7 +154,8 @@ class AgentBaseSystemPromptCacheService extends Service
         if ($conversation->deliversStateChangesOnce()) {
             return $this->resolveBaseSystemPromptTemplate($conversation);
         }
-        if (!isset($conversation->id)) {
+        // a private conversation's prompt is never cached: the cache holds plain text
+        if (!isset($conversation->id) || $this->isContentPrivate($conversation)) {
             return $this->buildBaseSystemPrompt($conversation);
         }
         try {
@@ -176,7 +178,7 @@ class AgentBaseSystemPromptCacheService extends Service
      */
     public function resolveBaseSystemPromptTemplate(AIConversation $conversation): string
     {
-        if (!isset($conversation->id)) {
+        if (!isset($conversation->id) || $this->isContentPrivate($conversation)) {
             return $this->buildBaseSystemPromptTemplate($conversation);
         }
         try {
@@ -309,7 +311,7 @@ class AgentBaseSystemPromptCacheService extends Service
      */
     protected function resolveAgentSpaceContext(AIConversation $conversation, ArgusAIAgentConversation $argusAIAgentConversation): ?string
     {
-        if ((int)($conversation->agentSpaceId ?? 0) <= 0) {
+        if ((int)($conversation->agentSpaceId ?? 0) <= 0 || $this->isContentPrivate($conversation)) {
             return $this->buildAgentSpaceContext($argusAIAgentConversation);
         }
         try {
@@ -351,7 +353,7 @@ class AgentBaseSystemPromptCacheService extends Service
      */
     public function warmBaseSystemPrompt(AIConversation $conversation): void
     {
-        if (!isset($conversation->id)) {
+        if (!isset($conversation->id) || $this->isContentPrivate($conversation)) {
             return;
         }
         // a `onceWhenChanged` conversation warms its template and the context text of its space
@@ -387,7 +389,7 @@ class AgentBaseSystemPromptCacheService extends Service
     /** Remember this conversation for a rebuild of its base prompt once the current HTTP response was sent. */
     public function queueBaseSystemPromptWarmAfterResponse(AIConversation $conversation): void
     {
-        if (!isset($conversation->id)) {
+        if (!isset($conversation->id) || $this->isContentPrivate($conversation)) {
             return;
         }
         $this->conversationsQueuedForWarm[(int)$conversation->id] = $conversation;
@@ -767,6 +769,22 @@ class AgentBaseSystemPromptCacheService extends Service
      * Redis is shared by every worker and FPM process and survives worker recycles (APCu is per process). Null on a
      * miss ({@see Cache::get()} answers a miss with false) and on a cache error.
      */
+    /**
+     * Whether the conversation is private ({@see AIConversationContentCodecService::isConversationContentPrivate()}):
+     * its prompt and the context text of its space are built per turn and never written to the cache. A failed
+     * lookup counts as private.
+     */
+    protected function isContentPrivate(AIConversation $conversation): bool
+    {
+        try {
+            /** @var AIConversationContentCodecService $aiConversationContentCodecService */
+            $aiConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+            return $aiConversationContentCodecService->isConversationContentPrivate($conversation);
+        } catch (Throwable) {
+            return true;
+        }
+    }
+
     protected function readCacheValue(string $key): ?string
     {
         try {

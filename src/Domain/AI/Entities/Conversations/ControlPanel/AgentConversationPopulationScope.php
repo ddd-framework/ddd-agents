@@ -134,20 +134,29 @@ class AgentConversationPopulationScope extends ValueObject
      *
      * @param string $conversationIdColumnSql the column that holds the id of a row's conversation, as the statement
      *                                        writes it (`` `message`.`aiConversationId` ``, `` `conversation`.`id` ``)
+     * @param bool $excludesPrivateConversations true for a report that shows texts of its rows (quality findings):
+     *                                           a private conversation is no member of it; counts, costs and usage keep
+     *                                           every conversation
      * @return string
      */
-    public function buildMembershipConditionSql(string $conversationIdColumnSql): string
+    public function buildMembershipConditionSql(string $conversationIdColumnSql, bool $excludesPrivateConversations = false): string
     {
-        // a private conversation is never a member of a report, whatever the scope
-        $notPrivateConditionSql = AIConversationContentCodecService::buildConversationIsNotContentPrivateSqlPredicate($conversationIdColumnSql);
+        $notPrivateConditionSql = $excludesPrivateConversations
+            ? AIConversationContentCodecService::buildConversationIsNotContentPrivateSqlPredicate($conversationIdColumnSql)
+            : null;
         if ($this->isUnrestricted()) {
-            return $notPrivateConditionSql;
+            return $notPrivateConditionSql ?? '1 = 1';
         }
         if ($this->conversationIds !== null) {
             // integers only (see ofConversationIds): written into the statement, so a long list needs no placeholders
-            return $this->conversationIds === [] ? '1 = 0' : "{$conversationIdColumnSql} IN (" . implode(',', $this->conversationIds) . ") AND {$notPrivateConditionSql}";
+            if ($this->conversationIds === []) {
+                return '1 = 0';
+            }
+            $memberConditionSql = "{$conversationIdColumnSql} IN (" . implode(',', $this->conversationIds) . ')';
+        } else {
+            $memberConditionSql = "{$conversationIdColumnSql} IN ({$this->memberConversationIdsSql})";
         }
-        return "{$conversationIdColumnSql} IN ({$this->memberConversationIdsSql}) AND {$notPrivateConditionSql}";
+        return $notPrivateConditionSql !== null ? "{$memberConditionSql} AND {$notPrivateConditionSql}" : $memberConditionSql;
     }
 
     /**
