@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.34.1 (2026-12-27)
+
+### Fixed
+
+- **A memory stored twice is no key violation.** A new memory whose key of the unique index (`virtualCurrentDedupKey`:
+  scope and content hash) a current memory already holds is answered with that memory before the insert. Before, a
+  duplicate lookup that missed the row (a host's own hash, a read restricted by rights) ended in a violation of
+  `uniq_virtualCurrentDedupKey`, which left a surrounding transaction able only to roll back.
+
+### Documentation
+
+- **Key material of private memories.** The default keyed hash of a private memory
+  (`calculateKeyedHashOfAgentSpaceMemoryContent()`, `Encrypt::calculateKeyedFingerprint()`) needs
+  `APP_SECURITY_ENCRYPTION_FINGERPRINT_KEY` or the hash salt `APP_SECURITY_ENCRYPTION_SCOPE_HASH_SALT`; without either,
+  storing a private memory throws (a 3.34.0 host step the notes left out). A host whose codec keys its hashes itself
+  overrides that hook too.
+
 ## 3.34.0 (2026-12-27)
 
 ### Added
