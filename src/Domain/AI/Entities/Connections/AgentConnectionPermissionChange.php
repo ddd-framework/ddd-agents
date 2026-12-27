@@ -13,6 +13,7 @@ use DDD\Domain\Base\Entities\LazyLoad\LazyLoadRepo;
 use DDD\Domain\Base\Entities\QueryOptions\QueryOptions;
 use DDD\Domain\Base\Entities\QueryOptions\QueryOptionsTrait;
 use DDD\Domain\Base\Repo\DB\Database\DatabaseForeignKey;
+use DDD\Domain\Base\Repo\DB\Database\DatabaseColumn;
 use DDD\Domain\Base\Repo\DB\Database\DatabaseIndex;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Validation\Constraints\Choice;
@@ -160,6 +161,8 @@ class AgentConnectionPermissionChange extends Entity
 
     /** @var string|null A short line: the target of a step, a deviation, why it had no effect; no content, no secret */
     #[Length(max: 500)]
+    // a private conversation stores it encoded: TEXT holds the stored form
+    #[DatabaseColumn(sqlType: DatabaseColumn::SQL_TYPE_TEXT)]
     #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     public ?string $note = null;
 

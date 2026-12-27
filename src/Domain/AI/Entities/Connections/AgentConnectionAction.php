@@ -97,6 +97,8 @@ class AgentConnectionAction extends Entity
 
     /** @var string|null Why refused or failed, without secrets */
     #[Length(max: 500)]
+    // a private conversation stores it encoded: TEXT holds the stored form
+    #[DatabaseColumn(sqlType: DatabaseColumn::SQL_TYPE_TEXT)]
     #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     public ?string $outcomeText = null;
 

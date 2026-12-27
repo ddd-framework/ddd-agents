@@ -626,6 +626,8 @@ class AIConversationFileChangesService extends EntitiesService
      * The ids of the uncompleted sandbox rows of {@see completeDriveVersionsOfCommittedFile()} whose path is stored
      * encoded (a private conversation) and decodes to `$path`; a row of a locked conversation is left for later.
      *
+     * @param string $mountCondition the mount condition of the completion statement (kept for overrides; the mount name
+     *                               of such a row is encoded and compared decoded)
      * @param array<string, mixed> $parameters the values of the completion statement
      * @return int[]
      * @throws DBALException
@@ -638,24 +640,27 @@ class AIConversationFileChangesService extends EntitiesService
             'source' => $parameters['source'],
             'encodedPathPattern' => AIConversationContentCodecService::STORED_FORM_PREFIX . '%',
         ];
-        if (isset($parameters['mountName'])) {
-            $candidateParameters['mountName'] = $parameters['mountName'];
-        }
+        // the mount name of such a row is stored encoded too: it is compared decoded, like the path
         $candidateRows = EntityManagerFactory::getInstance()->getConnection()->fetchAllAssociative(
-            "SELECT `id`, `aiConversationId`, `path` FROM `$tableName`"
+            "SELECT `id`, `aiConversationId`, `path`, `mountName` FROM `$tableName`"
             . ' WHERE `aiConversationId` IN (:aiConversationIds) AND `sha256After` = :sha256After AND `source` = :source'
-            . " AND `driveFileVersionId` IS NULL AND `path` LIKE :encodedPathPattern AND $mountCondition",
+            . ' AND `driveFileVersionId` IS NULL AND `path` LIKE :encodedPathPattern',
             $candidateParameters,
             ['aiConversationIds' => ArrayParameterType::INTEGER]
         );
+        $mountName = $parameters['mountName'] ?? null;
         $matchingRowIds = [];
         foreach ($candidateRows as $candidateRow) {
             try {
-                $decodedPath = $this->contentCodecService()->decodeText((int)$candidateRow['aiConversationId'], (string)$candidateRow['path'], AIConversationContentFields::FILE_CHANGE_PATH);
+                $conversationId = (int)$candidateRow['aiConversationId'];
+                $decodedPath = $this->contentCodecService()->decodeText($conversationId, (string)$candidateRow['path'], AIConversationContentFields::FILE_CHANGE_PATH);
+                $decodedMountName = $candidateRow['mountName'] === null
+                    ? null
+                    : $this->contentCodecService()->decodeText($conversationId, (string)$candidateRow['mountName'], AIConversationContentFields::FILE_CHANGE_MOUNT_NAME);
             } catch (AIConversationContentLockedException) {
                 continue;
             }
-            if ($decodedPath === $path) {
+            if ($decodedPath === $path && $decodedMountName === $mountName) {
                 $matchingRowIds[] = (int)$candidateRow['id'];
             }
         }
@@ -935,8 +940,8 @@ class AIConversationFileChangesService extends EntitiesService
 
     /**
      * The column values of a row of a private conversation with its content columns encoded: `path`, `previousPath`
-     * ({@see AIConversationContentFields::FILE_CHANGE_PATH}, {@see AIConversationContentFields::FILE_CHANGE_PREVIOUS_PATH})
-     * and `diffPreview`, which a private conversation never fills ({@see insertFileChanges()}).
+     * ({@see AIConversationContentFields::FILE_CHANGE_PATH}, {@see AIConversationContentFields::FILE_CHANGE_PREVIOUS_PATH}),
+     * `sourceUrl`, `mountName` and `diffPreview`, which a private conversation never fills ({@see insertFileChanges()}).
      *
      * @param array<string, int|string|null> $columnValues
      * @return array<string, int|string|null>
@@ -952,6 +957,8 @@ class AIConversationFileChangesService extends EntitiesService
             'path' => AIConversationContentFields::FILE_CHANGE_PATH,
             'previousPath' => AIConversationContentFields::FILE_CHANGE_PREVIOUS_PATH,
             'diffPreview' => AIConversationContentFields::FILE_CHANGE_DIFF_PREVIEW,
+            'sourceUrl' => AIConversationContentFields::FILE_CHANGE_SOURCE_URL,
+            'mountName' => AIConversationContentFields::FILE_CHANGE_MOUNT_NAME,
         ] as $columnName => $contentField) {
             if (array_key_exists($columnName, $columnValues) && is_string($columnValues[$columnName])) {
                 $columnValues[$columnName] = $this->contentCodecService()->encodeText($privateConversation, $columnValues[$columnName], $contentField);

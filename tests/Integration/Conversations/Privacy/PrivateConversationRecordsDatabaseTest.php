@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Integration\Conversations\Privacy;
 
+use DDD\Domain\AI\Services\Conversations\BackgroundJobs\ToolCalls\AgentToolCallBackgroundJobsService;
+use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\ToolCalls\DBAgentBackgroundToolCallModel;
+use DDD\Domain\AI\Entities\MCPPackages\MCPToolGatePass;
+use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\ToolCalls\AgentBackgroundToolCall;
+use DDD\Domain\AI\Entities\Conversations\Messages\ToolCall;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\AIConversationRunState;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation;
@@ -366,6 +371,96 @@ class PrivateConversationRecordsDatabaseTest extends DatabaseTestCase
         self::assertStringNotContainsString('Secret plan', $storedLabel, 'the label is stored encoded');
         self::assertSame($fullLengthLabel, $agentBackgroundJob->label, 'the started job keeps its text');
         self::assertSame($fullLengthLabel, AgentBackgroundJob::getService()->find((int)$agentBackgroundJob->id, false)->label, 'and reads it back');
+    }
+
+    public function testTheGatePassOfABackgroundCallOfAPrivateConversationIsStoredEncodedAndItsHashIsKeyed(): void
+    {
+        /** @var AgentBackgroundJobsService $agentBackgroundJobsService */
+        $agentBackgroundJobsService = DDDService::instance()->getService(AgentBackgroundJobsService::class);
+        /** @var AgentToolCallBackgroundJobsService $agentToolCallBackgroundJobsService */
+        $agentToolCallBackgroundJobsService = DDDService::instance()->getService(AgentToolCallBackgroundJobsService::class);
+        $agentBackgroundJob = $this->insertRunningJobThroughTheService($agentBackgroundJobsService, self::PRIVATE_CONVERSATION_ID);
+        $toolCall = new ToolCall();
+        $toolCall->name = 'readDocuments';
+        $toolCall->arguments = ['query' => self::MARKER_TEXT];
+
+        $agentBackgroundToolCall = AgentBackgroundToolCall::newInstance();
+        $agentBackgroundToolCall->agentBackgroundJobId = (int)$agentBackgroundJob->id;
+        $agentBackgroundToolCall->rootConversationId = self::PRIVATE_CONVERSATION_ID;
+        $agentBackgroundToolCall->accountId = self::ACCOUNT_ID;
+        $agentBackgroundToolCall->toolCallMessageId = 1;
+        $agentBackgroundToolCall->toolName = 'readDocuments';
+        $agentBackgroundToolCall->argumentsHash = $agentToolCallBackgroundJobsService->buildArgumentsHash($toolCall, self::PRIVATE_CONVERSATION_ID);
+        $agentBackgroundToolCall->gatePass = MCPToolGatePass::create('Example\\ToolPackage', ['query' => self::MARKER_TEXT], null, null, null, null);
+        $agentBackgroundToolCall->deliveryMode = AgentBackgroundToolCall::DELIVERY_ATTACHED;
+        $agentBackgroundToolCall = $agentBackgroundToolCall->update();
+
+        $storedGatePassJson = $this->readColumn(DBAgentBackgroundToolCallModel::getTableName(), 'gatePass', (int)$agentBackgroundToolCall->id);
+        self::assertStringNotContainsString('Secret plan', $storedGatePassJson, 'the gated arguments are stored encoded');
+        self::assertSame('Example\\ToolPackage', json_decode($storedGatePassJson, true)['toolPackageClass'], 'the package stays plain for the release');
+        $readToolCall = $agentToolCallBackgroundJobsService->findToolCallOfJobWithoutCache((int)$agentBackgroundJob->id);
+        self::assertSame(['query' => self::MARKER_TEXT], $readToolCall->gatePass->gatedArguments, 'the pass reads back');
+
+        $storedArgumentsHash = $this->readColumn(DBAgentBackgroundToolCallModel::getTableName(), 'argumentsHash', (int)$agentBackgroundToolCall->id);
+        self::assertNotSame(md5($toolCall->argumentsAsJson()), $storedArgumentsHash, 'the hash of a private call is keyed');
+        self::assertSame(32, strlen($storedArgumentsHash));
+        self::assertSame(md5($toolCall->argumentsAsJson()), $agentToolCallBackgroundJobsService->buildArgumentsHash($toolCall, self::OPEN_CONVERSATION_ID), 'an open conversation keeps the md5');
+        self::assertSame(
+            (int)$agentBackgroundJob->id,
+            $agentToolCallBackgroundJobsService->findUnreportedJobIdOfTheSameCall(self::PRIVATE_CONVERSATION_ID, 'readDocuments', $agentToolCallBackgroundJobsService->buildArgumentsHash($toolCall, self::PRIVATE_CONVERSATION_ID)),
+            'the same call is still found'
+        );
+
+        $this->codec->lockedConversationIds = [self::PRIVATE_CONVERSATION_ID];
+        $lockedToolCall = $agentToolCallBackgroundJobsService->findToolCallOfJobWithoutCache((int)$agentBackgroundJob->id);
+        self::assertNull($lockedToolCall->gatePass ?? null, 'a locked read carries no pass');
+        $releasableGatePass = (new ReflectionMethod($agentToolCallBackgroundJobsService, 'findGatePassOfCallForRelease'))->invoke($agentToolCallBackgroundJobsService, $lockedToolCall);
+        self::assertInstanceOf(MCPToolGatePass::class, $releasableGatePass, 'the release still gets the pass');
+        self::assertSame('Example\\ToolPackage', $releasableGatePass->toolPackageClass);
+        self::assertSame([], $releasableGatePass->gatedArguments, 'without any text');
+    }
+
+    public function testTheSubjectOfATurnEventOfAPrivateConversationIsStoredEncodedAndKeysNoText(): void
+    {
+        /** @var AIConversationTurnEventsService $aIConversationTurnEventsService */
+        $aIConversationTurnEventsService = DDDService::instance()->getService(AIConversationTurnEventsService::class);
+        foreach ([self::PRIVATE_CONVERSATION_ID, self::OPEN_CONVERSATION_ID] as $conversationId) {
+            $aIConversationTurnEvent = AIConversationTurnEvent::newInstance();
+            $aIConversationTurnEvent->aiConversationId = $conversationId;
+            $aIConversationTurnEvent->initiatorMessageIndex = 2;
+            $aIConversationTurnEvent->kind = AIConversationTurnEvent::KIND_TURN_END;
+            $aIConversationTurnEvent->site = 'consent';
+            $aIConversationTurnEvent->subject = 'sendMail ' . self::MARKER_TEXT;
+            self::assertTrue($aIConversationTurnEventsService->recordEvent($aIConversationTurnEvent));
+        }
+        $storedRows = $this->getDatabaseConnection()->fetchAllAssociative(
+            'SELECT ' . $this->getSqlDialect()->quote('aiConversationId') . ', ' . $this->getSqlDialect()->quote('subject') . ', ' . $this->getSqlDialect()->quote('eventKey')
+            . ' FROM ' . $this->getSqlDialect()->quote(DBAIConversationTurnEventModel::getTableName()) . ' WHERE ' . $this->getSqlDialect()->quote('site') . " = 'consent'"
+        );
+        $storedRowsByConversation = array_column($storedRows, null, 'aiConversationId');
+        $privateRow = $storedRowsByConversation[self::PRIVATE_CONVERSATION_ID];
+        self::assertStringNotContainsString('Secret plan', $privateRow['subject'] . $privateRow['eventKey']);
+        self::assertSame('sendMail ' . self::MARKER_TEXT, $this->codec->decodeText(self::PRIVATE_CONVERSATION_ID, $privateRow['subject'], AIConversationContentFields::TURN_EVENT_SUBJECT));
+        self::assertSame('sendMail ' . self::MARKER_TEXT, $storedRowsByConversation[self::OPEN_CONVERSATION_ID]['subject'], 'an open conversation is unchanged');
+        self::assertStringContainsString('Secret plan', $storedRowsByConversation[self::OPEN_CONVERSATION_ID]['eventKey']);
+
+        // the payload update of the same event (a new event object, as a decision builds it) finds the row by the same key
+        $updatedTurnEvent = AIConversationTurnEvent::newInstance();
+        $updatedTurnEvent->aiConversationId = self::PRIVATE_CONVERSATION_ID;
+        $updatedTurnEvent->initiatorMessageIndex = 2;
+        $updatedTurnEvent->evaluationMessageIndex = null;
+        $updatedTurnEvent->kind = AIConversationTurnEvent::KIND_TURN_END;
+        $updatedTurnEvent->site = 'consent';
+        $updatedTurnEvent->subject = 'sendMail ' . self::MARKER_TEXT;
+        $updatedTurnEvent->eventKey = AIConversationTurnEvent::buildEventKey(self::PRIVATE_CONVERSATION_ID, 2, null, AIConversationTurnEvent::KIND_TURN_END, 'consent', 'sendMail ' . self::MARKER_TEXT);
+        $updatedTurnEvent->setPayloadArray(['outcome' => AIConversationTurnEvent::OUTCOME_FAILED, 'steps' => 7]);
+        $aIConversationTurnEventsService->updateEventPayload($updatedTurnEvent);
+        $updatedPayloadJson = (string)$this->getDatabaseConnection()->fetchOne(
+            'SELECT ' . $this->getSqlDialect()->quote('payload') . ' FROM ' . $this->getSqlDialect()->quote(DBAIConversationTurnEventModel::getTableName())
+            . ' WHERE ' . $this->getSqlDialect()->quote('eventKey') . ' = ?',
+            [$privateRow['eventKey']]
+        );
+        self::assertSame(7, json_decode($updatedPayloadJson, true)['steps'] ?? null, 'the update reached the row');
     }
 
     protected function buildStandInConversation(int $conversationId): AIConversation

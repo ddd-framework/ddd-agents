@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Repo\DB\Voice\Calls;
 
+use DDD\Domain\AI\Repo\DB\Conversations\PrivateConversationContentMappingOverridesTrait;
 use DDD\Domain\AI\Entities\Voice\Calls\AgentVoiceCall;
 use DDD\Domain\AI\Services\Conversations\Rights\AgentAccountRightsService;
 use DDD\Domain\Base\Repo\DB\Attributes\EntityCache;
@@ -20,6 +21,8 @@ use DDD\Infrastructure\Services\DDDService;
 #[EntityCache]
 class DBAgentVoiceCall extends DBEntity
 {
+    use PrivateConversationContentMappingOverridesTrait;
+
     public const string BASE_ENTITY_CLASS = AgentVoiceCall::class;
     public const string BASE_ORM_MODEL = DBAgentVoiceCallModel::class;
 

@@ -119,6 +119,9 @@ class AIConversationTurnEventsService extends EntitiesService
                 $eventIsOfPrivateConversation = $this->isConversationContentPrivate((int)$event->aiConversationId);
                 $event->payload = $this->encodePayloadOfConversation((int)$event->aiConversationId, $eventIsOfPrivateConversation, $storedPayload);
             }
+            if ($eventIsOfPrivateConversation) {
+                $this->keySubjectOfEventOfPrivateConversation($event);
+            }
             $event->eventKey ??= AIConversationTurnEvent::buildEventKey(
                 (int) $event->aiConversationId,
                 $event->initiatorMessageIndex ?? null,
@@ -251,6 +254,10 @@ class AIConversationTurnEventsService extends EntitiesService
                 return;
             }
             $event->payload = $this->encodePayloadOfConversation((int)($event->aiConversationId ?? 0), $eventIsOfPrivateConversation, $event->payload ?? null);
+            if ($eventIsOfPrivateConversation) {
+                // the key of the insert: built from the keyed subject
+                $this->keySubjectOfEventOfPrivateConversation($event);
+            }
             EntityManagerFactory::getInstance()->getConnection()->executeStatement(
                 'UPDATE `' . DBAIConversationTurnEventModel::getTableName() . '` SET `payload` = :payload, `updated` = :updated WHERE `eventKey` = :eventKey',
                 ['payload' => $event->payload ?? null, 'updated' => (new DateTime())->format('Y-m-d H:i:s'), 'eventKey' => $event->eventKey]
@@ -630,5 +637,37 @@ class AIConversationTurnEventsService extends EntitiesService
         /** @var AgentOutboundCallCountsService $agentOutboundCallCountsService */
         $agentOutboundCallCountsService = DDDService::instance()->getService(AgentOutboundCallCountsService::class);
         return $agentOutboundCallCountsService;
+    }
+
+    /**
+     * The subject of an event of a private conversation ({@see AIConversationContentFields::TURN_EVENT_SUBJECT}): the
+     * event key is built from a keyed hash of it (the same subject gives the same key, its text cannot be read from
+     * the key), the subject is stored encoded. An event whose subject is encoded already keeps its key.
+     *
+     * @throws \DDD\Domain\AI\Exceptions\Conversations\AIConversationContentLockedException the conversation is locked
+     */
+    protected function keySubjectOfEventOfPrivateConversation(AIConversationTurnEvent $event): void
+    {
+        $subject = $event->subject ?? null;
+        if ($subject === null || AIConversationContentCodecService::isEncodedText($subject)) {
+            return;
+        }
+        $conversationId = (int)$event->aiConversationId;
+        $event->eventKey = AIConversationTurnEvent::buildEventKey(
+            $conversationId,
+            $event->initiatorMessageIndex ?? null,
+            $event->evaluationMessageIndex ?? null,
+            (string)$event->kind,
+            $event->site ?? null,
+            $this->contentCodecOfTurnEvents()->calculateContentKeyHash($conversationId, $subject, $subject)
+        );
+        $event->subject = $this->contentCodecOfTurnEvents()->encodeText($conversationId, $subject, AIConversationContentFields::TURN_EVENT_SUBJECT);
+    }
+
+    protected function contentCodecOfTurnEvents(): AIConversationContentCodecService
+    {
+        /** @var AIConversationContentCodecService $aIConversationContentCodecService */
+        $aIConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        return $aIConversationContentCodecService;
     }
 }

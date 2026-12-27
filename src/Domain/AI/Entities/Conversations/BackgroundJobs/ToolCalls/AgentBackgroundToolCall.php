@@ -87,7 +87,7 @@ class AgentBackgroundToolCall extends Entity
     #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     public ?string $toolName;
 
-    /** @var string|null md5 of the call's arguments as the model wrote them ({@see ToolCall::argumentsAsJson()}) */
+    /** @var string|null md5 of the call's arguments as the model wrote them ({@see ToolCall::argumentsAsJson()}); a keyed hash in a private conversation */
     #[NotNull]
     #[Length(max: 32)]
     #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]

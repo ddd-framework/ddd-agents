@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Repo\DB\Connections;
 
+use DDD\Domain\AI\Repo\DB\Conversations\PrivateConversationContentMappingOverridesTrait;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionPermissionChange;
 use DDD\Domain\Base\Repo\DB\DBEntity;
 use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineModel;
@@ -20,6 +21,8 @@ use DDD\Infrastructure\Services\AuthService;
  */
 class DBAgentConnectionPermissionChange extends DBEntity
 {
+    use PrivateConversationContentMappingOverridesTrait;
+
     public const string BASE_ENTITY_CLASS = AgentConnectionPermissionChange::class;
     public const string BASE_ORM_MODEL = DBAgentConnectionPermissionChangeModel::class;
 

@@ -77,6 +77,8 @@ class AgentConnectionApprovalRequest extends Entity
 
     /** @var string|null One line a person reads: what, to whom */
     #[Length(max: 500)]
+    // a private conversation stores it encoded: TEXT holds the stored form
+    #[DatabaseColumn(sqlType: DatabaseColumn::SQL_TYPE_TEXT)]
     #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     public ?string $summary = null;
 

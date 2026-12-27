@@ -22,17 +22,25 @@
   (`AIConversationContentLockedException`): not claimed, a run stops silently at the next step
   (`AgentRunRelease::afterContentLocked()`), handlers and the reaper skip it, nothing is written in plain text. Errors
   of private work are logged with class and place only (mgamadeus/ddd 4.15). The memories' duplicate hash is a hook
-  (`AgentMemoriesService::calculateMemoryContentHash()`). Converting existing conversations follows in a later
+  (`AgentMemoriesService::calculateMemoryContentHash()`). Also encoded: the gate pass of a background tool call (the
+  gated arguments; a locked conversation still releases the pass), the turn-event subject, a file change's mount name
+  and source address, a voice call's task, a connection action's outcome text, an approval request's summary,
+  content, step arguments and options, a permission change's note and a thread message's files; keyed for a private
+  conversation: the arguments hash of a background tool call, the content hash of a connection operation, the event
+  key of a turn event. Every text, JSON and hash column of the package has a declared role
+  (`EveryTextColumnHasADeclaredPrivacyRoleTest`). Converting existing conversations follows in a later
   release. Open conversations are unchanged. Requires mgamadeus/ddd ^4.15.0. No host step for open conversations.
   Skill `ddd-module-agents-context-specialist` › private-conversations.
 
 ### Schema (DDL, apply with the schema diff)
 
-- Four content columns become `TEXT` (the stored form of a private conversation is longer than the plain text; the
+- Nine content columns become `TEXT` (the stored form of a private conversation is longer than the plain text; the
   length rule still applies to the plain text): `AgentBackgroundJobs.label` (was VARCHAR(255), NOT NULL),
   `AgentBackgroundJobs.liveNote` (was VARCHAR(255)), `AIConversationTraceEvents.summary` (was VARCHAR(300)),
-  `AgentWriteToolCalls.reason` (was VARCHAR(500)). Open conversations work without it; a private conversation needs it
-  for background jobs, trace summaries and write-call reasons.
+  `AgentWriteToolCalls.reason` (was VARCHAR(500)), `AgentConnectionApprovalRequests.summary` (was VARCHAR(500)),
+  `AgentConnectionActions.outcomeText` (was VARCHAR(500)), `AgentConnectionPermissionChanges.note` (was VARCHAR(500)),
+  `AIConversationTurnEvents.subject` (was VARCHAR(191)), `AIConversationFileChanges.mountName` (was VARCHAR(191)).
+  Open conversations work without it; a private conversation needs it for these records.
 
 ### Fixed
 

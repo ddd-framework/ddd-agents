@@ -21,7 +21,8 @@ blocks, hooks, loader and labels of `./chat`, the contract types of `./contract`
 
 A private conversation (`ddd-module-agents-context-specialist` › private-conversations) writes no trace events (a
 call's events not linked yet are deleted instead of linked); its turn events are written with the payload encoded (the
-states, names and numbers the readers select by path stay plain). A failed write is logged with its class and place
+states, names and numbers the readers select by path stay plain), the subject encoded and the event key built from a
+keyed hash of the subject (a report column `subject` shows the stored form). A failed write is logged with its class and place
 only.
 
 ## Turn events

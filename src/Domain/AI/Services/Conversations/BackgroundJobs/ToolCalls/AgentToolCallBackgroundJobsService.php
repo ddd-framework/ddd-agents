@@ -198,7 +198,7 @@ class AgentToolCallBackgroundJobsService extends EntitiesService
         $runningJobId = $this->findUnreportedJobIdOfTheSameCall(
             (int)($conversation->rootConversationId ?? $conversation->id),
             $toolName,
-            $this->buildArgumentsHash($toolCall)
+            $this->buildArgumentsHash($toolCall, (int)($conversation->rootConversationId ?? $conversation->id))
         );
         if ($runningJobId !== null) {
             return $this->answerDuplicateCall($toolCall, $runningJobId);
@@ -687,7 +687,7 @@ class AgentToolCallBackgroundJobsService extends EntitiesService
             $outcomeToolCall->markFailed();
             $outcomeToolCall->result = 'Tool error: ' . $crashText;
             $outcomeToolCall->backgroundJobId = (int)$agentBackgroundToolCall->agentBackgroundJobId;
-            $gatePass = $agentBackgroundToolCall->gatePass ?? null;
+            $gatePass = $this->findGatePassOfCallForRelease($agentBackgroundToolCall);
             if ($gatePass instanceof MCPToolGatePass) {
                 // the body's own audit row was never written
                 $this->toolExecutor()->recordAuditOfBackgroundCallWithUnknownOutcome($gatePass, (string)($agentBackgroundToolCall->toolName ?? ''), $crashText);
@@ -1509,7 +1509,7 @@ class AgentToolCallBackgroundJobsService extends EntitiesService
         $agentBackgroundToolCall->accountId = (int)$agentBackgroundJob->accountId;
         $agentBackgroundToolCall->toolCallMessageId = (int)$callMessage->id;
         $agentBackgroundToolCall->toolName = mb_substr((string)$toolCall->name, 0, 128);
-        $agentBackgroundToolCall->argumentsHash = $this->buildArgumentsHash($toolCall);
+        $agentBackgroundToolCall->argumentsHash = $this->buildArgumentsHash($toolCall, (int)$agentBackgroundJob->rootConversationId);
         $agentBackgroundToolCall->sourceUserMessageId = (int)$sourceUserMessage->id;
         $agentBackgroundToolCall->loadedCapabilitiesMessageId = (int)$loadedCapabilitiesMessage->id;
         $agentBackgroundToolCall->gatePass = $mCPToolGatePass;
@@ -1695,7 +1695,7 @@ class AgentToolCallBackgroundJobsService extends EntitiesService
             return false;
         }
         $agentBackgroundToolCall = $this->findToolCallOfJobWithoutCache($agentBackgroundJobId);
-        $gatePass = $agentBackgroundToolCall?->gatePass ?? null;
+        $gatePass = $agentBackgroundToolCall instanceof AgentBackgroundToolCall ? $this->findGatePassOfCallForRelease($agentBackgroundToolCall) : null;
         if (!$agentBackgroundToolCall instanceof AgentBackgroundToolCall || !$gatePass instanceof MCPToolGatePass || $agentBackgroundToolCall->hasOutcome()) {
             return true;
         }
@@ -1792,10 +1792,74 @@ class AgentToolCallBackgroundJobsService extends EntitiesService
 
     // ---- helpers ----
 
-    /** md5 of the arguments as the model wrote them. */
-    public function buildArgumentsHash(ToolCall $toolCall): string
+    /**
+     * The pass of the gates of a call, also of a locked private conversation: its row then reads without the pass, and
+     * the stored document gives the parts the release needs (package, mandate binding, reservations), never its text —
+     * the gated arguments are left out and every encoded value is empty. Null when the row holds no pass.
+     *
+     * @throws Throwable
+     */
+    protected function findGatePassOfCallForRelease(AgentBackgroundToolCall $agentBackgroundToolCall): ?MCPToolGatePass
     {
-        return md5($toolCall->argumentsAsJson());
+        $gatePass = $agentBackgroundToolCall->gatePass ?? null;
+        if ($gatePass instanceof MCPToolGatePass || !isset($agentBackgroundToolCall->id)) {
+            return $gatePass instanceof MCPToolGatePass ? $gatePass : null;
+        }
+        // only a locked private conversation reads without its pass; any other row without one has none
+        /** @var AIConversationContentCodecService $aIConversationContentCodecService */
+        $aIConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        $rootConversationId = (int)($agentBackgroundToolCall->rootConversationId ?? 0);
+        if ($rootConversationId <= 0
+            || !$aIConversationContentCodecService->isConversationContentPrivate($rootConversationId)
+            || $aIConversationContentCodecService->isConversationContentUnlocked($rootConversationId)
+        ) {
+            return null;
+        }
+        $storedGatePassJson = $this->getConnection()->fetchOne(
+            'SELECT `gatePass` FROM `' . $this->getTableName() . '` WHERE `id` = :id',
+            ['id' => (int)$agentBackgroundToolCall->id]
+        );
+        $storedGatePass = is_string($storedGatePassJson) ? json_decode($storedGatePassJson) : null;
+        if (!$storedGatePass instanceof \stdClass) {
+            return null;
+        }
+        $storedGatePass->gatedArguments = new \stdClass();
+        $storedGatePass = $this->emptyEncodedValuesOfStoredDocument($storedGatePass);
+        $releasableGatePass = MCPToolGatePass::newInstance();
+        $releasableGatePass->setPropertiesFromObject($storedGatePass, false);
+        $releasableGatePass->gatedArguments = [];
+        return $releasableGatePass;
+    }
+
+    /** A stored JSON value with every encoded text ({@see AIConversationContentCodecService::isEncodedText()}) emptied */
+    protected function emptyEncodedValuesOfStoredDocument(mixed $storedValue): mixed
+    {
+        if (is_string($storedValue)) {
+            return AIConversationContentCodecService::isEncodedText($storedValue) ? '' : $storedValue;
+        }
+        if (is_array($storedValue)) {
+            return array_map([$this, 'emptyEncodedValuesOfStoredDocument'], $storedValue);
+        }
+        if ($storedValue instanceof \stdClass) {
+            foreach (get_object_vars($storedValue) as $propertyName => $propertyValue) {
+                $storedValue->$propertyName = $this->emptyEncodedValuesOfStoredDocument($propertyValue);
+            }
+        }
+        return $storedValue;
+    }
+
+    /** md5 of the arguments as the model wrote them; in a private conversation a keyed hash of them (32 characters). */
+    public function buildArgumentsHash(ToolCall $toolCall, ?int $rootConversationId = null): string
+    {
+        $argumentsJson = $toolCall->argumentsAsJson();
+        $plainArgumentsHash = md5($argumentsJson);
+        if ($rootConversationId === null || $rootConversationId <= 0) {
+            return $plainArgumentsHash;
+        }
+        // a private conversation keys the hash (the arguments cannot be confirmed by guessing), cut to the column's 32
+        /** @var AIConversationContentCodecService $aIConversationContentCodecService */
+        $aIConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        return substr($aIConversationContentCodecService->calculateContentKeyHash($rootConversationId, $argumentsJson, $plainArgumentsHash), 0, 32);
     }
 
     /**

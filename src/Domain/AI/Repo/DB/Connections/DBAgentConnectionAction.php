@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Repo\DB\Connections;
 
+use DDD\Domain\AI\Repo\DB\Conversations\PrivateConversationContentMappingTrait;
+use DDD\Domain\Base\Entities\DefaultObject;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionAction;
 use DDD\Domain\Base\Repo\DB\DBEntity;
@@ -19,7 +21,30 @@ use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
  */
 class DBAgentConnectionAction extends DBEntity
 {
-    use AgentConnectionPermissionsSchemaRepoTrait;
+    use AgentConnectionPermissionsSchemaRepoTrait, PrivateConversationContentMappingTrait {
+        AgentConnectionPermissionsSchemaRepoTrait::mapToRepository as protected mapToRepositoryWithPlainContent;
+    }
+
+    /** The row written with the content of a private conversation encoded (after the added columns are pruned) */
+    public function mapToRepository(DefaultObject &$entity, ?array $restrictToPropertyNames = null): bool
+    {
+        $mapped = $this->mapToRepositoryWithPlainContent($entity, $restrictToPropertyNames);
+        if ($mapped) {
+            $this->encodePrivateContentOfOrmInstance($entity);
+        }
+        return $mapped;
+    }
+
+    /** The read of the row with the content of a private conversation decoded; the model keeps the stored form */
+    public function mapToEntity(bool $useEntityRegistryCache = true, array $initiatorClasses = []): ?DefaultObject
+    {
+        $storedValuesByColumn = $this->decodePrivateContentOfOrmInstanceForRead();
+        try {
+            return parent::mapToEntity($useEntityRegistryCache, $initiatorClasses);
+        } finally {
+            $this->restoreStoredContentOfOrmInstance($storedValuesByColumn);
+        }
+    }
 
     public const string BASE_ENTITY_CLASS = AgentConnectionAction::class;
     public const string BASE_ORM_MODEL = DBAgentConnectionActionModel::class;

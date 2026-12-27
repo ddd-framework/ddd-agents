@@ -60,15 +60,16 @@ through the entity mapping as well (`PrivateConversationContentMappingTrait`, `P
 an own repository of another table of conversation text calls the same codec; (3) when memories hold private
 content, a keyed hash in a same-name subclass of `AgentMemoriesService::calculateMemoryContentHash()` (the default is
 the md5 of `AgentMemory::normalizeContentForHash()`; a changed hash makes existing rows no duplicates of new ones until
-they are rewritten); (4) a client that starts private chats sends `isContentPrivate`. Nothing else: no DDL, no
-setting. Open conversations need none of it.
+they are rewritten); (4) a client that starts private chats sends `isContentPrivate`; (5) the schema diff of 3.33.0
+(nine columns become `TEXT`, below). No setting. Open conversations need none of it.
 
 In use when the application replaced the codec (`AIConversationContentCodecService::isPrivateContentInUse()`): without
 an application codec the package reads no privacy setting from the database (open conversations pay nothing).
 
-**Schema:** `AgentBackgroundJobs.label`, `AgentBackgroundJobs.liveNote`, `AIConversationTraceEvents.summary` and
-`AgentWriteToolCalls.reason` are `TEXT` from 3.33.0 (apply the schema diff): an encoded value is longer than the plain
-text its length rule allows.
+**Schema:** `AgentBackgroundJobs.label`, `AgentBackgroundJobs.liveNote`, `AIConversationTraceEvents.summary`,
+`AgentWriteToolCalls.reason`, `AgentConnectionApprovalRequests.summary`, `AgentConnectionActions.outcomeText`,
+`AgentConnectionPermissionChanges.note`, `AIConversationTurnEvents.subject` and `AIConversationFileChanges.mountName`
+are `TEXT` from 3.33.0 (apply the schema diff): an encoded value is longer than the plain text its length rule allows.
 
 ## 3. Stored form
 
@@ -96,15 +97,35 @@ text its length rule allows.
 text, tool call, delegation results, request snapshot, task-plan snapshot, client context; conversation summary,
 episodic history, working state; turn-event payload; trace summary and payload; background job label, live note and
 outcome; background tool call outcome; step confirmation arguments, lines, texts and result excerpt; file change path,
-previous path and diff preview; compaction node summary and facts; memory content; write-call arguments summary and
-reason; connection thread message text. The package encodes every write of these columns, raw statements and the
-entity mapping alike (its DB repositories use `PrivateConversationContentMappingTrait`: the model is encoded after the
+previous path, mount name, source address and diff preview; compaction node summary and facts; memory content;
+write-call arguments summary and reason; connection thread message text and files; the gate pass of a background tool
+call (`AgentBackgroundToolCall.gatePass`: the package, the mandate class and binding key stay plain, the gated
+arguments are encoded; a locked conversation still releases the pass from the stored document, without its text);
+the turn-event subject; the task of a voice call; a connection action's outcome text; an approval request's summary,
+content, step arguments and options; a permission change's note. The package encodes every write of these columns,
+raw statements and the entity mapping alike (its DB repositories use `PrivateConversationContentMappingTrait`: the model is encoded after the
 mapping, decoded only for the read into the entity; a locked conversation is read in its stored form and cannot be
 written). Keys and hashes built from text are keyed for a private conversation: a step confirmation's `targetKey`,
-`contentHash` and `linesHash` (`AgentStepConfirmation::keyHashForPrivateConversation()`); a click on a step of a
+`contentHash` and `linesHash` (`AgentStepConfirmation::keyHashForPrivateConversation()`); the arguments hash of a
+background tool call (`AgentToolCallBackgroundJobsService::buildArgumentsHash()`, cut to 32 characters); the content
+hash of a connection operation (`AgentConnectionOperation::getContentHash()`, stored by its action and its approval
+request); the event key of a turn event (built from a keyed hash of its subject: the same subject gives the same key,
+so the insert stays the replay guard; a subject stored encoded already keeps its key). A click on a step of a
 locked conversation runs nothing (`AgentStepConfirmationsService::CONVERSATION_LOCKED_TEXT`, 409). The default keyed
 hash needs the key of `Encrypt::calculateKeyedFingerprint()`; without it a private write fails rather than storing a
 plain key.
+
+**Every text, JSON and hash column has a declared role.** The package test `EveryTextColumnHasADeclaredPrivacyRoleTest`
+reads every generated model of the package: a column is a content column above, or it carries a role — control
+(states, kinds, names, ids, tokens, settings), keyed hash, the hash of a file's bytes (`sha256Before`, `sha256After`:
+the drive and the sandbox keep it themselves), outside any conversation (connection and space settings, the host's
+chronicle areas), not written for a private conversation, connection activity (the addresses a connection acted on:
+`AgentConnectionActions.target`, `AgentConnectionActionTargets.target`, read by the activity and limit checks), what
+the external channel shows its members (author name, link of a thread message), an owner record that outlives the
+conversation (schedule title, task and done criteria, mandates, goals), the memory store (subject and dedupe key; the
+content is encoded, the hash is the application's, see above), evaluation runs. A column added without a role fails
+that test: add it to `AIConversationContentFields` (encoded) or give it a role in the test's
+the role list of that test; a role for a column that no longer exists fails too.
 
 ## 5. What a private conversation does not get
 

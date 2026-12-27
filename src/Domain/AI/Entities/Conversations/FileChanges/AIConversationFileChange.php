@@ -171,6 +171,8 @@ class AIConversationFileChange extends Entity
 
     /** @var string|null The name a shared or external drive is mounted under; null for the own drive. */
     #[Length(max: 191)]
+    // a private conversation stores it encoded: TEXT holds the stored form
+    #[DatabaseColumn(sqlType: DatabaseColumn::SQL_TYPE_TEXT)]
     #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     public ?string $mountName;
 

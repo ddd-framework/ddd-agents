@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Connections;
 
+use DDD\Infrastructure\Services\DDDService;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepPreview;
 use DDD\Domain\AI\Entities\Conversations\Widgets\StepProposalConversationWidget;
@@ -144,7 +146,16 @@ class AgentConnectionOperation
 
     public function getContentHash(): string
     {
-        return hash('sha256', $this->capability . '|' . $this->operation . '|' . $this->stepArguments->toStoredJson());
+        $contentText = $this->capability . '|' . $this->operation . '|' . $this->stepArguments->toStoredJson();
+        $plainContentHash = hash('sha256', $contentText);
+        $conversationId = $this->getConversationId();
+        if ($conversationId === null || $conversationId <= 0) {
+            return $plainContentHash;
+        }
+        // a private conversation keys the hash: the content cannot be confirmed by guessing
+        /** @var AIConversationContentCodecService $aIConversationContentCodecService */
+        $aIConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        return $aIConversationContentCodecService->calculateContentKeyHash($conversationId, $contentText, $plainContentHash);
     }
 
     public function getReach(): AgentConnectionReach

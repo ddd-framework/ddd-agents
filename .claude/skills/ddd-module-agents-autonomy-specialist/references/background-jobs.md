@@ -368,8 +368,11 @@ a lost report is written only when the root runs its next turn.
 
 A job of a private conversation whose content is locked is never failed: its check moves to later, a `tool.call` job
 is dispatched again after `AgentToolCallBackgroundJobHandler::LOCKED_CONTENT_RETRY_DELAY_SECONDS` (a failed dispatch
-is left to the reaper), nothing is counted or written. Its label, live note and outcome are stored encoded
-(`ddd-module-agents-context-specialist` › private-conversations).
+is left to the reaper), nothing is counted or written. Its label, live note and outcome are stored encoded, so are
+the gated arguments of its tool call's gate pass; the arguments hash of the duplicate-call check is keyed
+(`AgentToolCallBackgroundJobsService::buildArgumentsHash()`). A locked conversation still releases the gate pass of a
+crashed or finished call: the package, mandate binding and reservations are read from the stored document, its texts
+are left empty (`ddd-module-agents-context-specialist` › private-conversations).
 
 ## The agent's tools
 

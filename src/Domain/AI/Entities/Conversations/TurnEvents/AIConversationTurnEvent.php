@@ -141,6 +141,8 @@ class AIConversationTurnEvent extends Entity
 
     /** @var string|null The event's subject: the victim, the skill, the attempt (run token), the chunk's token — what keeps two events of one evaluation apart. */
     #[Length(max: 191)]
+    // a private conversation stores it encoded: TEXT holds the stored form
+    #[DatabaseColumn(sqlType: DatabaseColumn::SQL_TYPE_TEXT)]
     #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     public ?string $subject;
 

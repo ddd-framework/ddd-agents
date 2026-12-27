@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace DDD\Domain\AI\Entities\Conversations\Privacy;
 
 use DDD\Domain\AI\Entities\Conversations\Memories\AgentMemory;
+use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionActionModel;
+use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionApprovalRequestModel;
+use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionPermissionChangeModel;
 use DDD\Domain\AI\Repo\DB\Connections\DBAgentConnectionThreadMessageModel;
+use DDD\Domain\AI\Repo\DB\Voice\Calls\DBAgentVoiceCallModel;
 use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\DBAgentBackgroundJobModel;
 use DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\ToolCalls\DBAgentBackgroundToolCallModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Compaction\DBAIConversationCompactionNodeModel;
@@ -62,6 +66,18 @@ class AIConversationContentFields
     public const string WRITE_TOOL_CALL_ARGUMENTS_SUMMARY = 'AgentWriteToolCall.argumentsSummary';
     public const string WRITE_TOOL_CALL_REASON = 'AgentWriteToolCall.reason';
     public const string CONNECTION_THREAD_MESSAGE_TEXT = 'AgentConnectionThreadMessage.text';
+    public const string CONNECTION_THREAD_MESSAGE_FILES = 'AgentConnectionThreadMessage.files';
+    public const string BACKGROUND_TOOL_CALL_GATE_PASS = 'AgentBackgroundToolCall.gatePass';
+    public const string TURN_EVENT_SUBJECT = 'AIConversationTurnEvent.subject';
+    public const string FILE_CHANGE_SOURCE_URL = 'AIConversationFileChange.sourceUrl';
+    public const string FILE_CHANGE_MOUNT_NAME = 'AIConversationFileChange.mountName';
+    public const string VOICE_CALL_TASK = 'AgentVoiceCall.callTask';
+    public const string CONNECTION_ACTION_OUTCOME_TEXT = 'AgentConnectionAction.outcomeText';
+    public const string CONNECTION_APPROVAL_REQUEST_SUMMARY = 'AgentConnectionApprovalRequest.summary';
+    public const string CONNECTION_APPROVAL_REQUEST_CONTENT = 'AgentConnectionApprovalRequest.content';
+    public const string CONNECTION_APPROVAL_REQUEST_STEP_ARGUMENTS = 'AgentConnectionApprovalRequest.stepArgumentsJson';
+    public const string CONNECTION_APPROVAL_REQUEST_OPTIONS = 'AgentConnectionApprovalRequest.options';
+    public const string CONNECTION_PERMISSION_CHANGE_NOTE = 'AgentConnectionPermissionChange.note';
 
     /** @var string[] Keys that stay plain in every JSON column: class markers, states, kinds */
     public const array GLOBAL_CONTROL_KEYS = ['objectType', 'id', 'status', 'state', 'kind', 'currency', 'scope', 'usageScope'];
@@ -196,6 +212,21 @@ class AIConversationContentFields
             AIConversationContentField::create(self::WRITE_TOOL_CALL_ARGUMENTS_SUMMARY, DBAgentWriteToolCallModel::class, 'argumentsSummary', 'conversationId'),
             AIConversationContentField::create(self::WRITE_TOOL_CALL_REASON, DBAgentWriteToolCallModel::class, 'reason', 'conversationId'),
             AIConversationContentField::create(self::CONNECTION_THREAD_MESSAGE_TEXT, DBAgentConnectionThreadMessageModel::class, 'text', 'aiConversationId'),
+            AIConversationContentField::create(self::CONNECTION_THREAD_MESSAGE_FILES, DBAgentConnectionThreadMessageModel::class, 'files', 'aiConversationId', true, ['mimeType', 'mimetype', 'filetype', 'size', 'sizeBytes']),
+            // the pass of the gates: the package, the mandate class and binding key stay plain, the gated arguments are encoded
+            AIConversationContentField::create(self::BACKGROUND_TOOL_CALL_GATE_PASS, DBAgentBackgroundToolCallModel::class, 'gatePass', 'rootConversationId', true, [
+                'toolPackageClass', 'coveredByMandateActionClass', 'firstUseMandateBindingKey', 'isContinuationOfTurnCall', 'continuationLimitSeconds',
+            ]),
+            AIConversationContentField::create(self::TURN_EVENT_SUBJECT, DBAIConversationTurnEventModel::class, 'subject', 'aiConversationId'),
+            AIConversationContentField::create(self::FILE_CHANGE_SOURCE_URL, DBAIConversationFileChangeModel::class, 'sourceUrl', 'aiConversationId'),
+            AIConversationContentField::create(self::FILE_CHANGE_MOUNT_NAME, DBAIConversationFileChangeModel::class, 'mountName', 'aiConversationId'),
+            AIConversationContentField::create(self::VOICE_CALL_TASK, DBAgentVoiceCallModel::class, 'callTask', 'aiConversationId'),
+            AIConversationContentField::create(self::CONNECTION_ACTION_OUTCOME_TEXT, DBAgentConnectionActionModel::class, 'outcomeText', 'aiConversationId'),
+            AIConversationContentField::create(self::CONNECTION_APPROVAL_REQUEST_SUMMARY, DBAgentConnectionApprovalRequestModel::class, 'summary', 'aiConversationId'),
+            AIConversationContentField::create(self::CONNECTION_APPROVAL_REQUEST_CONTENT, DBAgentConnectionApprovalRequestModel::class, 'content', 'aiConversationId'),
+            AIConversationContentField::create(self::CONNECTION_APPROVAL_REQUEST_STEP_ARGUMENTS, DBAgentConnectionApprovalRequestModel::class, 'stepArgumentsJson', 'aiConversationId'),
+            AIConversationContentField::create(self::CONNECTION_APPROVAL_REQUEST_OPTIONS, DBAgentConnectionApprovalRequestModel::class, 'options', 'aiConversationId', true),
+            AIConversationContentField::create(self::CONNECTION_PERMISSION_CHANGE_NOTE, DBAgentConnectionPermissionChangeModel::class, 'note', 'aiConversationId'),
         ] as $aiConversationContentField) {
             $definitions->add($aiConversationContentField);
         }
