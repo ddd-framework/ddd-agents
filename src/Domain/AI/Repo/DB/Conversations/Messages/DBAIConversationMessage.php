@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Repo\DB\Conversations\Messages;
 
+use DDD\Domain\AI\Repo\DB\Conversations\PrivateConversationContentMappingTrait;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationPopulationScope;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentToolResponseSample;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentToolResponseSamples;
@@ -33,6 +34,35 @@ use Doctrine\DBAL\Exception as DBALException;
 #[EntityCache(useExtendedRegistryCache: false, ttl: 0)]
 class DBAIConversationMessage extends DBEntity
 {
+    use PrivateConversationContentMappingTrait;
+
+    /**
+     * The read of the row into the entity with the content of a private conversation decoded for the read
+     * ({@see PrivateConversationContentMappingTrait}); the model keeps the stored form.
+     */
+    public function mapToEntity(bool $useEntityRegistryCache = true, array $initiatorClasses = []): ?DefaultObject
+    {
+        $storedValuesByColumn = $this->decodePrivateContentOfOrmInstanceForRead();
+        try {
+            return $this->mapToEntityWithPlainContent($useEntityRegistryCache, $initiatorClasses);
+        } finally {
+            $this->restoreStoredContentOfOrmInstance($storedValuesByColumn);
+        }
+    }
+
+    /**
+     * The write of the entity onto the model with the content of a private conversation encoded
+     * ({@see PrivateConversationContentMappingTrait}).
+     */
+    public function mapToRepository(DefaultObject &$entity, ?array $restrictToPropertyNames = null): bool
+    {
+        $mapped = parent::mapToRepository($entity, $restrictToPropertyNames);
+        if ($mapped) {
+            $this->encodePrivateContentOfOrmInstance($entity);
+        }
+        return $mapped;
+    }
+
     /** @var bool While the write rights are applied: the read rule takes the conversation's owner rule ({@see self::applyUpdateRightsQuery()}) */
     protected static bool $isApplyingWriteRights = false;
 
@@ -121,7 +151,7 @@ class DBAIConversationMessage extends DBEntity
      * metadata as it is loaded — the row's readers ask the call itself; a stamped row (including a declared "none") keeps
      * the kind it ran with.
      */
-    public function mapToEntity(bool $useEntityRegistryCache = true, array $initiatorClasses = []): ?DefaultObject
+    protected function mapToEntityWithPlainContent(bool $useEntityRegistryCache = true, array $initiatorClasses = []): ?DefaultObject
     {
         $aIConversationMessage = parent::mapToEntity($useEntityRegistryCache, $initiatorClasses);
         if ($aIConversationMessage instanceof AIConversationMessage) {

@@ -220,8 +220,10 @@ class OwnerConsentsService extends Service
         if ($callProvenance?->stepConfirmationId === null) {
             return false;
         }
-        $storedLinesHash = $this->findClickedStep($callProvenance->stepConfirmationId)?->linesHash ?? null;
-        if ($storedLinesHash === null || $storedLinesHash === AgentStepConfirmation::computeLinesHash($request)) {
+        $clickedStep = $this->findClickedStep($callProvenance->stepConfirmationId);
+        $storedLinesHash = $clickedStep?->linesHash ?? null;
+        $clickedStepConversationId = isset($clickedStep->aiConversationId) ? (int)$clickedStep->aiConversationId : null;
+        if ($storedLinesHash === null || $storedLinesHash === AgentStepConfirmation::computeLinesHash($request, $clickedStepConversationId)) {
             return false;
         }
         $callProvenance->changedStepConsentRequest = $request;

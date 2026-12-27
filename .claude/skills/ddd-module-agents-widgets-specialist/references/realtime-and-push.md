@@ -164,6 +164,9 @@ result.
 | the cache | lines cached per element and state; a lock per conversation keeps two tabs from narrating the same elements; hourly and per-conversation ceilings |
 | the push side | the client's read stamps a reader (`markReaderPresent()`, a few seconds); while a reader is stamped, every step of the turn (`recordStepForReaders()`) schedules one `AgentActivityLinesNarrateMessage` on the transport `ai_activity_lines`; `AgentActivityLinesNarrateHandler` narrates and writes the turn feed (`AgentActivityTurnFeed`) |
 
+A private conversation (`ddd-module-agents-context-specialist`, private-conversations) shows the states only: no
+narrator call, no line in the cache, no feed; its `AgentActivityLinesNarrateMessage` writes nothing.
+
 The details a host relies on when it builds a client or a voice reader on top:
 
 - Every tool-call row is stored with status pending right before its own execution, so a read during a step sees it.

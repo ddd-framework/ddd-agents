@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Repo\DB\Conversations;
 
+use DDD\Domain\AI\Repo\DB\Conversations\PrivateConversationContentMappingTrait;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentControlPanelStatistics;
 use DDD\Domain\AI\Entities\Conversations\ControlPanel\AgentConversationPopulationScope;
@@ -39,6 +40,35 @@ use Doctrine\DBAL\ParameterType;
 #[EntityCache(useExtendedRegistryCache: false, ttl: 0)]
 class DBAIConversation extends DBEntity
 {
+    use PrivateConversationContentMappingTrait;
+
+    /**
+     * The read of the row into the entity with the content of a private conversation decoded for the read
+     * ({@see PrivateConversationContentMappingTrait}); the model keeps the stored form.
+     */
+    public function mapToEntity(bool $useEntityRegistryCache = true, array $initiatorClasses = []): ?DefaultObject
+    {
+        $storedValuesByColumn = $this->decodePrivateContentOfOrmInstanceForRead();
+        try {
+            return $this->mapToEntityWithPlainContent($useEntityRegistryCache, $initiatorClasses);
+        } finally {
+            $this->restoreStoredContentOfOrmInstance($storedValuesByColumn);
+        }
+    }
+
+    /**
+     * The write of the entity onto the model with the content of a private conversation encoded
+     * ({@see PrivateConversationContentMappingTrait}).
+     */
+    public function mapToRepository(DefaultObject &$entity, ?array $restrictToPropertyNames = null): bool
+    {
+        $mapped = $this->mapToRepositoryWithPlainContent($entity, $restrictToPropertyNames);
+        if ($mapped) {
+            $this->encodePrivateContentOfOrmInstance($entity);
+        }
+        return $mapped;
+    }
+
     /** @var bool While the write rights are applied: the read rule is the owner rule ({@see self::applyUpdateRightsQuery()}) */
     protected static bool $isApplyingWriteRights = false;
 
@@ -109,7 +139,7 @@ class DBAIConversation extends DBEntity
      * The loaded row's overhead costs come from the column's keyed form ({@see AIUsageBookedCostsStoredForm}): the
      * per-scope amounts land in {@see AIUsageBookedCosts::$scopeBookedCosts}.
      */
-    public function mapToEntity(bool $useEntityRegistryCache = true, array $initiatorClasses = []): ?DefaultObject
+    protected function mapToEntityWithPlainContent(bool $useEntityRegistryCache = true, array $initiatorClasses = []): ?DefaultObject
     {
         $aIConversation = parent::mapToEntity($useEntityRegistryCache, $initiatorClasses);
         if ($aIConversation instanceof AIConversation) {
@@ -145,7 +175,7 @@ class DBAIConversation extends DBEntity
      * @param string[]|null $restrictToPropertyNames
      * @return bool
      */
-    public function mapToRepository(DefaultObject &$entity, ?array $restrictToPropertyNames = null): bool
+    protected function mapToRepositoryWithPlainContent(DefaultObject &$entity, ?array $restrictToPropertyNames = null): bool
     {
         if ($entity instanceof AIConversation) {
             $this->deriveIndexedMarksFromDocuments($entity);

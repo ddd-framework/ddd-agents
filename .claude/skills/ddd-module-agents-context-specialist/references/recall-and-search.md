@@ -20,6 +20,11 @@ shape; retrieval, fusion, rerank and excerpting are shared.
 
 The unit of a hit is always a MESSAGE (`SemanticSearchHit`); a compaction summary is never returned.
 
+A private conversation (private-conversations.md) is never searched: `searchWithinConversation()` answers empty for
+it (no query embedding, no rerank call), and the searches across conversations drop its messages after the fusion,
+also those a host's own legs bring (fail-closed: a failed lookup returns nothing). Its messages and compaction nodes
+get no embedding, and the keyword legs cannot match its encoded texts.
+
 ## 2. The pipeline
 
 1. Embed the query (`AITextEmbeddingsService`); no vector = the vector legs find nothing, the keyword leg still runs.
@@ -122,7 +127,8 @@ Trap: the message context window (section 5) loads the anchor message by id unde
 ## 4. Embeddings
 
 - **Message embeddings** (`AIConversationMessageEmbedding`, one row per message): only for a recall unit — a persisted
-  TEXT message with text (`AIConversationMessageEmbeddingsService::isEmbeddable()`). The loop embeds the owner
+  TEXT message with text (`AIConversationMessageEmbeddingsService::isEmbeddable()`) of a conversation that is not
+  private. The loop embeds the owner
   messages and the messages it publishes through `AIConversationMessagesService::embedMessage()`: asynchronously when
   the turn options say so (one `AIConversationMessageEmbeddingMessage` per message on the embedding transport), else
   inline; the row is upserted. No vector = no row, never a zero vector.

@@ -411,6 +411,12 @@ The package ships no React component for the two widgets (the npm package render
   "… with approval", also an ACCOUNT_GRANTED row of before: a shared team account that should keep acting by rule gets
   the purpose TEAM. Call `AgentConnectionInboundService::injectReadAlongSignalIntoThread()` (the old entry is
   protected). Rules and routes: `ddd-module-agents-tools-specialist` › agent-connections, "Permissions management".
+- **Private conversations (3.33.0).** Only for a host that offers them: a same-name subclass of
+  `AIConversationContentCodecService` in `App\Domain\AI\Services\Conversations\Privacy` (encrypt, decrypt, unlocked;
+  the keys stay in the host's store), the host's own repositories of the package's tables encode the mapped writes of
+  the content columns with the same codec, a keyed memory hash when memories hold private content, and
+  `isContentPrivate` on the start requests. No DDL, no setting, no cron line; a locked conversation waits in the owed
+  passes until the codec reports it unlocked. Rules: `ddd-module-agents-context-specialist` › private-conversations.
 - **A settled-turn listener's own recovery.** `DDD\Domain\AI\Listeners\Conversations\AIConversationSettledOwnerTurnListener` swallows a throw; a listener
   whose work must not be lost needs a pass of its own (for example in the owed-work command).
 

@@ -39,6 +39,10 @@ response before parsing) are written only while the conversation stores full sna
   parameter `storeRequestSnapshot=true` in an admin session (the console's `--store-snapshot` sets the retention
   setting instead).
 
+Never for a private conversation: `storesFullRequestSnapshots()` is false there whatever both settings say, no retries
+record and no Argus request journal is kept, and the slim snapshot of its rows is stored encoded
+(`ddd-module-agents-context-specialist` › private-conversations). The inspection lists no private conversation.
+
 Switch it on **before** the call you want to see; a call already made has no payload. The raw response tells "the
 model returned nothing" apart from "the model returned a call the loop failed to parse". The tool-call journal of
 Argus requests (see tool timings) follows only the conversation's `ContextRetentionSettings::$storeRequestSnapshot`,

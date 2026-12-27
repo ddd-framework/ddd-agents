@@ -302,6 +302,54 @@ class PrivateConversationRecordsDatabaseTest extends DatabaseTestCase
     }
 
     /** A conversation without its settings loaded: the codec reads the row */
+    public function testAStepWrittenThroughTheEntityMappingStoresNoPlainTextAndReadsBack(): void
+    {
+        $storedStepIds = [];
+        foreach ([self::PRIVATE_CONVERSATION_ID, self::OPEN_CONVERSATION_ID] as $conversationId) {
+            $agentStepConfirmation = AgentStepConfirmation::newInstance();
+            $agentStepConfirmation->accountId = self::ACCOUNT_ID;
+            $agentStepConfirmation->aiConversationId = $conversationId;
+            $agentStepConfirmation->toolName = 'renameWorld';
+            $agentStepConfirmation->toolPackageClass = 'Test\\Package';
+            $agentStepConfirmation->toolArgumentsJson = json_encode(['name' => self::MARKER_TEXT]);
+            $agentStepConfirmation->contentHash = AgentStepConfirmation::computeContentHash('renameWorld', ['name' => self::MARKER_TEXT], $conversationId);
+            $agentStepConfirmation->targetLine = 'Rename to ' . self::MARKER_TEXT;
+            $agentStepConfirmation->consequenceLine = 'The world is called ' . self::MARKER_TEXT;
+            $agentStepConfirmation->targetKey = AgentStepConfirmation::keyHashForPrivateConversation($conversationId, 'world:' . self::MARKER_TEXT);
+            $agentStepConfirmation->status = AgentStepConfirmation::STATUS_OPEN;
+            $storedStepConfirmation = $agentStepConfirmation->update();
+            $storedStepIds[$conversationId] = (int)$storedStepConfirmation->id;
+        }
+
+        $privateRow = $this->getDatabaseConnection()->fetchAssociative(
+            'SELECT * FROM ' . $this->getSqlDialect()->quote(DBAgentStepConfirmationModel::getTableName()) . ' WHERE ' . $this->getSqlDialect()->quote('id') . ' = ?',
+            [$storedStepIds[self::PRIVATE_CONVERSATION_ID]]
+        );
+        $openRow = $this->getDatabaseConnection()->fetchAssociative(
+            'SELECT * FROM ' . $this->getSqlDialect()->quote(DBAgentStepConfirmationModel::getTableName()) . ' WHERE ' . $this->getSqlDialect()->quote('id') . ' = ?',
+            [$storedStepIds[self::OPEN_CONVERSATION_ID]]
+        );
+        self::assertStringNotContainsString('Secret plan', (string)json_encode($privateRow), 'no column of the private step holds the text, keys and hashes included');
+        self::assertSame('renameWorld', $privateRow['toolName']);
+        self::assertSame(AgentStepConfirmation::STATUS_OPEN, $privateRow['status']);
+        self::assertStringContainsString('Secret plan', (string)$openRow['targetLine'], 'an open step is stored as before');
+        self::assertSame('world:' . self::MARKER_TEXT, $openRow['targetKey']);
+
+        $loadedStepConfirmation = AgentStepConfirmation::getService()->find($storedStepIds[self::PRIVATE_CONVERSATION_ID], false);
+        self::assertSame('Rename to ' . self::MARKER_TEXT, $loadedStepConfirmation->targetLine);
+        self::assertSame(['name' => self::MARKER_TEXT], json_decode((string)$loadedStepConfirmation->toolArgumentsJson, true));
+    }
+
+    public function testAClickOnAStepOfALockedPrivateConversationRunsNothing(): void
+    {
+        $this->codec->lockedConversationIds = [self::PRIVATE_CONVERSATION_ID];
+        /** @var AgentStepConfirmationsService $agentStepConfirmationsService */
+        $agentStepConfirmationsService = DDDService::instance()->getService(AgentStepConfirmationsService::class);
+
+        $this->expectException(\DDD\Infrastructure\Exceptions\ConflictException::class);
+        $agentStepConfirmationsService->execute(self::PRIVATE_CONVERSATION_ID, 1, 'any', self::ACCOUNT_ID);
+    }
+
     protected function buildStandInConversation(int $conversationId): AIConversation
     {
         $aiConversation = AIConversation::newInstance();

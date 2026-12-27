@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Repo\DB\Conversations\StepConfirmations;
 
+use DDD\Domain\AI\Repo\DB\Conversations\PrivateConversationContentMappingTrait;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepChatCard;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepConfirmation;
 use DDD\Domain\AI\Entities\Conversations\StepConfirmations\AgentStepPreview;
@@ -34,6 +35,35 @@ use DDD\Infrastructure\Services\AuthService;
  */
 class DBAgentStepConfirmation extends DBEntity
 {
+    use PrivateConversationContentMappingTrait;
+
+    /**
+     * The read of the row into the entity with the content of a private conversation decoded for the read
+     * ({@see PrivateConversationContentMappingTrait}); the model keeps the stored form.
+     */
+    public function mapToEntity(bool $useEntityRegistryCache = true, array $initiatorClasses = []): ?DefaultObject
+    {
+        $storedValuesByColumn = $this->decodePrivateContentOfOrmInstanceForRead();
+        try {
+            return $this->mapToEntityWithPlainContent($useEntityRegistryCache, $initiatorClasses);
+        } finally {
+            $this->restoreStoredContentOfOrmInstance($storedValuesByColumn);
+        }
+    }
+
+    /**
+     * The write of the entity onto the model with the content of a private conversation encoded
+     * ({@see PrivateConversationContentMappingTrait}).
+     */
+    public function mapToRepository(DefaultObject &$entity, ?array $restrictToPropertyNames = null): bool
+    {
+        $mapped = $this->mapToRepositoryWithPlainContent($entity, $restrictToPropertyNames);
+        if ($mapped) {
+            $this->encodePrivateContentOfOrmInstance($entity);
+        }
+        return $mapped;
+    }
+
     public const string BASE_ENTITY_CLASS = AgentStepConfirmation::class;
     public const string BASE_ORM_MODEL = DBAgentStepConfirmationModel::class;
 
@@ -72,7 +102,7 @@ class DBAgentStepConfirmation extends DBEntity
      * line's text key. Only when the column was loaded: a narrowed select that leaves it out leaves
      * {@see AgentStepConfirmation::$preview} and the bundle unset as well.
      */
-    public function mapToEntity(bool $useEntityRegistryCache = true, array $initiatorClasses = []): ?DefaultObject
+    protected function mapToEntityWithPlainContent(bool $useEntityRegistryCache = true, array $initiatorClasses = []): ?DefaultObject
     {
         $holdingPropertyName = static::PREVIEW_HOLDING_PROPERTY_NAME;
         if (!isset($this->ormInstance) || !ReflectionClass::isPropertyInitialized($this->ormInstance, $holdingPropertyName)) {
@@ -191,7 +221,7 @@ class DBAgentStepConfirmation extends DBEntity
      * into the stored column ({@see findStoredTargetTextOfRow()}): the stored target line's key (and a stored side key
      * the entity does not carry) stays.
      */
-    public function mapToRepository(DefaultObject &$entity, ?array $restrictToPropertyNames = null): bool
+    protected function mapToRepositoryWithPlainContent(DefaultObject &$entity, ?array $restrictToPropertyNames = null): bool
     {
         if ($restrictToPropertyNames !== null && array_intersect(static::SIDE_PROPERTY_NAMES, $restrictToPropertyNames) !== []) {
             $restrictToPropertyNames[] = static::PREVIEW_HOLDING_PROPERTY_NAME;

@@ -159,6 +159,11 @@ $forceAnalysis)`; a failure is logged, never rethrown.
 
 A host that re-scores missed conversations dispatches the same message from a console command of its own.
 
+A private conversation (`ddd-module-agents-context-specialist` › private-conversations) is never scored
+(`AIConversationScorecardHandler` skips it with the trace line `privacy.skipped`,
+`AgentConversationScorecardsService::findConversationIdsForSelection()` leaves it out) and its quality findings are
+not reported; its rows keep their tokens and costs, so every cost read and metric counts it.
+
 ## For the package maintainer
 
 - A change of a bucket rule, a failure kind or a counted row raises `AIConversationMetrics::METRICS_VERSION`.

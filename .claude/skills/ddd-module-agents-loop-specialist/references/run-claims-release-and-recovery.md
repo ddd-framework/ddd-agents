@@ -53,6 +53,11 @@ The claim is committed at once; nothing holds a transaction across a model call.
 The claim is the exactly-once gate against duplicate resumes: sibling run ends, a broker redelivery, the recovery
 passes and an owner who writes while a turn runs. Whatever resumes, only one process drives.
 
+A private conversation whose content is locked (the application's codec holds no key now) is not claimed: the claim
+would clear the owed marker. Its turn stays owed, no attempt counted; a run that meets the lock at a step boundary is
+released with `AgentRunRelease::afterContentLocked()` (IDLE, a fresh `agentTurnOwedAt`, no turn end). Details:
+`ddd-module-agents-context-specialist` › private-conversations.
+
 `agentTurnOwedAt` (the handover marker) is cleared by every won claim. Besides the claim, only the owed-turn pass
 (`clearAgentTurnOwed()`), a cancel (`cancelLiveRun()`), a child re-arm (`rearmTerminalDelegationChild()`) and an admin
 truncate clear it. It is stamped by a chunk yield, by the failure releases under the cap, by `rearmRunForRetry()`, and
@@ -204,7 +209,8 @@ so they revive and expire evaluation runs too.
 - `expireStuckConversationsPastMaxAge()`: older than the revive window → FAILED: one SELECT of the candidates, then
   one guarded UPDATE that re-checks state and staleness per row (the returned ids are the candidates), with
   `reportOwedAt` stamped so the owed-report pass delivers the report late. Late delivery for a crashed worker therefore
-  depends on this sweep.
+  depends on this sweep. A locked private conversation is never expired (its run is revived once it is unlocked); the
+  recovery passes skip it without a failure.
 - The delegation sweeps (deadlines, lost notifications) and the purposed settle: `ddd-module-agents-autonomy-specialist`.
 - The background pass (`AgentReapStuckConversationsCommand`, after the lost sub-agent run ends, before the step
   confirmations): overdue checks redispatched (`AgentBackgroundJobsService::redispatchOverdueChecks()`), `tool.call`

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Repo\DB\Conversations\WriteToolCalls;
 
+use DDD\Domain\AI\Repo\DB\Conversations\PrivateConversationContentMappingOverridesTrait;
 use DDD\Domain\AI\Entities\Conversations\WriteToolCalls\AgentWriteToolCall;
 use DDD\Domain\AI\Services\Conversations\Rights\AgentAccountRightsService;
 use DDD\Domain\Base\Entities\DefaultObject;
@@ -26,6 +27,8 @@ use DDD\Infrastructure\Services\DDDService;
  */
 class DBAgentWriteToolCall extends DBEntity
 {
+    use PrivateConversationContentMappingOverridesTrait;
+
     public const string BASE_ENTITY_CLASS = AgentWriteToolCall::class;
 
     public const string BASE_ORM_MODEL = DBAgentWriteToolCallModel::class;

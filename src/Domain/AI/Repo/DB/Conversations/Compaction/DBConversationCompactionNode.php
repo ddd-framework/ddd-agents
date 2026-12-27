@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Repo\DB\Conversations\Compaction;
 
+use DDD\Domain\AI\Repo\DB\Conversations\PrivateConversationContentMappingOverridesTrait;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNode;
 use DDD\Domain\Base\Repo\DB\Attributes\EntityCache;
 use DDD\Domain\Base\Repo\DB\DBEntity;
@@ -19,6 +20,8 @@ use DDD\Infrastructure\Services\DDDService;
 #[EntityCache(useExtendedRegistryCache: false, ttl: 0)]
 class DBConversationCompactionNode extends DBEntity
 {
+    use PrivateConversationContentMappingOverridesTrait;
+
     public const string BASE_ENTITY_CLASS = AIConversationCompactionNode::class;
     // Points at the regenerated, AI-prefixed model (table AIConversationCompactionNodes plus the host's table prefix).
     public const string BASE_ORM_MODEL = DBAIConversationCompactionNodeModel::class;

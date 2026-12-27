@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Tests\Agents\Support;
 
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\Base\Entities\StaticRegistry;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Infrastructure\Services\DDDService;
@@ -51,6 +52,8 @@ abstract class IntegrationTestCase extends KernelTestCase
         $noAccount = null;
         AuthService::instance()->setAccount($noAccount);
         StaticRegistry::$entityServices = [];
+        // a privacy switch of a test never reaches the next one
+        AIConversationContentCodecService::forgetContentPrivacyChangesOfThisProcess();
         parent::tearDown();
         TestContainerRegistry::restoreToBundle();
     }

@@ -14,6 +14,12 @@ use PHPUnit\Framework\TestCase;
 /** The codec of private conversations: when it encodes, the stored form, the fail-closed JSON rule, the locked state */
 class AIConversationContentCodecServiceTest extends TestCase
 {
+    protected function tearDown(): void
+    {
+        \DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService::forgetContentPrivacyChangesOfThisProcess();
+        parent::tearDown();
+    }
+
     protected function buildConversation(int $conversationId, bool $isContentPrivate): AIConversation
     {
         $aiConversation = new AIConversation();

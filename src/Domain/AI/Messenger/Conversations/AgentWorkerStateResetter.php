@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Messenger\Conversations;
 
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Repo\DB\Conversations\ConversationSearchReaderRule;
 use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\ToolCalls\AgentBackgroundToolCallWriteGuard;
 use DDD\Domain\AI\Entities\Conversations\Agent\Decisions\AgentDecisionModelSettings;
@@ -50,6 +51,8 @@ class AgentWorkerStateResetter implements WorkerStateResetterInterface
         EvalRunOutboundScope::forgetScopesOpenInThisProcess();
         // a reader's rule of a search the previous job left open never narrows this job's queries
         ConversationSearchReaderRule::forgetRulesOpenInThisProcess();
+        // a privacy switch noted by the previous job: the row carries the setting for the next one
+        AIConversationContentCodecService::forgetContentPrivacyChangesOfThisProcess();
 
         // a claim of the previous job is never this job's: its fenced writes would act in a stale token's name. Not
         // while a fenced write is open — that is a job a sync:// transport runs INSIDE the current one (it carries a

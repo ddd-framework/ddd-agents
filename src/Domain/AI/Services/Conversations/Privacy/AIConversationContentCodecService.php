@@ -82,6 +82,15 @@ class AIConversationContentCodecService extends Service
     }
 
     /**
+     * Forgets every switch noted in this process ({@see noteContentPrivacyChangeOfConversation()}): a Messenger worker
+     * calls it before each job (the row carries the setting), tests call it in `tearDown()`.
+     */
+    public static function forgetContentPrivacyChangesOfThisProcess(): void
+    {
+        static::$conversationIdsMadePrivateInThisProcess = [];
+    }
+
+    /**
      * Whether the application can read and write the content of a private conversation now (it holds the key). An
      * open conversation is always unlocked.
      */

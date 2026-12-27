@@ -11,8 +11,8 @@
   with a same-name subclass (three protected methods: encrypt, decrypt, unlocked). Text columns hold
   `ddd-private:v1:<ciphertext>`; JSON columns are encoded value by value, fail-closed, with ids, states, times and tool
   and skill names plain (`AIConversationContentFields` lists every column and its control keys). Every raw write and
-  read of these columns in the package passes the codec; the application's repositories encode the mapped writes with
-  the same codec. Nothing is recorded beside the messages (no traces, embeddings, memory curation, activity lines,
+  read of these columns in the package passes the codec, raw statements and the entity mapping of its DB repositories
+  alike; keys and hashes built from text (step confirmations) are keyed. Nothing is recorded beside the messages (no traces, embeddings, memory curation, activity lines,
   scorecard, request snapshots or retries, diff texts, write-call texts, prompt cache); searches and text reports leave
   it out, counts and costs keep it. While the application holds no key, the conversation is locked
   (`AIConversationContentLockedException`): not claimed, a run stops silently at the next step

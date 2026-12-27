@@ -8,7 +8,7 @@ unchanged, byte for byte.
 ## The switch
 
 - `ContextRetentionSettings::$isContentPrivate` (bool, in the existing JSON column, no DDL), read with
-  `AIConversation::isContentPrivate()`, set with `AIConversation::setContentPrivate()` (persist the conversation
+  `AIConversation::isContentPrivate()` (or `ContextRetentionSettings::isContentPrivate()` on the settings), set with `AIConversation::setContentPrivate()` (persist the conversation
   afterwards). A delegated child inherits it.
 - At the start: `isContentPrivate` on `AIConversationStartWithMessagePostRequestDto` (and the space start that extends
   it) and `AIConversationStartPurposePostRequestDto`; it travels as `RunSettings::$requestedContentPrivate` and is
@@ -16,7 +16,9 @@ unchanged, byte for byte.
 - Switchable both ways at any time, also in the middle of a turn (a tool may call `setContentPrivate(true)`): from the
   switch on every write of the conversation follows the new value. In the switching process every object of the
   conversation counts as private from then on, also one loaded before the switch
-  (`AIConversationContentCodecService::noteContentPrivacyChangeOfConversation()`); other processes read the row.
+  (`AIConversationContentCodecService::noteContentPrivacyChangeOfConversation()`); other processes read the row. A
+  Messenger worker forgets these notes before each job (`AIConversationContentCodecService::forgetContentPrivacyChangesOfThisProcess()`,
+  also for tests in `tearDown()`): the next job reads the setting from the row.
   Texts written before keep their stored form; converting existing rows is not part of this release.
 
 ## The codec
@@ -43,6 +45,18 @@ Public API the package (and the application's own repositories) use: `isConversa
 issues log `enterPrivateContentScopeOf()` / `markPrivateContentThrowableOf()` / `restorePrivateContentScopeOf()`.
 `AIConversationContentCodecService::isEncodedText()` and `AIConversationContentCodecService::isEncodedJson()` tell a
 stored form; `AIConversationContentCodecService::STORED_FORM_PREFIX` is its prefix.
+
+A writer that holds only a message row's id encodes for the row's conversation:
+`AIConversationMessagesService::findConversationIdOfStoredRow()` reads it (null when the row is gone).
+
+**What the application does** to use private conversations: (1) the codec subclass above, with the keys in its own
+store; (2) nothing for the package's own tables: their DB repositories pass the codec on every write and read
+through the entity mapping as well (`PrivateConversationContentMappingTrait`, `PrivateConversationContentMappingOverridesTrait`);
+an own repository of another table of conversation text calls the same codec; (3) when memories hold private
+content, a keyed hash in a same-name subclass of `AgentMemoriesService::calculateMemoryContentHash()` (the default is
+the md5 of `AgentMemory::normalizeContentForHash()`; a changed hash makes existing rows no duplicates of new ones until
+they are rewritten); (4) a client that starts private chats sends `isContentPrivate`. Nothing else: no DDL, no
+setting. Open conversations need none of it.
 
 ## Stored form
 
@@ -71,15 +85,30 @@ text, tool call, delegation results, request snapshot, task-plan snapshot, clien
 episodic history, working state; turn-event payload; trace summary and payload; background job label, live note and
 outcome; background tool call outcome; step confirmation arguments, lines, texts and result excerpt; file change path,
 previous path and diff preview; compaction node summary and facts; memory content; write-call arguments summary and
-reason; connection thread message text. The package encodes every raw write of these columns; writes through the
-entity mapping are the application's repositories' (they call the same codec, so one format is stored).
+reason; connection thread message text. The package encodes every write of these columns, raw statements and the
+entity mapping alike (its DB repositories use `PrivateConversationContentMappingTrait`: the model is encoded after the
+mapping, decoded only for the read into the entity; a locked conversation is read in its stored form and cannot be
+written). Keys and hashes built from text are keyed for a private conversation: a step confirmation's `targetKey`,
+`contentHash` and `linesHash` (`AgentStepConfirmation::keyHashForPrivateConversation()`); a click on a step of a
+locked conversation runs nothing (`AgentStepConfirmationsService::CONVERSATION_LOCKED_TEXT`, 409). The default keyed
+hash needs the key of `Encrypt::calculateKeyedFingerprint()`; without it a private write fails rather than storing a
+plain key.
 
 ## What a private conversation does not get
 
-No trace events, no full request snapshot or retries record, no Argus request journal, no record-change capture, no
+No trace events (a voice call's unlinked events are deleted instead of linked; turn events stay, their payload
+encoded), no full request snapshot or retries record (`AIConversation::storesFullRequestSnapshots()` is false whatever
+the retention or run settings say; the slim snapshot of a row is stored encoded), no Argus request journal, no record-change capture, no
 embeddings (messages, compaction nodes), no memory curation (the memory service API for the application keeps
 working), no activity lines, no scorecard, no diff text of a file change, no write-call texts, no prompt cache (base
-prompt, template and space context are built per turn). The client-tool request cache stores encoded values.
+prompt, template and space context are built per turn). The client-tool request cache stores encoded values, and the realtime message of a client-tool request carries no
+arguments (`AgentClientToolRequestsService::PRIVATE_CONTENT_REQUEST_PAYLOAD_JSON`): the client reads the request
+from its run-state read, which decodes it. The conversation's summary never reaches another conversation's episodic
+history. The reads a host's day context uses (`AIConversationsService::findConversationsWithSummariesSince()`,
+`findConversationsWithSummariesOfAccountAcrossAgentSpacesSince()`) still return private conversations: a host that
+puts their titles into another conversation's prompt leaves them out with `AIConversation::isContentPrivate()`. The conversation list keeps the owner's private conversations; a search by text in it
+never answers from one. The space move preview reads a private conversation's file widgets decoded, page by page
+(`AgentSpaceMovePreviewsService::PRIVATE_CONVERSATION_MAX_MESSAGE_PAGES_READ`).
 Searches leave it out (recall, keyword and vector searches, the package's memory search, inspect); text reports leave
 it out (quality findings: `AgentConversationPopulationScope::buildMembershipConditionSql()` with
 `$excludesPrivateConversations`); counts, costs and usage keep it. `DBAIConversations::buildIsContentPrivatePredicate()`
@@ -91,7 +120,11 @@ is the SQL mark of a private conversation.
 `AIConversationContentLockedException::$conversationId`). A locked conversation is not claimed; a run that meets the
 lock at a step boundary stops silently (`AgentRunRelease::afterContentLocked()`: idle, the turn stays owed, no attempt
 counted); handlers (compaction, finalize, summarize, screening, resume, background jobs) and the reaper skip it, the
-max-age expiry never fails it. A write that cannot be encoded is not made in plain text.
+max-age expiry never fails it. A background job's check moves to later; a `tool.call` job is dispatched again after
+`AgentToolCallBackgroundJobHandler::LOCKED_CONTENT_RETRY_DELAY_SECONDS` (60). Lists and reports show no title or
+outcome of a locked conversation (null). The symptom: `IDLE`, an owner message unanswered, `agentTurnOwedAt` set,
+`resumeAttempts` unchanged, no `turnEnd` and no error row; the owed-turn pass drives it once the application reports
+the content unlocked. A write that cannot be encoded is not made in plain text.
 
 ## Errors
 

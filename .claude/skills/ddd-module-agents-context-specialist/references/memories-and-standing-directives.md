@@ -73,7 +73,7 @@ At creation a root gets a narrative of recent sessions (`AIConversationsService:
 EPISODIC_HISTORY segment for the whole conversation:
 
 - the `EPISODIC_RECENT_WINDOW_SIZE` (5) newest sessions of the space (without a space: across all spaces of the account) that hold a
-  usable summary, one line each with date, title, outcome and `#conversationId`;
+  usable summary and are not private (a private conversation's summary never reaches another conversation's prompt), one line each with date, title, outcome and `#conversationId`;
 - up to `EPISODIC_SURVIVOR_CAP` (3) older sessions whose summary importance is at least
   `EPISODIC_SURVIVOR_MIN_IMPORTANCE` (4);
 - a closing line that points the model at the host's recall tools.
@@ -121,7 +121,7 @@ search falls back to a text match, and the embedding repair re-embeds the rows o
 | `content`, `embedding` | the text (at most 1000 characters) and its vector (1536 dimensions; the zero vector when none was generated) |
 | `source` | `USER_STATED`, `AGENT_INFERRED`, `ADMIN_CONFIG`, `USER_MANUAL` |
 | `validFrom`, `validTo`, `invalidatedAt`, `supersededByMemoryId` | bitemporal: a newer value closes the old row, nothing is deleted |
-| `contentHash`, `scopeKey`, generated `virtualCurrentDedupKey` (unique) | at most one current row per scope (`s:<space>` / `a:<account>`) and content |
+| `contentHash`, `scopeKey`, generated `virtualCurrentDedupKey` (unique) | at most one current row per scope (`s:<space>` / `a:<account>`) and content; the hash is `AgentMemoriesService::calculateMemoryContentHash()` (default the md5 of `AgentMemory::normalizeContentForHash()`; a host with private content overrides it with a keyed hash, private-conversations.md) |
 | `sourceMessageId`, `sourceInstant`, `sourceTimezone` | where and when the memory was said |
 
 Memories outlive the conversation they came from: the owner's delete is soft (`AIConversation::$deletedAt`), so
@@ -174,7 +174,9 @@ rule of `keepOnlyMemoriesFitForConversationSpaceId()`).
   A new memory is written with a strict insert, an edit with an update.
 
 **Curation** (`AgentMemoryCurationService`, model calls in `AgentMemoryCurationModelCallsService`): after an owner turn
-of a conversation where the owner was present (never a scheduled, background, delegated, supervisor or evaluation run),
+of a conversation where the owner was present (never a scheduled, background, delegated, supervisor or evaluation run,
+never a private conversation: `AgentMemoryStoreService::isConversationCuratable()` is false and a queued harvest
+message is dropped),
 `AgentMemoryCurateMessage` (compaction transport) harvests the new owner messages since the last harvest:
 
 1. **Extraction** (`ArgusAgentMemoryExtraction`, prompt `AI.Memory.Extract`): candidate memories of the new messages,

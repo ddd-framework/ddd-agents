@@ -61,7 +61,8 @@ scripts are the application's.
    `runState` or `resumeAttempts` by SQL skips the claim fence.
 3. **The slim request snapshot is not the payload.** A request snapshot stores model, effort, times, hashes and
    timings. The full sent payload and raw response exist only when `storeRequestSnapshot` was on for that
-   conversation before the call; otherwise `reconstructSentPayloadForDisplay()` rebuilds it, and the rebuild shows
+   conversation before the call (never for a private conversation, which the inspection also leaves out:
+   `ddd-module-agents-context-specialist`); otherwise `reconstructSentPayloadForDisplay()` rebuilds it, and the rebuild shows
    today's system prompt, skills and space state, not necessarily what was sent.
 4. **Every console turn opens a usage envelope.** `generateAgentReply()` makes model calls; outside a worker nobody
    opens the envelope for you. The package's commands open one per turn (`ENVELOPE.AI.CONVERSATION.TURN`); an

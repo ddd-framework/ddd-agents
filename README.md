@@ -87,6 +87,14 @@ byte-identical until a host sets one. The default character (`config/app/AI/Prom
 example; a host replaces it with its own file at the same path. Details: the context skill, "What the model sees",
 section 5.
 
+**Private conversations.** A conversation started with `isContentPrivate` (or switched with
+`AIConversation::setContentPrivate()`) stores its texts only through the application's codec: a same-name subclass of
+`AIConversationContentCodecService` that encrypts, decrypts and says whether the key is available. Nothing is recorded
+beside its messages (no traces, embeddings, memory curation, activity lines, scorecard, request snapshots, prompt
+cache), searches and text reports leave it out, counts and costs keep it; without a key it is locked and skipped,
+never written in plain text. Open conversations are unchanged. Details: the context skill, reference "Private
+conversations".
+
 ## Rights, tool texts and names a host sets by config
 
 - **Rights.** The package asks the host's own rights object (`AIConversationEntitlementsService`) composed with the
@@ -482,8 +490,8 @@ table. Details: skill `ddd-module-agents-context-specialist`, chronicle referenc
 ## Audit of writing tool calls
 
 With `AI.writeToolCallAudit.enabled` every finished call of an admin-audience tool that writes, deletes or declares no
-effect leaves one `AgentWriteToolCall` row (table `AgentWriteToolCalls`), refused and failed calls included. Off by
-default: create the table first. Details: skill `ddd-module-agents-observability-specialist`.
+effect leaves one `AgentWriteToolCall` row (table `AgentWriteToolCalls`), refused and failed calls included (a private conversation's row keeps
+the facts of the write, never its texts). Off by default: create the table first. Details: skill `ddd-module-agents-observability-specialist`.
 
 ## Environment of the package test kernel (`tests/Support/kernel`)
 

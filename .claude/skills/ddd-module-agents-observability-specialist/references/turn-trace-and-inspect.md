@@ -224,6 +224,13 @@ fenced blocks keep their content verbatim without backticks and fences (`print(2
 No read runs per row. `AgentInspectFilters` carries the filters of the
 request and `AgentInspectScope` what the caller may read at all; a conversation outside the scope is not found.
 
+A private conversation (`ddd-module-agents-context-specialist` › private-conversations) is left out of the list, its
+figures and metrics (`buildConversationConditionsSql()` adds
+`NOT (DBAIConversations::buildIsContentPrivatePredicate())`; a delegated child inherits the mark), and no excerpt is
+read for it. Its files keep no diff text, and it has no trace events, no full payload and no record changes to show.
+`buildConversationHeader()` takes the title only from a summary already loaded (`isset`): inspecting never generates a
+summary (before 3.33.0 the lazy load of the summary called the model).
+
 The waiting windows of the delegation tree are derived from two sources, and each window names its own in
 `AgentInspectWaitingWindow::$source`: the groups of sub-agents that hold the conversation
 (`SOURCE_DELEGATION_BATCHES`), and the runs of sub-agents that have no group row because the run was driven inside the

@@ -18,6 +18,12 @@ use DDD\Tests\Agents\Support\UnitTestCase;
  */
 class AgentRunReleaseContentLockedTest extends UnitTestCase
 {
+    protected function tearDown(): void
+    {
+        \DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService::forgetContentPrivacyChangesOfThisProcess();
+        parent::tearDown();
+    }
+
     public function testTheReleaseOfALockedConversationKeepsTheTurnOwedWithoutCountingAnAttempt(): void
     {
         $now = new DateTime('2026-12-27 10:00:00');

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs\ToolCalls;
 
+use DDD\Domain\AI\Repo\DB\Conversations\PrivateConversationContentMappingOverridesTrait;
 use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\ToolCalls\AgentBackgroundToolCall;
 use DDD\Domain\AI\Services\Conversations\Rights\AgentAccountRightsService;
 use DDD\Domain\Base\Repo\DB\Attributes\EntityCache;
@@ -24,6 +25,8 @@ use DDD\Infrastructure\Services\DDDService;
 #[EntityCache(useExtendedRegistryCache: false, ttl: 0)]
 class DBAgentBackgroundToolCall extends DBEntity
 {
+    use PrivateConversationContentMappingOverridesTrait;
+
     public const string BASE_ENTITY_CLASS = AgentBackgroundToolCall::class;
     public const string BASE_ORM_MODEL = DBAgentBackgroundToolCallModel::class;
 

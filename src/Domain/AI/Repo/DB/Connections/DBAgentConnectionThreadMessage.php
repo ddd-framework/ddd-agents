@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Repo\DB\Connections;
 
+use DDD\Domain\Base\Entities\DefaultObject;
+use DDD\Domain\AI\Repo\DB\Conversations\PrivateConversationContentMappingTrait;
 use DDD\Infrastructure\Services\AuthService;
 use DDD\Domain\AI\Entities\Connections\AgentConnectionThreadMessage;
 use DDD\Domain\Base\Repo\DB\DBEntity;
@@ -19,7 +21,36 @@ use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
  */
 class DBAgentConnectionThreadMessage extends DBEntity
 {
-    use AgentConnectionThreadMessageStepSchemaRepoTrait;
+    use AgentConnectionThreadMessageStepSchemaRepoTrait, PrivateConversationContentMappingTrait {
+        AgentConnectionThreadMessageStepSchemaRepoTrait::mapToRepository as protected mapToRepositoryWithPlainContent;
+    }
+
+    /**
+     * The write of the entity onto the model (the step columns left out before their DDL) with the content of a
+     * private conversation encoded ({@see PrivateConversationContentMappingTrait}).
+     */
+    public function mapToRepository(DefaultObject &$entity, ?array $restrictToPropertyNames = null): bool
+    {
+        $mapped = $this->mapToRepositoryWithPlainContent($entity, $restrictToPropertyNames);
+        if ($mapped) {
+            $this->encodePrivateContentOfOrmInstance($entity);
+        }
+        return $mapped;
+    }
+
+    /**
+     * The read of the row into the entity with the content of a private conversation decoded for the read; the model
+     * keeps the stored form.
+     */
+    public function mapToEntity(bool $useEntityRegistryCache = true, array $initiatorClasses = []): ?DefaultObject
+    {
+        $storedValuesByColumn = $this->decodePrivateContentOfOrmInstanceForRead();
+        try {
+            return parent::mapToEntity($useEntityRegistryCache, $initiatorClasses);
+        } finally {
+            $this->restoreStoredContentOfOrmInstance($storedValuesByColumn);
+        }
+    }
 
     public const string BASE_ENTITY_CLASS = AgentConnectionThreadMessage::class;
     public const string BASE_ORM_MODEL = DBAgentConnectionThreadMessageModel::class;

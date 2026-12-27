@@ -366,6 +366,11 @@ before the step confirmations; each part catches its own failure and handles at 
 Without the cron line of `app:agent:reap` a lost check is never redispatched, a self-reporting job never times out and
 a lost report is written only when the root runs its next turn.
 
+A job of a private conversation whose content is locked is never failed: its check moves to later, a `tool.call` job
+is dispatched again after `AgentToolCallBackgroundJobHandler::LOCKED_CONTENT_RETRY_DELAY_SECONDS` (a failed dispatch
+is left to the reaper), nothing is counted or written. Its label, live note and outcome are stored encoded
+(`ddd-module-agents-context-specialist` › private-conversations).
+
 ## The agent's tools
 
 All are meta tools (the loop answers them); the contract of meta tools belongs to the tools skill.

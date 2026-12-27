@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Repo\DB\Conversations\BackgroundJobs;
 
+use DDD\Domain\AI\Repo\DB\Conversations\PrivateConversationContentMappingOverridesTrait;
 use DDD\Domain\AI\Entities\Conversations\BackgroundJobs\AgentBackgroundJob;
 use DDD\Domain\AI\Services\Conversations\Rights\AgentAccountRightsService;
 use DDD\Domain\Base\Entities\DefaultObject;
@@ -26,6 +27,8 @@ use DDD\Infrastructure\Services\DDDService;
 #[EntityCache(useExtendedRegistryCache: false, ttl: 0)]
 class DBAgentBackgroundJob extends DBEntity
 {
+    use PrivateConversationContentMappingOverridesTrait;
+
     public const string BASE_ENTITY_CLASS = AgentBackgroundJob::class;
     public const string BASE_ORM_MODEL = DBAgentBackgroundJobModel::class;
 

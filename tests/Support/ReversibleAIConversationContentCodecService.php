@@ -37,6 +37,11 @@ class ReversibleAIConversationContentCodecService extends AIConversationContentC
         return $plainText;
     }
 
+    protected function calculateKeyedHashOfConversationContent(int $conversationId, string $text): string
+    {
+        return hash_hmac('sha256', $text, 'test-key-of-conversation-' . $conversationId);
+    }
+
     protected function isContentOfConversationUnlocked(int $conversationId): bool
     {
         return !in_array($conversationId, $this->lockedConversationIds, true);

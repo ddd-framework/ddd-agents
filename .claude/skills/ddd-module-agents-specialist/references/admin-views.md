@@ -198,6 +198,11 @@ default a reader of all agent rows) or of that conversation; the cached statisti
 (`buildAgentControlPanelStatisticsReaderPartitionKey()`: one entry for those readers, else one per account).
 A host whose `isAccountReaderOfAllAgentRows()` is wide (true for every agent user) must override the hook with its oversight right, otherwise every agent user sees other accounts' titles again.
 
+Private conversations (`ddd-module-agents-context-specialist` › private-conversations) count in every figure, cost and
+usage of the control panel; their titles are not shown (a locked one shows none). The quality failures, the
+tool-result samples and the evaluation-case draft leave them out (`AgentConversationPopulationScope::buildMembershipConditionSql()`
+with `$excludesPrivateConversations`), and no text of one is copied into a draft.
+
 **Runtime settings** (`AgentRuntimeSettingsService`, table of `AgentRuntimeSetting`, one row per environment; change
 record `AgentRuntimeSettingChange`, read with `AgentRuntimeSettingChangesService::findNewestChangesOfEnvironment()`):
 the values an operator changes for every NEW conversation of one environment without a release —

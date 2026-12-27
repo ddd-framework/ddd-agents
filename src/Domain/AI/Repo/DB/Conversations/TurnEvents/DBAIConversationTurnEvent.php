@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Repo\DB\Conversations\TurnEvents;
 
+use DDD\Domain\AI\Repo\DB\Conversations\PrivateConversationContentMappingOverridesTrait;
 use DDD\Domain\AI\Entities\Conversations\TurnEvents\AIConversationTurnEvent;
 use DDD\Domain\Base\Repo\DB\Attributes\EntityCache;
 use DDD\Domain\Base\Repo\DB\DBEntity;
@@ -19,6 +20,8 @@ use DDD\Infrastructure\Services\DDDService;
 #[EntityCache(useExtendedRegistryCache: false, ttl: 0)]
 class DBAIConversationTurnEvent extends DBEntity
 {
+    use PrivateConversationContentMappingOverridesTrait;
+
     public const string BASE_ENTITY_CLASS = AIConversationTurnEvent::class;
     public const string BASE_ORM_MODEL = DBAIConversationTurnEventModel::class;
 

@@ -19,6 +19,11 @@ blocks, hooks, loader and labels of `./chat`, the contract types of `./contract`
 | turn events (`AIConversationTurnEvent`) | yes, always | the loop, the decision sites, the release | the admin inspector, the decision statistics, the integrity report |
 | trace events (`AIConversationTraceEvent`) | yes | the voice channel (its routes, its ring and its session worker; the events are built by `AgentVoiceCallTraceEventsService`) and a host's own voice worker, voice controller or device endpoint; never the turn path | the admin inspector, the writer of each row |
 
+A private conversation (`ddd-module-agents-context-specialist` › private-conversations) writes no trace events (a
+call's events not linked yet are deleted instead of linked); its turn events are written with the payload encoded (the
+states, names and numbers the readers select by path stay plain). A failed write is logged with its class and place
+only.
+
 ## Turn events
 
 One append-only row per event of a turn. `AIConversationTurnEventsService` is its only writer, by raw SQL:

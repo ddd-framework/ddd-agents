@@ -83,6 +83,9 @@ use Throwable;
  */
 class AgentStepConfirmationsService extends EntitiesService implements AIConversationTurnStartListener
 {
+    /** @var string The answer to a click on a step of a private conversation whose key is not available now */
+    public const string CONVERSATION_LOCKED_TEXT = 'This conversation is locked right now; the step can run once it is unlocked.';
+
     use AITraceLogTrait;
 
     public const string DEFAULT_ENTITY_CLASS = AgentStepConfirmation::class;
@@ -255,12 +258,12 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
             return null;
         }
         $toolArguments = $callProvenance->toolArguments ?? [];
-        $contentHash = AgentStepConfirmation::computeContentHash($toolName, $toolArguments);
+        $contentHash = AgentStepConfirmation::computeContentHash($toolName, $toolArguments, (int)$conversation->id);
         $openStepConfirmation = $this->findOpenOfConversation((int)$conversation->id, $contentHash);
         if ($openStepConfirmation instanceof AgentStepConfirmation) {
             return $openStepConfirmation;
         }
-        $this->supersedeOpenOfTarget((int)$conversation->id, $toolName, $request->targetKey);
+        $this->supersedeOpenOfTarget((int)$conversation->id, $toolName, AgentStepConfirmation::keyHashForPrivateConversation((int)$conversation->id, mb_substr($request->targetKey, 0, 255)));
         $this->supersedeOpenStepAskedToChangeInThisTurn($callProvenance, (int)$conversation->id, $toolName, $contentHash);
         $agentStepConfirmation = AgentStepConfirmation::newInstance();
         $agentStepConfirmation->accountId = isset($conversation->accountId) ? (int)$conversation->accountId : null;
@@ -273,8 +276,9 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
         $agentStepConfirmation->contentHash = $contentHash;
         static::applyRequestLines($agentStepConfirmation, $request);
         $agentStepConfirmation->preview = $request->stepPreview;
-        $agentStepConfirmation->targetKey = mb_substr($request->targetKey, 0, 255);
-        $agentStepConfirmation->linesHash = AgentStepConfirmation::computeLinesHash($request);
+        // a private conversation stores the keyed hash of the target key, never the key (it may name the target)
+        $agentStepConfirmation->targetKey = AgentStepConfirmation::keyHashForPrivateConversation((int)$conversation->id, mb_substr($request->targetKey, 0, 255));
+        $agentStepConfirmation->linesHash = AgentStepConfirmation::computeLinesHash($request, (int)$conversation->id);
         $agentStepConfirmation->status = AgentStepConfirmation::STATUS_OPEN;
         $agentStepConfirmation->expiresAt = (new DateTime())->modify('+' . max(1, OwnerConsentSettings::current()->stepConfirmationOpenHours) . ' hours');
         if ($request->confirmsInDirectMessage) {
@@ -570,6 +574,12 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
      */
     public function execute(int $aiConversationId, int $stepConfirmationId, string $contentHash, int $clickingAccountId, bool $resumesConversation = true, ?string $bundleHash = null): AgentStepConfirmation
     {
+        // a private conversation whose key is not available now runs no step (it would run on its stored form)
+        /** @var AIConversationContentCodecService $aiConversationContentCodecService */
+        $aiConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        if (!$aiConversationContentCodecService->isConversationContentUnlocked($aiConversationId)) {
+            throw new ConflictException(static::CONVERSATION_LOCKED_TEXT);
+        }
         $agentStepConfirmation = $this->requireStepOfOwner($aiConversationId, $stepConfirmationId, $clickingAccountId);
         if ($agentStepConfirmation->isBundleMember()) {
             throw new BadRequestException('This step belongs to the list of step #' . $agentStepConfirmation->bundleStepConfirmationId . '; it runs only with that list.');
@@ -602,7 +612,7 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
             $this->supersedeStepsJoinedAfterReview($agentStepConfirmation, $bundleSteps);
         }
         $toolArguments = $agentStepConfirmation->getToolArguments();
-        if (AgentStepConfirmation::computeContentHash($agentStepConfirmation->toolName ?? '', $toolArguments) !== $agentStepConfirmation->contentHash) {
+        if (AgentStepConfirmation::computeContentHash($agentStepConfirmation->toolName ?? '', $toolArguments, isset($agentStepConfirmation->aiConversationId) ? (int)$agentStepConfirmation->aiConversationId : null) !== $agentStepConfirmation->contentHash) {
             $this->markOutcome($agentStepConfirmation, AgentStepConfirmation::STATUS_FAILED, 'the stored step does not match its hash');
             $this->signalConversation($agentStepConfirmation, sprintf($this->findAnswerSignalTemplate(static::SIGNAL_FAILED), $clickingAccountId, $agentStepConfirmation->id, $label, 'the stored step does not match its hash'), $resumesConversation);
             return $agentStepConfirmation;
@@ -775,7 +785,7 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
     protected function runClaimedBundleStep(AgentStepConfirmation $bundleStep): void
     {
         $toolArguments = $bundleStep->getToolArguments();
-        if (AgentStepConfirmation::computeContentHash($bundleStep->toolName ?? '', $toolArguments) !== $bundleStep->contentHash) {
+        if (AgentStepConfirmation::computeContentHash($bundleStep->toolName ?? '', $toolArguments, isset($bundleStep->aiConversationId) ? (int)$bundleStep->aiConversationId : null) !== $bundleStep->contentHash) {
             $this->markOutcome($bundleStep, AgentStepConfirmation::STATUS_FAILED, 'the stored step does not match its hash');
             return;
         }
@@ -1660,12 +1670,12 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
             return null;
         }
         $aiConversationId = (int)$conversation->id;
-        $contentHash = AgentStepConfirmation::computeContentHash($toolName, $callProvenance->toolArguments ?? []);
+        $contentHash = AgentStepConfirmation::computeContentHash($toolName, $callProvenance->toolArguments ?? [], $aiConversationId);
         if ($this->findOpenOfConversation($aiConversationId, $contentHash) !== null) {
             return null;
         }
         $replacedStepIds = [];
-        foreach ($this->findOpenStepsOfTarget($aiConversationId, $toolName, $request->targetKey)->getElements() as $openStepOfTarget) {
+        foreach ($this->findOpenStepsOfTarget($aiConversationId, $toolName, AgentStepConfirmation::keyHashForPrivateConversation($aiConversationId, mb_substr($request->targetKey, 0, 255)))->getElements() as $openStepOfTarget) {
             if (($openStepOfTarget->bundleKey ?? null) === null) {
                 $replacedStepIds[] = (int)$openStepOfTarget->id;
             }

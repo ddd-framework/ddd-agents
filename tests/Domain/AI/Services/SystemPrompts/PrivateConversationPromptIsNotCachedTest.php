@@ -11,6 +11,12 @@ use PHPUnit\Framework\TestCase;
 /** The base prompt and the space context of a private conversation are built per turn and never cached in plain text */
 class PrivateConversationPromptIsNotCachedTest extends TestCase
 {
+    protected function tearDown(): void
+    {
+        \DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService::forgetContentPrivacyChangesOfThisProcess();
+        parent::tearDown();
+    }
+
     public function testAPrivateConversationNeitherReadsNorWritesTheCache(): void
     {
         $promptCache = new class extends AgentBaseSystemPromptCacheService {

@@ -550,6 +550,10 @@ On both paths:
   that is not cached yet. Under `onceWhenChanged` the warm-up builds the template and the space's context text, without
   a marker.
 - A conversation without an id is built uncached every time; a failed key build falls back to building.
+- A private conversation (private-conversations.md) is built uncached every time too: base prompt, template and the
+  space's context text are composed per turn and never written to the cache, which holds plain text; the warm-up
+  skips it. A failed check of the mark counts as private. The provider-side cache markers and the routing key are unchanged
+  for it; a host builder whose text differs from build to build moves its prefix every turn.
 - The package calls neither the bumps nor the warm-up runner: both are host duties, described in the entry skill
   `ddd-module-agents-specialist`.
 

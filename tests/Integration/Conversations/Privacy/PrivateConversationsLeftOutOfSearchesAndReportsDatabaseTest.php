@@ -126,14 +126,20 @@ class PrivateConversationsLeftOutOfSearchesAndReportsDatabaseTest extends Databa
         );
     }
 
-    public function testTheReportPopulationLeavesThePrivateConversationOutWhateverTheScope(): void
+    public function testATextReportLeavesThePrivateConversationOutAndACountKeepsIt(): void
     {
         foreach ([AgentConversationPopulationScope::unrestricted(), AgentConversationPopulationScope::ofConversationIds(AgentConversationPopulation::of(null, true), new DateTime('2026-03-01 00:00:00'), new DateTime('2026-03-31 23:59:59'), [self::OPEN_CONVERSATION_ID, self::PRIVATE_CONVERSATION_ID])] as $populationScope) {
             $memberConversationIds = $this->getDatabaseConnection()->fetchFirstColumn(
-                'SELECT `id` FROM `' . DBAIConversationModel::getTableName() . '` WHERE ' . $populationScope->buildMembershipConditionSql('`id`') . ' ORDER BY `id`',
+                'SELECT `id` FROM `' . DBAIConversationModel::getTableName() . '` WHERE ' . $populationScope->buildMembershipConditionSql('`id`', true) . ' ORDER BY `id`',
                 $populationScope->getSqlParameters()
             );
-            self::assertSame([self::OPEN_CONVERSATION_ID], array_map('intval', $memberConversationIds));
+            self::assertSame([self::OPEN_CONVERSATION_ID], array_map('intval', $memberConversationIds), 'a report that shows texts');
+            $countedConversationIds = $this->getDatabaseConnection()->fetchFirstColumn(
+                'SELECT `id` FROM `' . DBAIConversationModel::getTableName() . '` WHERE `id` IN (' . self::OPEN_CONVERSATION_ID . ', ' . self::PRIVATE_CONVERSATION_ID . ') AND '
+                . $populationScope->buildMembershipConditionSql('`id`') . ' ORDER BY `id`',
+                $populationScope->getSqlParameters()
+            );
+            self::assertSame([self::OPEN_CONVERSATION_ID, self::PRIVATE_CONVERSATION_ID], array_map('intval', $countedConversationIds), 'counts and costs keep it');
         }
     }
 

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Entities\Conversations\StepConfirmations;
 
+use Throwable;
+use DDD\Infrastructure\Services\DDDService;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Repo\DB\Conversations\StepConfirmations\DBAgentStepConfirmation;
 use DDD\Domain\AI\Services\Conversations\Agent\AgentStepConfirmationsService;
@@ -316,9 +319,34 @@ class AgentStepConfirmation extends Entity
      * @param OwnerConsentRequest $ownerConsentRequest
      * @return string
      */
-    public static function computeLinesHash(OwnerConsentRequest $ownerConsentRequest): string
+    public static function computeLinesHash(OwnerConsentRequest $ownerConsentRequest, ?int $aiConversationId = null): string
     {
-        return hash('sha256', $ownerConsentRequest->targetKey . "\n" . $ownerConsentRequest->targetLine . "\n" . $ownerConsentRequest->consequenceLine);
+        return static::keyHashForPrivateConversation(
+            $aiConversationId,
+            hash('sha256', $ownerConsentRequest->targetKey . "\n" . $ownerConsentRequest->targetLine . "\n" . $ownerConsentRequest->consequenceLine)
+        );
+    }
+
+    /**
+     * A hash or key of a step as stored for the conversation: unchanged for an open conversation (or none given), the
+     * keyed hash of the codec for a private one ({@see AIConversationContentCodecService::calculateContentKeyHash()}),
+     * so a stored hash of a private step cannot be checked against guessed texts.
+     */
+    public static function keyHashForPrivateConversation(?int $aiConversationId, string $hashOrKey): string
+    {
+        if ($aiConversationId === null) {
+            return $hashOrKey;
+        }
+        /** @var AIConversationContentCodecService $aiConversationContentCodecService */
+        $aiConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        try {
+            $isContentPrivate = $aiConversationContentCodecService->isConversationContentPrivate($aiConversationId);
+        } catch (Throwable) {
+            // the setting of the conversation could not be read (no database): nothing is stored without it either
+            return $hashOrKey;
+        }
+        // the keyed hash itself never falls back to the plain value
+        return $isContentPrivate ? $aiConversationContentCodecService->calculateContentKeyHash($aiConversationId, $hashOrKey, $hashOrKey) : $hashOrKey;
     }
 
     /**
@@ -328,9 +356,12 @@ class AgentStepConfirmation extends Entity
      * @param array<array-key, mixed> $toolArguments
      * @return string
      */
-    public static function computeContentHash(string $toolName, array $toolArguments): string
+    public static function computeContentHash(string $toolName, array $toolArguments, ?int $aiConversationId = null): string
     {
-        return hash('sha256', $toolName . "\n" . (string)json_encode(static::sortKeysDeep($toolArguments), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        return static::keyHashForPrivateConversation(
+            $aiConversationId,
+            hash('sha256', $toolName . "\n" . (string)json_encode(static::sortKeysDeep($toolArguments), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES))
+        );
     }
 
     /**
