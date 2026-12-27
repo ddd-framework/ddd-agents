@@ -12,6 +12,7 @@ use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
 use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\Base\Entities\DefaultObject;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
+use DDD\Infrastructure\Exceptions\InternalErrorException;
 use DDD\Infrastructure\Services\DDDService;
 use Throwable;
 
@@ -40,20 +41,34 @@ trait PrivateConversationContentMappingTrait
         if ($contentFields === []) {
             return;
         }
-        $conversation = $this->findConversationOfOrmInstance($entity);
-        if ($conversation === null) {
+        // only a column the write carries is encoded; a write without one needs no conversation
+        $writtenContentFields = array_filter(
+            $contentFields,
+            [$this, 'isContentFieldWrittenByOrmInstance']
+        );
+        if ($writtenContentFields === []) {
             return;
         }
         $aiConversationContentCodecService = $this->getContentCodecServiceOfMapping();
+        if (!$aiConversationContentCodecService->isPrivateContentInUse() && !($entity instanceof AIConversation && $entity->isContentPrivate())) {
+            // no application codec: nothing can be stored privately, no setting is read
+            return;
+        }
+        $conversation = $this->findConversationOfOrmInstance($entity);
+        if ($conversation === null) {
+            // a row that belongs to no conversation (no conversation column value, a memory without source message)
+            return;
+        }
         try {
             $isContentPrivate = $aiConversationContentCodecService->isConversationContentPrivate($conversation);
-        } catch (Throwable) {
-            // the setting could not be read: without the database the row is not written either
-            return;
+        } catch (Throwable $throwable) {
+            // fail closed: a text whose conversation's setting cannot be read is not written
+            throw new InternalErrorException('The privacy setting of the conversation of a ' . static::class . ' row could not be read; the content is not written: ' . $throwable::class);
         }
         if (!$isContentPrivate) {
             return;
         }
+        $contentFields = $writtenContentFields;
         foreach ($contentFields as $aiConversationContentField) {
             $columnName = $aiConversationContentField->columnName;
             if (!isset($this->ormInstance->$columnName)) {
@@ -124,43 +139,84 @@ trait PrivateConversationContentMappingTrait
         }
         $contentFields = [];
         foreach (AIConversationContentFields::getContentFieldDefinitions()->getElements() as $aiConversationContentField) {
-            if (is_a($this->ormInstance, $aiConversationContentField->modelClassName)) {
+            // by the entity: an application's generated model of the same entity (its own table prefix, a subclass of
+            // the entity) is no subclass of the package's model
+            if (is_a($this->ormInstance, $aiConversationContentField->modelClassName)
+                || is_a(($this->ormInstance)::ENTITY_CLASS, ($aiConversationContentField->modelClassName)::ENTITY_CLASS, true)
+            ) {
                 $contentFields[] = $aiConversationContentField;
             }
         }
         return $contentFields;
     }
 
+    /** Whether the model carries a value for the column (a partial write names only some columns) */
+    protected function isContentFieldWrittenByOrmInstance(AIConversationContentField $aiConversationContentField): bool
+    {
+        $columnName = $aiConversationContentField->columnName;
+        return isset($this->ormInstance->$columnName);
+    }
+
     /**
-     * The conversation of the model's row: the entity itself for a conversation (its setting is loaded), else the id
-     * in the row's conversation column, for a memory the conversation of its source message.
+     * The conversation of the row being written: for a conversation the entity when it says it is private (a new
+     * conversation has no id yet), else its id; for any other row the conversation column of the entity, else of the
+     * model, else of the stored row (a partial write maps only the named columns); for a memory the conversation of
+     * its source message. Null only for a row that belongs to no conversation.
+     *
+     * @throws InternalErrorException the conversation cannot be determined
      */
     protected function findConversationOfOrmInstance(?DefaultObject $entity): AIConversation|int|null
     {
         if ($entity instanceof AIConversation) {
-            return $entity;
+            if ($entity->isContentPrivate() || !isset($entity->id)) {
+                return $entity;
+            }
+            return (int)$entity->id;
         }
-        return $this->findConversationIdOfOrmInstance();
+        return $this->findConversationIdOfOrmInstance($entity);
     }
 
-    protected function findConversationIdOfOrmInstance(): ?int
+    /**
+     * @throws InternalErrorException
+     */
+    protected function findConversationIdOfOrmInstance(?DefaultObject $entity = null): ?int
     {
+        $conversationIdColumnName = null;
         foreach ($this->findContentFieldsOfOrmInstance() as $aiConversationContentField) {
-            $conversationIdColumnName = $aiConversationContentField->conversationIdColumnName;
-            if ($conversationIdColumnName !== null) {
-                $conversationId = $this->ormInstance->$conversationIdColumnName ?? null;
-                return $conversationId !== null ? (int)$conversationId : null;
+            if ($aiConversationContentField->conversationIdColumnName !== null) {
+                $conversationIdColumnName = $aiConversationContentField->conversationIdColumnName;
+                break;
             }
         }
-        // a memory names its source message
-        $sourceMessageId = $this->ormInstance->sourceMessageId ?? null;
-        if ($sourceMessageId === null) {
+        // a memory names its source message instead of a conversation
+        $referenceColumnName = $conversationIdColumnName ?? 'sourceMessageId';
+        $referenceValue = ($entity !== null && isset($entity->$referenceColumnName)) ? $entity->$referenceColumnName : ($this->ormInstance->$referenceColumnName ?? null);
+        if ($referenceValue === null && isset($this->ormInstance->id)) {
+            // a partial write: the stored row names it
+            try {
+                $storedReferenceValue = EntityManagerFactory::getInstance()->getConnection()->fetchOne(
+                    'SELECT `' . $referenceColumnName . '` FROM `' . ($this->ormInstance)::getTableName() . '` WHERE `id` = :rowId',
+                    ['rowId' => $this->ormInstance->id]
+                );
+            } catch (Throwable $throwable) {
+                throw new InternalErrorException('The conversation of a ' . static::class . ' row could not be read; the content is not written: ' . $throwable::class);
+            }
+            $referenceValue = $storedReferenceValue !== false ? $storedReferenceValue : null;
+        }
+        if ($referenceValue === null) {
             return null;
         }
-        $conversationId = EntityManagerFactory::getInstance()->getConnection()->fetchOne(
-            'SELECT `aiConversationId` FROM `' . DBAIConversationMessageModel::getTableName() . '` WHERE `id` = :sourceMessageId',
-            ['sourceMessageId' => (int)$sourceMessageId]
-        );
+        if ($conversationIdColumnName !== null) {
+            return (int)$referenceValue;
+        }
+        try {
+            $conversationId = EntityManagerFactory::getInstance()->getConnection()->fetchOne(
+                'SELECT `aiConversationId` FROM `' . DBAIConversationMessageModel::getTableName() . '` WHERE `id` = :sourceMessageId',
+                ['sourceMessageId' => (int)$referenceValue]
+            );
+        } catch (Throwable $throwable) {
+            throw new InternalErrorException('The conversation of a memory could not be read; the content is not written: ' . $throwable::class);
+        }
         return $conversationId !== false && $conversationId !== null ? (int)$conversationId : null;
     }
 

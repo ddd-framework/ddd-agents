@@ -135,6 +135,8 @@ class AIConversationTraceEvent extends Entity
 
     /** @var string|null The one line the timeline shows. */
     #[Length(max: self::SUMMARY_MAX_LENGTH)]
+    // TEXT: the stored form of a private conversation (encoded) is longer than the plain text the length allows
+    #[DatabaseColumn(sqlType: DatabaseColumn::SQL_TYPE_TEXT)]
     #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     public ?string $summary;
 

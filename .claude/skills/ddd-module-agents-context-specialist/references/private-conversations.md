@@ -1,11 +1,16 @@
 # Private conversations
 
+**Reader:** host developer
+
+Contents: 1. The switch · 2. The codec · 3. Stored form · 4. Which columns · 5. What a private conversation does not get ·
+6. Locked · 7. Errors
+
 A conversation can keep its content private: its texts are stored only through the application's codec (encrypted
 with keys the application holds), nothing is recorded beside the messages, searches and text reports leave it out,
 and while the application holds no key for it the conversation is locked and skipped. An open conversation is
 unchanged, byte for byte.
 
-## The switch
+## 1. The switch
 
 - `ContextRetentionSettings::$isContentPrivate` (bool, in the existing JSON column, no DDL), read with
   `AIConversation::isContentPrivate()` (or `ContextRetentionSettings::isContentPrivate()` on the settings), set with `AIConversation::setContentPrivate()` (persist the conversation
@@ -21,7 +26,7 @@ unchanged, byte for byte.
   also for tests in `tearDown()`): the next job reads the setting from the row.
   Texts written before keep their stored form; converting existing rows is not part of this release.
 
-## The codec
+## 2. The codec
 
 `AIConversationContentCodecService` (from the container). The application replaces it with a same-name subclass in
 `App\Domain\AI\Services\Conversations\Privacy` and overrides three protected methods:
@@ -58,9 +63,16 @@ the md5 of `AgentMemory::normalizeContentForHash()`; a changed hash makes existi
 they are rewritten); (4) a client that starts private chats sends `isContentPrivate`. Nothing else: no DDL, no
 setting. Open conversations need none of it.
 
-## Stored form
+In use when the application replaced the codec (`AIConversationContentCodecService::isPrivateContentInUse()`): without
+an application codec the package reads no privacy setting from the database (open conversations pay nothing).
 
-- A text column: `ddd-private:v1:` + the application's ciphertext. Decoding reads the prefix, not the setting, so a
+**Schema:** `AgentBackgroundJobs.label`, `AgentBackgroundJobs.liveNote`, `AIConversationTraceEvents.summary` and
+`AgentWriteToolCalls.reason` are `TEXT` from 3.33.0 (apply the schema diff): an encoded value is longer than the plain
+text its length rule allows.
+
+## 3. Stored form
+
+- A text column: the prefix `AIConversationContentCodecService::STORED_FORM_PREFIX` + the application's ciphertext. Decoding reads the prefix, not the setting, so a
   text written before a switch and a private text after a switch back read the same way. A text that only begins
   with the prefix (typed by a person) is encoded like any other; only a stored form the codec can decrypt is kept.
 - A JSON column, fail-closed, value by value: every string is encoded unless it stands under a control key at the top
@@ -76,7 +88,7 @@ setting. Open conversations need none of it.
   `AIConversationContentFields::isControlPathOfContentField()`, `AIConversationContentField::isControlPath()`.
 - Status, ids, times and tool and skill names stay plain, so every SQL condition keeps working.
 
-## Which columns
+## 4. Which columns
 
 `AIConversationContentFields::getContentFieldDefinitions()` (`AIConversationContentFieldDefinitions`,
 `AIConversationContentFieldDefinitions::findByName()`; each `AIConversationContentField` with table
@@ -94,7 +106,7 @@ locked conversation runs nothing (`AgentStepConfirmationsService::CONVERSATION_L
 hash needs the key of `Encrypt::calculateKeyedFingerprint()`; without it a private write fails rather than storing a
 plain key.
 
-## What a private conversation does not get
+## 5. What a private conversation does not get
 
 No trace events (a voice call's unlinked events are deleted instead of linked; turn events stay, their payload
 encoded), no full request snapshot or retries record (`AIConversation::storesFullRequestSnapshots()` is false whatever
@@ -114,7 +126,7 @@ it out (quality findings: `AgentConversationPopulationScope::buildMembershipCond
 `$excludesPrivateConversations`); counts, costs and usage keep it. `DBAIConversations::buildIsContentPrivatePredicate()`
 is the SQL mark of a private conversation.
 
-## Locked
+## 6. Locked
 
 `AIConversationContentLockedException` (no 5xx, never shown in the chat; `AIConversationContentLockedException::forConversation()`,
 `AIConversationContentLockedException::$conversationId`). A locked conversation is not claimed; a run that meets the
@@ -126,7 +138,7 @@ outcome of a locked conversation (null). The symptom: `IDLE`, an owner message u
 `resumeAttempts` unchanged, no `turnEnd` and no error row; the owed-turn pass drives it once the application reports
 the content unlocked. A write that cannot be encoded is not made in plain text.
 
-## Errors
+## 7. Errors
 
 Work on a private conversation runs inside the issues log's private content scope (mgamadeus/ddd 4.15:
 `IssuesLogService::runInPrivateContentScope()`, `markPrivateContentThrowable()`): an error is logged with its class

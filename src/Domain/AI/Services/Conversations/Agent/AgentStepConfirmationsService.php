@@ -577,7 +577,13 @@ class AgentStepConfirmationsService extends EntitiesService implements AIConvers
         // a private conversation whose key is not available now runs no step (it would run on its stored form)
         /** @var AIConversationContentCodecService $aiConversationContentCodecService */
         $aiConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
-        if (!$aiConversationContentCodecService->isConversationContentUnlocked($aiConversationId)) {
+        try {
+            $isConversationContentUnlocked = $aiConversationContentCodecService->isConversationContentUnlocked($aiConversationId);
+        } catch (Throwable) {
+            // the setting could not be read: the step's own hash check still refuses a step read in its stored form
+            $isConversationContentUnlocked = true;
+        }
+        if (!$isConversationContentUnlocked) {
             throw new ConflictException(static::CONVERSATION_LOCKED_TEXT);
         }
         $agentStepConfirmation = $this->requireStepOfOwner($aiConversationId, $stepConfirmationId, $clickingAccountId);

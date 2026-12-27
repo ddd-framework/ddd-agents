@@ -45,6 +45,17 @@ class AIConversationContentCodecService extends Service
     /**
      * Whether the conversation's content is private: the setting of a loaded conversation, else one read of its row.
      */
+    /**
+     * Whether private conversations are in use in this application: it replaced this service with a codec of its own
+     * (a subclass). Without one no private text can be stored at all, so the package reads no privacy setting from the
+     * database (open conversations pay nothing); a loaded conversation that says it is private is still treated as
+     * private (and locked: the default codec encrypts nothing).
+     */
+    public function isPrivateContentInUse(): bool
+    {
+        return get_class($this) !== self::class;
+    }
+
     public function isConversationContentPrivate(AIConversation|int $conversation): bool
     {
         // a conversation made private in this process (e.g. by a tool in the middle of a turn) is private for every
@@ -54,6 +65,9 @@ class AIConversationContentCodecService extends Service
         }
         if ($conversation instanceof AIConversation) {
             return $conversation->isContentPrivate();
+        }
+        if (!$this->isPrivateContentInUse()) {
+            return false;
         }
         $connection = EntityManagerFactory::getInstance()->getConnection();
         $storedSettings = $connection->fetchOne(

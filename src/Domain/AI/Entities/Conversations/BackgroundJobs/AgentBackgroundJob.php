@@ -194,6 +194,8 @@ class AgentBackgroundJob extends Entity
     /** @var string|null What the owner and the model read about the job */
     #[NotNull]
     #[Length(max: 255)]
+    // TEXT: the stored form of a private conversation (encoded) is longer than the plain text the length allows
+    #[DatabaseColumn(sqlType: DatabaseColumn::SQL_TYPE_TEXT)]
     #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     public ?string $label;
 
@@ -222,6 +224,8 @@ class AgentBackgroundJob extends Entity
 
     /** @var string|null The note of the last reading */
     #[Length(max: 255)]
+    // TEXT: the stored form of a private conversation (encoded) is longer than the plain text the length allows
+    #[DatabaseColumn(sqlType: DatabaseColumn::SQL_TYPE_TEXT)]
     #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     public ?string $liveNote;
 

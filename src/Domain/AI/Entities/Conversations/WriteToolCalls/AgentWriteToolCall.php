@@ -102,6 +102,8 @@ class AgentWriteToolCall extends Entity
 
     /** @var string|null The operator's reason, in the operator's words (the `reason` argument of a tool that asks first) */
     #[Length(max: self::REASON_MAX_LENGTH)]
+    // TEXT: the stored form of a private conversation (encoded) is longer than the plain text the length allows
+    #[DatabaseColumn(sqlType: DatabaseColumn::SQL_TYPE_TEXT)]
     #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     public ?string $reason;
 

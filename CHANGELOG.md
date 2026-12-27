@@ -12,7 +12,11 @@
   `ddd-private:v1:<ciphertext>`; JSON columns are encoded value by value, fail-closed, with ids, states, times and tool
   and skill names plain (`AIConversationContentFields` lists every column and its control keys). Every raw write and
   read of these columns in the package passes the codec, raw statements and the entity mapping of its DB repositories
-  alike; keys and hashes built from text (step confirmations) are keyed. Nothing is recorded beside the messages (no traces, embeddings, memory curation, activity lines,
+  alike (also a column written alone, the conversation then read from the stored row; an application's generated model
+  of the same entity counts; a conversation or setting that cannot be read stops the write); keys and hashes built from
+  text (step confirmations) are keyed. Private conversations are in use when the application replaced the codec
+  (`AIConversationContentCodecService::isPrivateContentInUse()`); without one the package reads no privacy setting.
+  Nothing is recorded beside the messages (no traces, embeddings, memory curation, activity lines,
   scorecard, request snapshots or retries, diff texts, write-call texts, prompt cache); searches and text reports leave
   it out, counts and costs keep it. While the application holds no key, the conversation is locked
   (`AIConversationContentLockedException`): not claimed, a run stops silently at the next step
@@ -21,6 +25,14 @@
   (`AgentMemoriesService::calculateMemoryContentHash()`). Converting existing conversations follows in a later
   release. Open conversations are unchanged. Requires mgamadeus/ddd ^4.15.0. No host step for open conversations.
   Skill `ddd-module-agents-context-specialist` › private-conversations.
+
+### Schema (DDL, apply with the schema diff)
+
+- Four content columns become `TEXT` (the stored form of a private conversation is longer than the plain text; the
+  length rule still applies to the plain text): `AgentBackgroundJobs.label` (was VARCHAR(255), NOT NULL),
+  `AgentBackgroundJobs.liveNote` (was VARCHAR(255)), `AIConversationTraceEvents.summary` (was VARCHAR(300)),
+  `AgentWriteToolCalls.reason` (was VARCHAR(500)). Open conversations work without it; a private conversation needs it
+  for background jobs, trace summaries and write-call reasons.
 
 ### Fixed
 
