@@ -105,7 +105,8 @@ the turn-event subject; the task of a voice call; a connection action's outcome 
 content, step arguments and options; a permission change's note. The package encodes every write of these columns,
 raw statements and the entity mapping alike (its DB repositories use `PrivateConversationContentMappingTrait`: the model is encoded after the
 mapping, decoded only for the read into the entity; a locked conversation is read in its stored form and cannot be
-written). Keys and hashes built from text are keyed for a private conversation: a step confirmation's `targetKey`,
+written; a column the write carries as null counts as written, so a value read empty while locked, such as a JSON
+document, is never written back over the stored one). Keys and hashes built from text are keyed for a private conversation: a step confirmation's `targetKey`,
 `contentHash` and `linesHash` (`AgentStepConfirmation::keyHashForPrivateConversation()`); the arguments hash of a
 background tool call (`AgentToolCallBackgroundJobsService::buildArgumentsHash()`, cut to 32 characters); the content
 hash of a connection operation (`AgentConnectionOperation::getContentHash()`, stored by its action and its approval
