@@ -174,10 +174,14 @@ rule of `keepOnlyMemoriesFitForConversationSpaceId()`).
   host that wants them kept clears `accountId` of the account's space rows before the delete.
 - **Dedup per space:** the unique dedup key of a space memory is its scope key (`s:` and the space id) with the
   content hash. `findCurrentDuplicateOfContent()`
-  looks the space up without the account, so two members stating the same sentence find one row; a new memory that
-  still collides (two writes at the same moment, or a row the caller's rights hide) gets the current row of the key
-  back from `persistMemory()` instead of a unique violation (`DBAgentMemories::findCurrentMemoryByScopeKeyAndContentHashIgnoringRights()`).
-  A new memory is written with a strict insert, an edit with an update.
+  looks the space up without the account, so two members stating the same sentence find one row. The write of a new
+  memory (`persistMemory()`, `persistMemoryFromConversation()`) reads the key of the unique index (scope key and content
+  hash) before the insert and answers with the current memory that holds it
+  (`DBAgentMemories::findCurrentMemoryByScopeKeyAndContentHashIgnoringRights()`): a duplicate lookup that missed the
+  row (a host's own hash, a row the caller's rights hide) never ends in a violation of `uniq_virtualCurrentDedupKey`,
+  so a surrounding transaction stays usable. Only two writes at the same moment still meet the violation; the insert
+  catches it and answers with the same row. A new memory is written with a strict insert, an edit with an update (an
+  edit to content another current memory of the scope holds still throws).
 
 **Curation** (`AgentMemoryCurationService`, model calls in `AgentMemoryCurationModelCallsService`): after an owner turn
 of a conversation where the owner was present (never a scheduled, background, delegated, supervisor or evaluation run,

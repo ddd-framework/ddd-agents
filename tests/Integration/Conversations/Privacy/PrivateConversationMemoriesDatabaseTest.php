@@ -143,6 +143,22 @@ class PrivateConversationMemoriesDatabaseTest extends DatabaseTestCase
         self::assertSame([], $this->recordingTextEmbeddingsService->embeddedTexts);
     }
 
+    public function testAStoredDuplicateIsReturnedBeforeTheInsertAndLeavesASurroundingTransactionUsable(): void
+    {
+        $storedMemory = $this->storePrivateMemory(self::FIRST_PRIVATE_CONVERSATION_ID, AgentMemory::MEMORY_TYPE_FACT, 'the owner drinks green tea');
+        $databaseConnection = $this->getDatabaseConnection();
+        $databaseConnection->beginTransaction();
+        try {
+            // persisted directly, with no duplicate lookup first (a host whose own lookup missed the row)
+            $secondMemory = $this->storePrivateMemory(self::SECOND_PRIVATE_CONVERSATION_ID, AgentMemory::MEMORY_TYPE_FACT, 'The owner drinks  green tea');
+            self::assertSame((int)$storedMemory->id, (int)$secondMemory->id, 'the stored memory is the answer, no second row');
+            self::assertFalse($databaseConnection->isRollbackOnly(), 'no key violation inside the transaction');
+            self::assertSame(1, $this->countMemoryRows());
+        } finally {
+            $databaseConnection->rollBack();
+        }
+    }
+
     public function testALockedPrivateConversationIsNotCuratedAndItsMessagesStayForALaterHarvest(): void
     {
         $ownerMessageId = $this->insertOwnerMessage(self::FIRST_PRIVATE_CONVERSATION_ID, 1, 'I drink green tea every morning.');

@@ -418,8 +418,10 @@ The package ships no React component for the two widgets (the npm package render
   included: a value read empty while locked is never written back), `isContentPrivate` on the start requests, and the schema diff of 3.33.0 (nine content columns become `TEXT`) and the
   one of the memories of private conversations (`AgentMemories.subject` becomes `TEXT`, its index dropped). Memories of private
   conversations carry the codec's keyed hash of their space: override
-  `AIConversationContentCodecService::calculateKeyedHashOfAgentSpaceMemoryContent()` for a key of the application's own
-  (default `Encrypt::calculateKeyedFingerprint()`, which needs the fingerprint key). No
+  `AIConversationContentCodecService::calculateKeyedHashOfAgentSpaceMemoryContent()` whenever the codec keys its
+  other hashes itself (a key of the application's own), so the memory hash comes from the same key material. The default
+  is `Encrypt::calculateKeyedFingerprint()`, which needs `APP_SECURITY_ENCRYPTION_FINGERPRINT_KEY` or the hash salt
+  `APP_SECURITY_ENCRYPTION_SCOPE_HASH_SALT`; without either, storing a private memory throws. No
   setting, no cron line; a locked conversation waits in the owed
   passes until the codec reports it unlocked. Rules: `ddd-module-agents-context-specialist` › private-conversations.
 - **A settled-turn listener's own recovery.** `DDD\Domain\AI\Listeners\Conversations\AIConversationSettledOwnerTurnListener` swallows a throw; a listener

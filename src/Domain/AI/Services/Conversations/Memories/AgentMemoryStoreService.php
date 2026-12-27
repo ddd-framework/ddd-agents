@@ -440,6 +440,15 @@ class AgentMemoryStoreService extends EntitiesService
         } else {
             $this->embedMemory($agentMemory);
         }
+        if (!isset($agentMemory->id)) {
+            // the stored duplicate under the key of the unique index, read before the insert: a lookup that missed it
+            // (another hash, a read restricted by rights) never ends in a key violation, which leaves a surrounding
+            // transaction only able to roll back
+            $currentDuplicate = $this->findCurrentDuplicateOfScopeKeyIgnoringRights($agentMemory);
+            if ($currentDuplicate !== null) {
+                return $currentDuplicate;
+            }
+        }
         try {
             $storedMemory = isset($agentMemory->id) ? $this->update($agentMemory, 0) : $this->insert($agentMemory, 0);
             return $storedMemory instanceof AgentMemory ? $storedMemory : $agentMemory;

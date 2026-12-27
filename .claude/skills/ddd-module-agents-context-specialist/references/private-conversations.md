@@ -46,6 +46,10 @@ from text; `calculateKeyedHashOfAgentSpaceMemoryContent()` (protected) is the ke
 conversation, cut to `AIConversationContentCodecService::MEMORY_CONTENT_KEY_HASH_LENGTH` = 32 characters; default
 `Encrypt::calculateKeyedFingerprint('ddd-agents.private-memory-key', <space id>|<normalized text>)`);
 `AgentMemoriesService::calculateMemoryContentHash()` stays the hook of the duplicate hash of every other memory.
+The default is not keyless: it needs `APP_SECURITY_ENCRYPTION_FINGERPRINT_KEY` (32+ characters) or, without it, the
+hash salt `APP_SECURITY_ENCRYPTION_SCOPE_HASH_SALT` (16+); with neither, storing a memory of a private conversation
+throws. An application whose codec keys its hashes itself (a key of its own) overrides
+`calculateKeyedHashOfAgentSpaceMemoryContent()` too, so the memory hash comes from the same key material.
 
 Public API the package (and the application's own repositories) use: `isConversationContentPrivate()`,
 `isConversationContentUnlocked()`, `assertConversationContentUnlocked()`, `encodeText()` / `decodeText()`,
@@ -62,8 +66,9 @@ A writer that holds only a message row's id encodes for the row's conversation:
 store; (2) nothing for the package's own tables: their DB repositories pass the codec on every write and read
 through the entity mapping as well (`PrivateConversationContentMappingTrait`, `PrivateConversationContentMappingOverridesTrait`);
 an own repository of another table of conversation text calls the same codec; (3) memories of private conversations
-need nothing more: they carry the codec's keyed hash of their space (override `calculateKeyedHashOfAgentSpaceMemoryContent()`
-for a key of the application's own); (4) a client that starts private chats sends `isContentPrivate`; (5) the schema
+carry the codec's keyed hash of their space: the default needs `APP_SECURITY_ENCRYPTION_FINGERPRINT_KEY` or the hash
+salt `APP_SECURITY_ENCRYPTION_SCOPE_HASH_SALT` in the environment; a codec that keys its hashes itself also overrides
+`calculateKeyedHashOfAgentSpaceMemoryContent()`; (4) a client that starts private chats sends `isContentPrivate`; (5) the schema
 diffs of 3.33.0 (nine columns become `TEXT`, below) and of the memories of private conversations
 (`AgentMemories.subject` becomes `TEXT` without an index). No setting. Open conversations need none of it.
 
@@ -174,7 +179,9 @@ its space:
   `AIConversationEmbeddingsRepairTableReport::$rowsOfPrivateConversationsSkipped`).
   `AgentMemoryStoreService::persistMemoryFromConversation()` refuses a memory whose source message is no stored message
   of the conversation (it could not be encoded), one without a space, and writes nothing while the conversation is
-  locked (`AIConversationContentLockedException`). An edit of such a memory (`persistMemory()` of a row whose source
+  locked (`AIConversationContentLockedException`). A new memory whose keyed hash a current memory of the space already
+holds is answered with that memory before the insert (no key violation inside a surrounding transaction;
+memories-and-standing-directives.md, "Dedup per space"). An edit of such a memory (`persistMemory()` of a row whose source
   message is private) stays private.
 - **Who reads them.** The reads by a conversation (`AgentMemoryStoreService::findCurrentMemoriesReadByConversation()`,
   `AgentMemoryStoreService::findCurrentDirectivesReadByConversation()`,
