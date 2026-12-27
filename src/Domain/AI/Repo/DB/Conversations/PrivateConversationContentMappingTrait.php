@@ -155,11 +155,14 @@ trait PrivateConversationContentMappingTrait
         return $contentFields;
     }
 
-    /** Whether the model carries a value for the column (a partial write names only some columns) */
+    /**
+     * Whether the write carries the column (a partial write names only some columns): also a column written as null —
+     * a value read empty while the conversation was locked must not replace its stored text, so such a write is refused
+     * like any other of a locked private conversation.
+     */
     protected function isContentFieldWrittenByOrmInstance(AIConversationContentField $aiConversationContentField): bool
     {
-        $columnName = $aiConversationContentField->columnName;
-        return isset($this->ormInstance->$columnName);
+        return array_key_exists($aiConversationContentField->columnName, get_object_vars($this->ormInstance));
     }
 
     /**

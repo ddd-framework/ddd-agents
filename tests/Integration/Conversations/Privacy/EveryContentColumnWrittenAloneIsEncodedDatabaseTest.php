@@ -101,6 +101,48 @@ class EveryContentColumnWrittenAloneIsEncodedDatabaseTest extends DatabaseTestCa
         self::assertCount(AIConversationContentFields::getContentFieldDefinitions()->count(), $refusedFieldNames, 'every content column of a locked private conversation is refused');
     }
 
+    public function testAContentColumnReadEmptyWhileLockedIsNeverWrittenBack(): void
+    {
+        $keptFieldNames = [];
+        foreach (AIConversationContentFields::getContentFieldDefinitions()->getElements() as $aiConversationContentField) {
+            $rowId = $this->insertRowOfContentField($aiConversationContentField);
+            $entityClassName = ($aiConversationContentField->modelClassName)::ENTITY_CLASS;
+            $entity = $entityClassName::newInstance();
+            $entity->id = $rowId;
+            $propertyName = $aiConversationContentField->columnName;
+            $entity->$propertyName = $this->buildContentValueOfProperty($entityClassName, $propertyName, $aiConversationContentField->name);
+            $entity->updatePartialIgnoringRights($propertyName);
+            $storedValueBefore = $this->readStoredValueOfContentField($aiConversationContentField, $rowId);
+
+            // the value read while locked is empty (null for a document); written back, it must not replace the text
+            $this->codec->lockedConversationIds = [self::PRIVATE_CONVERSATION_ID];
+            $entityReadWhileLocked = $entityClassName::newInstance();
+            $entityReadWhileLocked->id = $rowId;
+            $propertyType = (new \ReflectionProperty($entityClassName, $propertyName))->getType();
+            $columnType = (new \ReflectionProperty($aiConversationContentField->modelClassName, $propertyName))->getType();
+            $takesNull = ($propertyType === null || $propertyType->allowsNull()) && ($columnType === null || $columnType->allowsNull());
+            $entityReadWhileLocked->$propertyName = $takesNull ? null : '';
+            try {
+                $entityReadWhileLocked->updatePartialIgnoringRights($propertyName);
+            } catch (\DDD\Domain\AI\Exceptions\Conversations\AIConversationContentLockedException) {
+            } finally {
+                $this->codec->lockedConversationIds = [];
+            }
+            self::assertSame($storedValueBefore, $this->readStoredValueOfContentField($aiConversationContentField, $rowId), $aiConversationContentField->name . ' keeps its stored text');
+            $keptFieldNames[] = $aiConversationContentField->name;
+        }
+        self::assertCount(AIConversationContentFields::getContentFieldDefinitions()->count(), $keptFieldNames);
+    }
+
+    protected function readStoredValueOfContentField(AIConversationContentField $aiConversationContentField, int $rowId): string
+    {
+        return (string)$this->getDatabaseConnection()->fetchOne(
+            'SELECT ' . $this->getSqlDialect()->quote($aiConversationContentField->columnName) . ' FROM '
+            . $this->getSqlDialect()->quote($aiConversationContentField->getTableName()) . ' WHERE ' . $this->getSqlDialect()->quote('id') . ' = ?',
+            [$rowId]
+        );
+    }
+
     public function testAPrivateDocumentReadsBackExactlyAndALockedOneReadsNoText(): void
     {
         $payloadField = AIConversationContentFields::getContentFieldDefinitions()->findByName(AIConversationContentFields::TURN_EVENT_PAYLOAD);

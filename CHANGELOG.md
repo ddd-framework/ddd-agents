@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **A value read empty while a private conversation is locked is never written back:** a write that carries a content
+  column as null (a JSON document reads null while locked, e.g. a connection thread message's files) is refused like
+  every other write of a locked private conversation; before, it stored NULL over the encoded value.
+
 ## 3.33.0 (2026-12-27)
 
 ### Added
