@@ -402,7 +402,7 @@ class AgentVoiceSessionContextsService extends Service
         // the agent space as the chat reads it (a read of the relation loads it); none without a space id
         $agentSpace = isset($conversation->agentSpaceId) ? ($conversation->agentSpace ?? null) : null;
         $directivesBlock = $this->getAgentMemoriesService()
-            ->findStandingDirectivesForAgentSpace((int)$conversation->accountId, $agentSpace)
+            ->findStandingDirectivesReadByConversation((int)$conversation->accountId, $agentSpace, $conversation)
             ?->directivesBlock ?? '';
 
         return trim($directivesBlock) !== '' ? $directivesBlock : null;

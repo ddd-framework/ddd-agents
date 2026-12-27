@@ -96,7 +96,7 @@ class AgentReplyLanguageDecisionsService extends Service
         if (isset($conversation->accountId) && $conversation->accountId) {
             /** @var AgentMemoriesService $agentMemoriesService */
             $agentMemoriesService = DDDService::instance()->getService(AgentMemoriesService::class);
-            $standingDirectives = $agentMemoriesService->findStandingDirectivesForAgentSpace((int)$conversation->accountId, $conversation->agentSpace ?? null);
+            $standingDirectives = $agentMemoriesService->findStandingDirectivesReadByConversation((int)$conversation->accountId, $conversation->agentSpace ?? null, $conversation);
             if ($standingDirectives !== null) {
                 $standingDirectivesBlock = $standingDirectives->directivesBlock;
                 $newestDirectiveValidFrom = $standingDirectives->newestValidFrom;

@@ -13,6 +13,7 @@ use DDD\Domain\AI\Entities\Conversations\Memories\AgentMemory;
 use DDD\Domain\AI\Entities\Conversations\Memories\AgentMemoryHit;
 use DDD\Domain\AI\Entities\Conversations\Memories\AgentMemoryHits;
 use DDD\Domain\AI\Entities\Conversations\Memories\AgentStandingDirectives;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
 use DDD\Infrastructure\Libs\Config;
@@ -67,10 +68,45 @@ class AgentMemoriesService extends Service
         if (!static::isMemoryStoreEnabled()) {
             return null;
         }
-        $currentDirectives = $this->keepOnlyMemoriesFitForAgentSpace(
+        return $this->buildStandingDirectives($this->keepOnlyMemoriesFitForAgentSpace(
             $this->getAgentMemoryStoreService()->findCurrentDirectivesForScope($accountId, $this->findAgentSpaceId($agentSpace)),
             $agentSpace
-        );
+        ));
+    }
+
+    /**
+     * The standing directives `$readingConversation` reads (the model input, the reply language, a voice call): as
+     * {@see findStandingDirectivesForAgentSpace()}, but an open conversation never reads a memory stated in a private
+     * conversation, and a private one also reads those of its own space
+     * ({@see AgentMemoryStoreService::findCurrentDirectivesReadByConversation()}). Without the memory store, and while no
+     * application codec is in use for an open conversation, this is {@see findStandingDirectivesForAgentSpace()} (a
+     * host override of that method keeps answering).
+     *
+     * @param int $accountId
+     * @param AgentSpace|null $agentSpace
+     * @param AIConversation $readingConversation
+     * @return AgentStandingDirectives|null
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function findStandingDirectivesReadByConversation(int $accountId, ?AgentSpace $agentSpace, AIConversation $readingConversation): ?AgentStandingDirectives
+    {
+        if (!static::isMemoryStoreEnabled() || !$this->isPrivateContentRelevantForConversation($readingConversation)) {
+            return $this->findStandingDirectivesForAgentSpace($accountId, $agentSpace);
+        }
+        return $this->buildStandingDirectives($this->keepOnlyMemoriesFitForAgentSpace(
+            $this->getAgentMemoryStoreService()->findCurrentDirectivesReadByConversation($readingConversation, $accountId, $this->findAgentSpaceId($agentSpace)),
+            $agentSpace
+        ));
+    }
+
+    /**
+     * The standing directives of a set of current directives (null when the block is empty).
+     */
+    protected function buildStandingDirectives(AgentMemories $currentDirectives): ?AgentStandingDirectives
+    {
         $directivesBlock = $currentDirectives->toDirectivesBlockUnderHeader($this->getDirectivesBlockHeader());
         if ($directivesBlock === '') {
             return null;
@@ -138,6 +174,62 @@ class AgentMemoriesService extends Service
             $agentMemoryHits->add($agentMemoryHit);
         }
         return $agentMemoryHits;
+    }
+
+    /**
+     * {@see findSimilarMemories()} for `$readingConversation`: for a private conversation the query is never embedded
+     * ({@see AgentMemoryStoreService::findSimilarMemoriesReadByConversation()}). Without the memory store, and for an
+     * open conversation, this is {@see findSimilarMemories()}.
+     *
+     * @param string $query
+     * @param int $accountId
+     * @param AgentSpace|null $agentSpace
+     * @param int $limit
+     * @param AIConversation $readingConversation
+     * @return AgentMemoryHits
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function findSimilarMemoriesReadByConversation(
+        string $query,
+        int $accountId,
+        ?AgentSpace $agentSpace,
+        int $limit,
+        AIConversation $readingConversation
+    ): AgentMemoryHits {
+        if (!static::isMemoryStoreEnabled() || !$this->isPrivateContentRelevantForConversation($readingConversation)) {
+            return $this->findSimilarMemories($query, $accountId, $agentSpace, $limit);
+        }
+        $agentMemoryHits = new AgentMemoryHits();
+        $similarMemories = $this->keepOnlyMemoriesFitForAgentSpace(
+            $this->getAgentMemoryStoreService()->findSimilarMemoriesReadByConversation($readingConversation, $query, $accountId, $this->findAgentSpaceId($agentSpace), $limit),
+            $agentSpace
+        );
+        foreach ($similarMemories->getElements() as $agentMemory) {
+            $agentMemoryHit = $this->buildMemoryHit($agentMemory);
+            $agentMemoryHits->add($agentMemoryHit);
+        }
+        return $agentMemoryHits;
+    }
+
+    /**
+     * Whether a read for `$conversation` must tell memories of private conversations apart: the conversation is private,
+     * or the application replaced the codec (private memories may exist). Otherwise the reads stay as they were.
+     */
+    protected function isPrivateContentRelevantForConversation(AIConversation $conversation): bool
+    {
+        /** @var AIConversationContentCodecService $aiConversationContentCodecService */
+        $aiConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        if ($aiConversationContentCodecService->isPrivateContentInUse()) {
+            return true;
+        }
+        try {
+            return $aiConversationContentCodecService->isConversationContentPrivate($conversation);
+        } catch (\Throwable) {
+            return true;
+        }
     }
 
     /**

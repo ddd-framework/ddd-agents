@@ -6,6 +6,7 @@ namespace DDD\Domain\AI\MessageHandlers;
 
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\UsageLogs\AIBudgetBypassGrant;
+use DDD\Domain\AI\Exceptions\Conversations\AIConversationContentLockedException;
 use DDD\Domain\AI\Exceptions\Conversations\Memories\AgentMemoryCurationUnavailableException;
 use DDD\Domain\AI\Services\AIUsageEnvelopesService;
 use DDD\Domain\AI\Services\Conversations\Memories\AgentMemoryCurationService;
@@ -17,7 +18,9 @@ use Throwable;
 /**
  * Runs the memory curation of one conversation. A conversation whose turn is still running is put back (at most
  * {@see MAX_REQUEUE_ATTEMPTS} times), as is one whose curation model gave no answer; any other failure is logged and
- * never reaches the owner.
+ * never reaches the owner. A private conversation is curated into its own space (encoded, never embedded) inside the
+ * issues log's private content scope; while it is locked the job is skipped without an attempt counted or an error,
+ * its messages stay for a later harvest.
  */
 #[AsMessageHandler(fromTransport: AgentMessengerTransports::COMPACTION)]
 class AgentMemoryCurateHandler extends AIDomainMessageHandler
@@ -33,11 +36,14 @@ class AgentMemoryCurateHandler extends AIDomainMessageHandler
         DDDService::instance()->raiseMemoryLimitToAtLeast('1024M');
         $this->setAuthAccountFromMessage($message);
         $this->aiTrace('memory.curate.handler.received', ['conversationId' => $message->aiConversationId, 'requeueAttempt' => $message->requeueAttempts]);
-        // a private conversation is never harvested: the message is dropped (no requeue, nothing logged with a text)
-        if ($this->isConversationContentPrivate($message->aiConversationId)) {
-            $this->aiTrace('memory.curate.handler.skipped', ['conversationId' => $message->aiConversationId, 'reason' => 'private conversation']);
+        // a private conversation whose content is locked now: skipped, never a failure — no attempt is counted, its
+        // messages stay for a later harvest
+        if ($this->isConversationContentLocked($message->aiConversationId)) {
+            $this->logSkippedForLockedConversation('AgentMemoryCurateHandler', $message->aiConversationId);
             return;
         }
+        $isContentPrivate = $this->isConversationContentPrivate($message->aiConversationId);
+        $privateContentScopeOpenBefore = $this->openPrivateContentScopeOfConversation($message->aiConversationId);
 
         try {
             $conversation = AIConversation::getService()->find($message->aiConversationId, useEntityRegistrCache: false);
@@ -66,6 +72,9 @@ class AgentMemoryCurateHandler extends AIDomainMessageHandler
                 'written' => $agentMemoryReconcileResult->applied->count(),
                 'conflicts' => $agentMemoryReconcileResult->conflicts->count(),
             ]);
+        } catch (AIConversationContentLockedException) {
+            // the content became locked during the job: never a failure, nothing more is written, the messages stay
+            $this->logSkippedForLockedConversation('AgentMemoryCurateHandler', $message->aiConversationId);
         } catch (AgentMemoryCurationUnavailableException $curationUnavailable) {
             $this->requeue($message);
             $this->getLogger()->warning(sprintf(
@@ -73,12 +82,21 @@ class AgentMemoryCurateHandler extends AIDomainMessageHandler
                 $message->aiConversationId,
                 $message->requeueAttempts,
                 static::MAX_REQUEUE_ATTEMPTS,
-                mb_substr($curationUnavailable->getMessage(), 0, 300)
+                // a private conversation: the class only, no text of the answer
+                $isContentPrivate ? $curationUnavailable::class : mb_substr($curationUnavailable->getMessage(), 0, 300)
             ));
         } catch (Throwable $throwable) {
-            $this->aiTrace('memory.curate.handler.error', ['conversationId' => $message->aiConversationId, 'message' => $throwable->getMessage()]);
-            $this->logShortException($this->getLogger(), "AgentMemoryCurateHandler: harvest failed for conversation {$message->aiConversationId}", $throwable);
+            if ($isContentPrivate) {
+                // class and place only: the issues log's private content scope keeps the text out of the issue as well
+                $this->aiTrace('memory.curate.handler.error', ['conversationId' => $message->aiConversationId, 'errorClass' => $throwable::class]);
+                $this->getLogger()->error(sprintf('AgentMemoryCurateHandler: harvest failed for private conversation %d: %s', $message->aiConversationId, $throwable::class));
+            } else {
+                $this->aiTrace('memory.curate.handler.error', ['conversationId' => $message->aiConversationId, 'message' => $throwable->getMessage()]);
+                $this->logShortException($this->getLogger(), "AgentMemoryCurateHandler: harvest failed for conversation {$message->aiConversationId}", $throwable);
+            }
             $this->logIssue($throwable, $message, "AgentMemoryCurateHandler: harvest failed for conversation {$message->aiConversationId}");
+        } finally {
+            $this->closePrivateContentScopeOfConversation($privateContentScopeOpenBefore);
         }
     }
 

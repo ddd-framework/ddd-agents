@@ -24,9 +24,12 @@ use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Domain\AI\Exceptions\Conversations\AIConversationContentLockedException;
+use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Psr\Cache\InvalidArgumentException;
 use ReflectionException;
+use Throwable;
 
 /**
  * THE memory port of the agent: every read and write of the durable memory (the owner's standing directives, curated
@@ -61,8 +64,16 @@ class AgentMemoryStoreService extends EntitiesService
 {
     public const string DEFAULT_ENTITY_CLASS = AgentMemory::class;
 
+    /** @var int The newest current rows a search without an embedding reads (per kind: open, of private conversations) */
+    public const int PRIVATE_SEARCH_CANDIDATE_ROWS = 500;
+
+    /** @var int The shortest word the search without an embedding compares */
+    public const int MIN_SEARCH_WORD_CHARS = 3;
+
     /**
-     * The current memories of the scope, newest first.
+     * The current memories of the scope, newest first: every memory of the scope (also those stated in a private
+     * conversation, decoded under the rights; the application's own read). What a conversation reads:
+     * {@see findCurrentMemoriesReadByConversation()}.
      *
      * @param int $accountId
      * @param int|null $agentSpaceId Empty = the account-level memories only
@@ -82,6 +93,46 @@ class AgentMemoryStoreService extends EntitiesService
     ): AgentMemories {
         return $this->getEntitySetRepoClassInstance()->findCurrentMemoriesForScope($accountId, $agentSpaceId, $memoryType, $limit)
             ?? AgentMemories::newInstance();
+    }
+
+    /**
+     * The current memories of the scope that `$readingConversation` may read, newest first: an open conversation never
+     * reads a memory stated in a private conversation; a private conversation reads, besides the open memories of the
+     * scope, the memories of the private conversations of its own space (decoded; a row read empty while its
+     * conversation is locked is left out; none while the reader itself is locked).
+     *
+     * Without an application codec and for an open reader this is {@see findCurrentMemoriesForScope()} (no memory can be
+     * private; a host store that overrides that method keeps answering).
+     *
+     * @param AIConversation $readingConversation
+     * @param int $accountId
+     * @param int|null $agentSpaceId
+     * @param string|null $memoryType
+     * @param int|null $limit
+     * @return AgentMemories
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function findCurrentMemoriesReadByConversation(
+        AIConversation $readingConversation,
+        int $accountId,
+        ?int $agentSpaceId = null,
+        ?string $memoryType = null,
+        ?int $limit = null
+    ): AgentMemories {
+        $isReaderPrivate = $this->isConversationContentPrivate($readingConversation);
+        if (!$isReaderPrivate && !$this->getAIConversationContentCodecService()->isPrivateContentInUse()) {
+            return $this->findCurrentMemoriesForScope($accountId, $agentSpaceId, $memoryType, $limit);
+        }
+        $openMemories = $this->getEntitySetRepoClassInstance()->findCurrentMemoriesForScope($accountId, $agentSpaceId, $memoryType, $limit, true, false)
+            ?? AgentMemories::newInstance();
+        if (!$isReaderPrivate) {
+            return $openMemories;
+        }
+        $privateMemories = $this->findReadableMemoriesOfPrivateConversationsForReader($readingConversation, $agentSpaceId, $memoryType);
+        return $this->mergeMemoriesNewestFirst($openMemories, $privateMemories, $limit);
     }
 
     /**
@@ -107,8 +158,37 @@ class AgentMemoryStoreService extends EntitiesService
     }
 
     /**
+     * The current directives `$readingConversation` reads ({@see findCurrentMemoriesReadByConversation()}), at most
+     * {@see AgentMemories::MAX_DIRECTIVES_IN_CONTEXT}; without an application codec and for an open reader
+     * {@see findCurrentDirectivesForScope()}.
+     *
+     * @param AIConversation $readingConversation
+     * @param int $accountId
+     * @param int|null $agentSpaceId
+     * @return AgentMemories
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function findCurrentDirectivesReadByConversation(AIConversation $readingConversation, int $accountId, ?int $agentSpaceId = null): AgentMemories
+    {
+        if (!$this->isConversationContentPrivate($readingConversation) && !$this->getAIConversationContentCodecService()->isPrivateContentInUse()) {
+            return $this->findCurrentDirectivesForScope($accountId, $agentSpaceId);
+        }
+        return $this->findCurrentMemoriesReadByConversation(
+            $readingConversation,
+            $accountId,
+            $agentSpaceId,
+            AgentMemory::MEMORY_TYPE_DIRECTIVE,
+            AgentMemories::MAX_DIRECTIVES_IN_CONTEXT
+        );
+    }
+
+    /**
      * The current memories of the scope most similar to `$searchText`. With an embedding provider: the nearest by
      * cosine distance. Without one (the provider throws): the memories whose content contains the text, newest first.
+     * Both leave out the memories stated in a private conversation.
      *
      * @param string $searchText
      * @param int $accountId
@@ -138,6 +218,102 @@ class AgentMemoryStoreService extends EntitiesService
     }
 
     /**
+     * The memories most similar to `$searchText` that `$readingConversation` may read. An open reader:
+     * {@see findSimilarMemories()} (which leaves out the memories of private conversations). A private reader: the search
+     * text is never embedded — the memories it reads ({@see findCurrentMemoriesReadByConversation()}, the newest
+     * {@see PRIVATE_SEARCH_CANDIDATE_ROWS} of each kind) are ranked by their shared words
+     * ({@see rankMemoriesBySharedWords()}).
+     *
+     * @param AIConversation $readingConversation
+     * @param string $searchText
+     * @param int $accountId
+     * @param int|null $agentSpaceId
+     * @param int $limit
+     * @param string|null $memoryType
+     * @return AgentMemories
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function findSimilarMemoriesReadByConversation(
+        AIConversation $readingConversation,
+        string $searchText,
+        int $accountId,
+        ?int $agentSpaceId = null,
+        int $limit = 10,
+        ?string $memoryType = null
+    ): AgentMemories {
+        if (!$this->isConversationContentPrivate($readingConversation)) {
+            return $this->findSimilarMemories($searchText, $accountId, $agentSpaceId, $limit, $memoryType);
+        }
+        return $this->rankMemoriesBySharedWords(
+            $searchText,
+            $this->findCurrentMemoriesReadByConversation($readingConversation, $accountId, $agentSpaceId, $memoryType, static::PRIVATE_SEARCH_CANDIDATE_ROWS),
+            $limit
+        );
+    }
+
+    /**
+     * The memories of the private conversations of space `$agentSpaceId` most similar to `$searchText`, without an
+     * embedding: the newest {@see PRIVATE_SEARCH_CANDIDATE_ROWS} current rows (decoded; a row read empty while its
+     * conversation is locked is left out), ranked by their shared words. The neighbours the curation of a private
+     * conversation reconciles against: only the private memories of the same space.
+     *
+     * @param string $searchText
+     * @param int $agentSpaceId
+     * @param int $limit
+     * @param string|null $memoryType
+     * @return AgentMemories
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function findSimilarMemoriesOfPrivateConversationsOfAgentSpace(
+        string $searchText,
+        int $agentSpaceId,
+        int $limit = 10,
+        ?string $memoryType = null
+    ): AgentMemories {
+        return $this->rankMemoriesBySharedWords(
+            $searchText,
+            $this->findCurrentMemoriesOfPrivateConversationsOfAgentSpace($agentSpaceId, $memoryType),
+            $limit
+        );
+    }
+
+    /**
+     * The current memories of the private conversations of space `$agentSpaceId`, newest first, at most
+     * {@see PRIVATE_SEARCH_CANDIDATE_ROWS}, decoded; a row read empty (its conversation is locked) is left out.
+     *
+     * @param int $agentSpaceId
+     * @param string|null $memoryType
+     * @return AgentMemories
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function findCurrentMemoriesOfPrivateConversationsOfAgentSpace(int $agentSpaceId, ?string $memoryType = null): AgentMemories
+    {
+        $readableMemories = AgentMemories::newInstance();
+        $storedMemories = $this->getEntitySetRepoClassInstance()->findCurrentMemoriesOfPrivateConversationsOfAgentSpace(
+            $agentSpaceId,
+            $memoryType,
+            static::PRIVATE_SEARCH_CANDIDATE_ROWS
+        );
+        foreach (($storedMemories?->getElements() ?? []) as $storedMemory) {
+            $storedContent = (string)($storedMemory->content ?? '');
+            if (trim($storedContent) === '' || AIConversationContentCodecService::isEncodedText($storedContent)) {
+                continue;
+            }
+            $readableMemories->add($storedMemory);
+        }
+        return $readableMemories;
+    }
+
+    /**
      * The current memory of exactly this scope that holds the same content (after normalization), or null. With a space
      * it is the space's memory whoever stated it; without one the account-level memory of `$accountId`.
      *
@@ -160,6 +336,41 @@ class AgentMemoryStoreService extends EntitiesService
     }
 
     /**
+     * {@see findCurrentDuplicateOfContent()} for a memory stated in `$sourceConversation`. For a private conversation
+     * the lookup is by the keyed hash of the space ({@see calculatePrivateMemoryContentHash()}): its memories belong to
+     * its space, so another private conversation of the space finds the same fact. A private conversation without a
+     * space keeps no memory: null.
+     *
+     * @param AIConversation $sourceConversation
+     * @param int $accountId
+     * @param int|null $agentSpaceId
+     * @param string $content
+     * @return AgentMemory|null
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function findCurrentDuplicateOfContentFromConversation(
+        AIConversation $sourceConversation,
+        int $accountId,
+        ?int $agentSpaceId,
+        string $content
+    ): ?AgentMemory {
+        if (!$this->isConversationContentPrivate($sourceConversation)) {
+            return $this->findCurrentDuplicateOfContent($accountId, $agentSpaceId, $content);
+        }
+        if ($agentSpaceId === null) {
+            return null;
+        }
+        return $this->getEntitySetRepoClassInstance()->findCurrentMemoryByContentHash(
+            $accountId,
+            $agentSpaceId,
+            $this->calculatePrivateMemoryContentHash($agentSpaceId, $content)
+        );
+    }
+
+    /**
      * Stores a memory: cuts the content, stamps the scope key and the content hash, embeds the content and writes the
      * row — a new memory with a strict insert, an edit (a memory with an id) as an update.
      *
@@ -167,8 +378,12 @@ class AgentMemoryStoreService extends EntitiesService
      * space stating the same sentence at once, or a duplicate the caller's lookup could not see) is not stored a second
      * time: the current row is returned instead, so the caller confirms the memory that exists.
      *
+     * A memory whose source message belongs to a private conversation (an edit of such a memory) is stored as
+     * {@see persistMemoryFromConversation()} stores one.
+     *
      * @param AgentMemory $agentMemory
      * @return AgentMemory
+     * @throws AIConversationContentLockedException
      * @throws BadRequestException
      * @throws InternalErrorException
      * @throws InvalidArgumentException
@@ -176,11 +391,55 @@ class AgentMemoryStoreService extends EntitiesService
      */
     public function persistMemory(AgentMemory $agentMemory): AgentMemory
     {
+        return $this->persistMemoryOfSourceConversation($agentMemory, null);
+    }
+
+    /**
+     * Stores a memory stated in `$sourceConversation` ({@see persistMemory()}). A memory of a private conversation is
+     * never embedded (the zero vector: no text reaches an embedding provider), gets the keyed hash of its space
+     * ({@see calculatePrivateMemoryContentHash()}) and must belong to that space; its content and subject are encoded
+     * by the repository for the conversation of its source message. It is refused when its source message is no stored
+     * message of that conversation (it could not be encoded), when it has no space, and while the conversation is
+     * locked ({@see AIConversationContentLockedException}). An open conversation: {@see persistMemory()}.
+     *
+     * @param AgentMemory $agentMemory
+     * @param AIConversation $sourceConversation
+     * @return AgentMemory
+     * @throws AIConversationContentLockedException
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function persistMemoryFromConversation(AgentMemory $agentMemory, AIConversation $sourceConversation): AgentMemory
+    {
+        if (!$this->isConversationContentPrivate($sourceConversation)) {
+            return $this->persistMemory($agentMemory);
+        }
+        return $this->persistMemoryOfSourceConversation($agentMemory, $sourceConversation);
+    }
+
+    /**
+     * The write of {@see persistMemory()} and {@see persistMemoryFromConversation()}.
+     *
+     * @throws AIConversationContentLockedException
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    protected function persistMemoryOfSourceConversation(AgentMemory $agentMemory, ?AIConversation $sourceConversation): AgentMemory
+    {
         $agentMemory->prepareForPersistence();
         if (!isset($agentMemory->validFrom)) {
             $agentMemory->validFrom = new DateTime('now');
         }
-        $this->embedMemory($agentMemory);
+        $privateSourceConversationId = $this->findPrivateSourceConversationIdOfMemory($agentMemory, $sourceConversation);
+        if ($privateSourceConversationId !== null) {
+            $this->prepareMemoryOfPrivateConversationForPersistence($agentMemory, $privateSourceConversationId);
+        } else {
+            $this->embedMemory($agentMemory);
+        }
         try {
             $storedMemory = isset($agentMemory->id) ? $this->update($agentMemory, 0) : $this->insert($agentMemory, 0);
             return $storedMemory instanceof AgentMemory ? $storedMemory : $agentMemory;
@@ -195,6 +454,114 @@ class AgentMemoryStoreService extends EntitiesService
             }
             return $currentDuplicate;
         }
+    }
+
+    /**
+     * The private conversation a memory belongs to, or null for a memory of an open conversation (or of none). A private
+     * `$sourceConversation` requires the memory's source message to be a message of it; otherwise the conversation of
+     * the stored source message decides (an edit of a memory of a private conversation stays private). Without an
+     * application codec nothing is read for an open conversation.
+     *
+     * @param AgentMemory $agentMemory
+     * @param AIConversation|null $sourceConversation
+     * @return int|null
+     * @throws InternalErrorException a private conversation's memory without a source message of that conversation
+     */
+    protected function findPrivateSourceConversationIdOfMemory(AgentMemory $agentMemory, ?AIConversation $sourceConversation): ?int
+    {
+        $aiConversationContentCodecService = $this->getAIConversationContentCodecService();
+        $isSourceConversationPrivate = $sourceConversation !== null && $this->isConversationContentPrivate($sourceConversation);
+        if (!$isSourceConversationPrivate && !$aiConversationContentCodecService->isPrivateContentInUse()) {
+            return null;
+        }
+        /** @var AIConversationMessagesService $aIConversationMessagesService */
+        $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+        $storedSourceConversationId = isset($agentMemory->sourceMessageId) && $agentMemory->sourceMessageId
+            ? $aIConversationMessagesService->findConversationIdOfStoredRow((int)$agentMemory->sourceMessageId)
+            : null;
+        if ($isSourceConversationPrivate) {
+            if ($storedSourceConversationId === null || $storedSourceConversationId !== (int)$sourceConversation->id) {
+                throw new InternalErrorException(
+                    'A memory of a private conversation names no stored message of that conversation as its source; it is not stored, '
+                    . 'because its content could not be encoded for the conversation (stamp the source message of the conversation).'
+                );
+            }
+            return $storedSourceConversationId;
+        }
+        if ($storedSourceConversationId !== null && $aiConversationContentCodecService->isConversationContentPrivate($storedSourceConversationId)) {
+            return $storedSourceConversationId;
+        }
+        return null;
+    }
+
+    /**
+     * A memory of a private conversation before its write: the conversation is unlocked, the memory belongs to a space,
+     * the hash is the keyed hash of the space, the embedding the zero vector (nothing is sent to an embedding provider).
+     *
+     * @param AgentMemory $agentMemory
+     * @param int $privateSourceConversationId
+     * @return void
+     * @throws AIConversationContentLockedException
+     * @throws InternalErrorException a memory without a space
+     */
+    protected function prepareMemoryOfPrivateConversationForPersistence(AgentMemory $agentMemory, int $privateSourceConversationId): void
+    {
+        $this->getAIConversationContentCodecService()->assertConversationContentUnlocked($privateSourceConversationId);
+        if (!$agentMemory->isAgentSpaceBound()) {
+            throw new InternalErrorException(
+                'A memory of a private conversation belongs to the space of the conversation; a memory without a space is not '
+                . 'stored (a private conversation without a space keeps no memory).'
+            );
+        }
+        $agentMemory->contentHash = $this->calculatePrivateMemoryContentHash((int)$agentMemory->agentSpaceId, $agentMemory->content);
+        $agentMemory->embedding = TextEmbedding::zeroVectorOfDimension(Vector::DIMENSION_OPENAI_EMBEDDING_SMALL);
+    }
+
+    /**
+     * The keyed hash of a memory text of a private conversation of space `$agentSpaceId`
+     * ({@see AIConversationContentCodecService::calculateMemoryContentKeyHash()} of the normalized text).
+     */
+    public function calculatePrivateMemoryContentHash(int $agentSpaceId, string $content): string
+    {
+        $cutContent = mb_strlen($content) > AgentMemory::MAX_CONTENT_CHARS
+            ? rtrim(mb_substr($content, 0, AgentMemory::MAX_CONTENT_CHARS)) . '…'
+            : $content;
+        return $this->getAIConversationContentCodecService()->calculateMemoryContentKeyHash(
+            $agentSpaceId,
+            AgentMemory::normalizeContentForHash($cutContent)
+        );
+    }
+
+    /**
+     * Whether `$agentMemory` may be handed to `$readingConversation` (a tool result, an edit, a forget): a memory of a
+     * private conversation only to a private conversation of the same space; any other memory to every conversation.
+     * Without a reading conversation (a call over HTTP): every memory the rights let through.
+     *
+     * @param AgentMemory $agentMemory
+     * @param AIConversation|null $readingConversation
+     * @return bool
+     */
+    public function isMemoryReadableByConversation(AgentMemory $agentMemory, ?AIConversation $readingConversation): bool
+    {
+        if ($readingConversation === null) {
+            return true;
+        }
+        $aiConversationContentCodecService = $this->getAIConversationContentCodecService();
+        $isReaderPrivate = $this->isConversationContentPrivate($readingConversation);
+        if (!$isReaderPrivate && !$aiConversationContentCodecService->isPrivateContentInUse()) {
+            return true;
+        }
+        if (!isset($agentMemory->sourceMessageId) || !$agentMemory->sourceMessageId) {
+            return true;
+        }
+        /** @var AIConversationMessagesService $aIConversationMessagesService */
+        $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+        $sourceConversationId = $aIConversationMessagesService->findConversationIdOfStoredRow((int)$agentMemory->sourceMessageId);
+        if ($sourceConversationId === null || !$aiConversationContentCodecService->isConversationContentPrivate($sourceConversationId)) {
+            return true;
+        }
+        $readerAgentSpaceId = $this->findAgentSpaceIdOfConversation($readingConversation);
+        return $isReaderPrivate && $readerAgentSpaceId !== null && (int)($agentMemory->agentSpaceId ?? 0) === $readerAgentSpaceId;
     }
 
     /**
@@ -332,7 +699,8 @@ class AgentMemoryStoreService extends EntitiesService
     /**
      * The curation after an owner turn: only a root conversation with an id and an account, where the owner was
      * present (a scheduled or background run holds no owner statement, a supervisor checkpoint no owner content), and
-     * never an evaluation run (its owner is simulated). `$async` dispatches {@see AgentMemoryCurateMessage}; otherwise
+     * never an evaluation run (its owner is simulated). A private conversation only with an application codec, a space
+     * (its memories stay in it) and its content unlocked. `$async` dispatches {@see AgentMemoryCurateMessage}; otherwise
      * the curation runs inline.
      *
      * @param AIConversation $conversation
@@ -367,11 +735,20 @@ class AgentMemoryStoreService extends EntitiesService
         if ($conversation->isSupervisorTandem() || !$conversation->isUserPresentRun()) {
             return false;
         }
-        // a private conversation is never harvested into memories (its statements stay in the conversation)
-        /** @var AIConversationContentCodecService $aiConversationContentCodecService */
-        $aiConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
-        if ($aiConversationContentCodecService->isConversationContentPrivate((int)$conversation->id)) {
-            return false;
+        // a private conversation is harvested only into its own space (encoded, never embedded): with an application
+        // codec, a space and its content unlocked
+        $aiConversationContentCodecService = $this->getAIConversationContentCodecService();
+        if ($this->isConversationContentPrivate($conversation)) {
+            if (!$aiConversationContentCodecService->isPrivateContentInUse() || $this->findAgentSpaceIdOfConversation($conversation) === null) {
+                return false;
+            }
+            try {
+                if (!$aiConversationContentCodecService->isConversationContentUnlocked($conversation)) {
+                    return false;
+                }
+            } catch (Throwable) {
+                return false;
+            }
         }
         return (isset($conversation->runSettings) ? ($conversation->runSettings->evalRun ?? null) : null) !== true;
     }
@@ -397,5 +774,120 @@ class AgentMemoryStoreService extends EntitiesService
             );
             return null;
         }
+    }
+
+    /**
+     * Ranks `$candidates` by the words they share with `$searchText` (the search without an embedding): the shared
+     * distinct words of at least {@see MIN_SEARCH_WORD_CHARS} characters, divided by the square root of both word
+     * counts; a memory without a shared word is left out; equal scores newest first. At most `$limit`.
+     *
+     * @param string $searchText
+     * @param AgentMemories $candidates
+     * @param int $limit
+     * @return AgentMemories
+     */
+    public function rankMemoriesBySharedWords(string $searchText, AgentMemories $candidates, int $limit): AgentMemories
+    {
+        $searchWords = $this->collectSearchWords($searchText);
+        $rankedMemories = AgentMemories::newInstance();
+        if ($searchWords === [] || $limit < 1) {
+            return $rankedMemories;
+        }
+        $rankedEntries = [];
+        foreach ($candidates->getElements() as $candidateMemory) {
+            $memoryWords = $this->collectSearchWords((string)($candidateMemory->content ?? ''));
+            if ($memoryWords === []) {
+                continue;
+            }
+            $sharedWordCount = count(array_intersect_key($searchWords, $memoryWords));
+            if ($sharedWordCount === 0) {
+                continue;
+            }
+            // [score, id, memory]: the higher score first, then the newer
+            $rankedEntries[] = [$sharedWordCount / sqrt(count($searchWords) * count($memoryWords)), (int)($candidateMemory->id ?? 0), $candidateMemory];
+        }
+        usort($rankedEntries, static fn (array $entry, array $otherEntry): int => [$otherEntry[0], $otherEntry[1]] <=> [$entry[0], $entry[1]]);
+        foreach (array_slice($rankedEntries, 0, $limit) as $rankedEntry) {
+            $rankedMemory = $rankedEntry[2];
+            $rankedMemories->add($rankedMemory);
+        }
+        return $rankedMemories;
+    }
+
+    /**
+     * The distinct words of a text as the ranking reads them: lower case, split at every character that is no letter
+     * or digit, at least {@see MIN_SEARCH_WORD_CHARS} characters.
+     *
+     * @param string $text
+     * @return array<string, true>
+     */
+    protected function collectSearchWords(string $text): array
+    {
+        $searchWords = [];
+        foreach (preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($text), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $word) {
+            if (mb_strlen($word) >= static::MIN_SEARCH_WORD_CHARS) {
+                $searchWords[$word] = true;
+            }
+        }
+        return $searchWords;
+    }
+
+    /**
+     * The memories of the private conversations of the reader's space a private reader gets beside the open ones: none
+     * when the reader is locked, has no space, or the read is for another space.
+     */
+    protected function findReadableMemoriesOfPrivateConversationsForReader(AIConversation $readingConversation, ?int $agentSpaceId, ?string $memoryType): AgentMemories
+    {
+        $readerAgentSpaceId = $this->findAgentSpaceIdOfConversation($readingConversation);
+        if ($readerAgentSpaceId === null || $agentSpaceId !== $readerAgentSpaceId) {
+            return AgentMemories::newInstance();
+        }
+        try {
+            if (!$this->getAIConversationContentCodecService()->isConversationContentUnlocked($readingConversation)) {
+                return AgentMemories::newInstance();
+            }
+        } catch (Throwable) {
+            return AgentMemories::newInstance();
+        }
+        return $this->findCurrentMemoriesOfPrivateConversationsOfAgentSpace($readerAgentSpaceId, $memoryType);
+    }
+
+    /** Both sets, each memory once, newest first (by id), at most `$limit` (null = all) */
+    protected function mergeMemoriesNewestFirst(AgentMemories $memories, AgentMemories $otherMemories, ?int $limit): AgentMemories
+    {
+        $memoriesById = [];
+        foreach ([$memories, $otherMemories] as $memorySet) {
+            foreach ($memorySet->getElements() as $agentMemory) {
+                $memoriesById[(int)($agentMemory->id ?? 0)] ??= $agentMemory;
+            }
+        }
+        krsort($memoriesById);
+        $mergedMemories = AgentMemories::newInstance();
+        foreach (array_slice($memoriesById, 0, $limit, true) as $agentMemory) {
+            $mergedMemories->add($agentMemory);
+        }
+        return $mergedMemories;
+    }
+
+    /** Whether the conversation's content is private; a failed read of the mark counts as private (fail closed) */
+    protected function isConversationContentPrivate(AIConversation $conversation): bool
+    {
+        try {
+            return $this->getAIConversationContentCodecService()->isConversationContentPrivate($conversation);
+        } catch (Throwable) {
+            return true;
+        }
+    }
+
+    protected function findAgentSpaceIdOfConversation(AIConversation $conversation): ?int
+    {
+        return isset($conversation->agentSpaceId) && $conversation->agentSpaceId ? (int)$conversation->agentSpaceId : null;
+    }
+
+    protected function getAIConversationContentCodecService(): AIConversationContentCodecService
+    {
+        /** @var AIConversationContentCodecService $aiConversationContentCodecService */
+        $aiConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        return $aiConversationContentCodecService;
     }
 }

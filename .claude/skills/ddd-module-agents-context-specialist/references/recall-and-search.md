@@ -16,7 +16,7 @@ shape; retrieval, fusion, rerank and excerpting are shared.
 | `searchWithinConversation()` | one conversation, optionally a turn range (`RecallTurnRange::resolveFromPhrasing()` turns "at the beginning" into an index window — a filter, not a boost) |
 | `searchAcrossConversations()` | every conversation of one account, at most `MAX_HITS_PER_CONVERSATION` (2) hits per conversation |
 | `searchAcrossConversationsGrouped()` | the same, grouped per conversation with its stored summary as title (`AIConversationSearchGroup`) |
-| `searchMemory()` | the host's memories through `AgentMemoriesService::findSimilarMemories()` (none by default) |
+| `searchMemory()` | the host's memories through `AgentMemoriesService::findSimilarMemories()` (none by default); takes no conversation: for a private conversation call `AgentMemoriesService::findSimilarMemoriesReadByConversation()` (private-conversations.md, section "Memories") |
 
 The unit of a hit is always a MESSAGE (`SemanticSearchHit`); a compaction summary is never returned.
 

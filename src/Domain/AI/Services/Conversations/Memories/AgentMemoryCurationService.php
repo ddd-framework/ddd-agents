@@ -36,7 +36,10 @@ use Throwable;
  * signal, so the agent asks the owner. The delta counts as harvested afterwards, also when nothing was stored.
  *
  * Scope: a memory about the owner as a person belongs to the account, a memory about the business to the
- * conversation's space (the account level when the conversation has none).
+ * conversation's space (the account level when the conversation has none). A private conversation keeps every memory
+ * in its own space (none without a space): reconciled only against the memories of the private conversations of that
+ * space (found without an embedding), stored encoded with the keyed hash of the space, never embedded; its trace
+ * lines carry counts only.
  */
 class AgentMemoryCurationService extends Service
 {
@@ -63,6 +66,16 @@ class AgentMemoryCurationService extends Service
      */
     public function curateConversation(AIConversation $conversation, bool $async = false): AgentMemoryReconcileResult
     {
+        $isContentPrivate = $this->isConversationContentPrivate($conversation);
+        if ($isContentPrivate) {
+            // a private conversation keeps its memories in its own space: without one nothing is curated; a locked one
+            // is never read (the messages stay for a later harvest)
+            if ($this->findAgentSpaceIdOfConversation($conversation) === null) {
+                $this->aiTrace('memory.curate.skipped', ['conversationId' => $conversation->id ?? null, 'reason' => 'private conversation without a space']);
+                return new AgentMemoryReconcileResult();
+            }
+            $this->getAIConversationContentCodecService()->assertConversationContentUnlocked($conversation);
+        }
         /** @var AIConversationMessagesService $aIConversationMessagesService */
         $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
         $curationWindow = $aIConversationMessagesService->findMemoryCurationWindow($conversation, static::MAX_DELTA_CHARS, static::MAX_CONTEXT_CHARS);
@@ -89,7 +102,8 @@ class AgentMemoryCurationService extends Service
             $this->findLastMessageId($delta),
             $this->findBudgetAccount($conversation),
             $this->findBillingEntity($conversation),
-            $this->findSourceTimezoneIdentifier($conversation, $delta)
+            $this->findSourceTimezoneIdentifier($conversation, $delta),
+            $conversation
         );
         $aIConversationMessagesService->markMessagesIngestedIntoMemory($deltaMessageIds);
 
@@ -118,6 +132,9 @@ class AgentMemoryCurationService extends Service
      * @param Account|null $budgetAccount
      * @param Entity|null $billingEntity
      * @param string|null $sourceTimezoneIdentifier
+     * @param AIConversation|null $sourceConversation The conversation the delta comes from: a private one keeps every
+     *        memory in its space, is reconciled only against the memories of the private conversations of that space
+     *        (found without an embedding), stores them encoded and traces counts only
      * @return AgentMemoryReconcileResult
      */
     public function curateAndApply(
@@ -130,8 +147,10 @@ class AgentMemoryCurationService extends Service
         ?int $fallbackSourceMessageId = null,
         ?Account $budgetAccount = null,
         ?Entity $billingEntity = null,
-        ?string $sourceTimezoneIdentifier = null
+        ?string $sourceTimezoneIdentifier = null,
+        ?AIConversation $sourceConversation = null
     ): AgentMemoryReconcileResult {
+        $isContentPrivate = $sourceConversation !== null && $this->isConversationContentPrivate($sourceConversation);
         /** @var AgentMemoryCurationModelCallsService $agentMemoryCurationModelCallsService */
         $agentMemoryCurationModelCallsService = DDDService::instance()->getService(AgentMemoryCurationModelCallsService::class);
         $sourceTimezone = $sourceTimezoneIdentifier !== null ? new DateTimeZone($sourceTimezoneIdentifier) : null;
@@ -146,14 +165,14 @@ class AgentMemoryCurationService extends Service
             $sourceTimezone
         );
         $candidates = $extractionResult->operations->getOperationsWithContent();
-        $this->aiTrace('memory.curate.extracted', ['candidates' => $this->describeOperations($candidates)]);
+        $this->aiTrace('memory.curate.extracted', ['candidates' => $this->describeOperationsForTrace($candidates, $isContentPrivate)]);
         $agentReconcileResult = new AgentMemoryReconcileResult();
         $agentReconcileResult->modelCalls->appendModelCalls($extractionResult->modelCalls);
         if ($candidates->count() === 0) {
             return $agentReconcileResult;
         }
 
-        $orderedNeighbours = $this->retrieveNeighbours($candidates, $accountId, $agentSpaceId);
+        $orderedNeighbours = $this->retrieveNeighbours($candidates, $accountId, $agentSpaceId, $sourceConversation);
         $reconciliationResult = $agentMemoryCurationModelCallsService->reconcileCandidatesRoutingByResolution(
             $candidates,
             $orderedNeighbours,
@@ -166,7 +185,7 @@ class AgentMemoryCurationService extends Service
         $agentReconcileResult->modelCalls->appendModelCalls($reconciliationResult->modelCalls);
         $agentReconcileResult->operations = $reconciliationResult->operations;
         $agentReconcileResult->orderedNeighbours = $orderedNeighbours;
-        $this->aiTrace('memory.curate.reconciled', ['operations' => $this->describeOperations($reconciliationResult->operations)]);
+        $this->aiTrace('memory.curate.reconciled', ['operations' => $this->describeOperationsForTrace($reconciliationResult->operations, $isContentPrivate)]);
 
         $deltaMessagesById = [];
         foreach ($delta->getElements() as $deltaMessage) {
@@ -192,7 +211,8 @@ class AgentMemoryCurationService extends Service
                 $sourceMessage !== null && isset($sourceMessage->id) ? (int)$sourceMessage->id : $fallbackSourceMessageId,
                 $agentReconcileResult->applied,
                 $sourceMessage?->getCreatedTime(),
-                $sourceTimezoneIdentifier
+                $sourceTimezoneIdentifier,
+                $sourceConversation
             );
         }
         $this->aiTrace('memory.curate.applied', [
@@ -215,6 +235,7 @@ class AgentMemoryCurationService extends Service
      * @param AgentMemories $applied Receives what was written
      * @param DateTime|null $sourceInstant
      * @param string|null $sourceTimezone
+     * @param AIConversation|null $sourceConversation
      * @return void
      */
     public function applyOperation(
@@ -225,25 +246,29 @@ class AgentMemoryCurationService extends Service
         ?int $sourceMessageId,
         AgentMemories $applied,
         ?DateTime $sourceInstant = null,
-        ?string $sourceTimezone = null
+        ?string $sourceTimezone = null,
+        ?AIConversation $sourceConversation = null
     ): void {
+        $isContentPrivate = $sourceConversation !== null && $this->isConversationContentPrivate($sourceConversation);
         if ($agentMemoryOperation->operation === AgentMemoryOperation::OPERATION_ADD) {
-            $this->addMemoryFromOperation($agentMemoryOperation, $accountId, $agentSpaceId, $sourceMessageId, $applied, $sourceInstant, $sourceTimezone);
+            $this->addMemoryFromOperation($agentMemoryOperation, $accountId, $agentSpaceId, $sourceMessageId, $applied, $sourceInstant, $sourceTimezone, $sourceConversation);
             return;
         }
         if ($agentMemoryOperation->operation !== AgentMemoryOperation::OPERATION_UPDATE
             && $agentMemoryOperation->operation !== AgentMemoryOperation::OPERATION_INVALIDATE) {
             return;
         }
-        $target = $this->resolveTarget($agentMemoryOperation, $orderedNeighbours, $agentSpaceId);
+        $target = $this->resolveTarget($agentMemoryOperation, $orderedNeighbours, $agentSpaceId, $isContentPrivate);
         if (!$target instanceof AgentMemory || !isset($target->id) || !$this->operationTargetEchoMatches($agentMemoryOperation, $target)) {
-            $this->aiTrace('memory.curate.supersede.fallbackAdd', ['content' => $agentMemoryOperation->content, 'targetRef' => $agentMemoryOperation->targetMemoryRef]);
-            $this->addMemoryFromOperation($agentMemoryOperation, $accountId, $agentSpaceId, $sourceMessageId, $applied, $sourceInstant, $sourceTimezone);
+            $this->aiTrace('memory.curate.supersede.fallbackAdd', $isContentPrivate
+                ? ['targetRef' => $agentMemoryOperation->targetMemoryRef]
+                : ['content' => $agentMemoryOperation->content, 'targetRef' => $agentMemoryOperation->targetMemoryRef]);
+            $this->addMemoryFromOperation($agentMemoryOperation, $accountId, $agentSpaceId, $sourceMessageId, $applied, $sourceInstant, $sourceTimezone, $sourceConversation);
             return;
         }
         $agentMemoryStoreService = $this->getAgentMemoryStoreService();
-        $scopeAgentSpaceId = $this->resolveScopeAgentSpaceId($agentMemoryOperation, $agentSpaceId);
-        $existingSuccessor = $agentMemoryStoreService->findCurrentDuplicateOfContent($accountId, $scopeAgentSpaceId, (string)$agentMemoryOperation->content);
+        $scopeAgentSpaceId = $this->resolveScopeAgentSpaceId($agentMemoryOperation, $agentSpaceId, $isContentPrivate);
+        $existingSuccessor = $this->findCurrentDuplicateOfOperationContent($accountId, $scopeAgentSpaceId, (string)$agentMemoryOperation->content, $sourceConversation);
         if ($existingSuccessor instanceof AgentMemory && isset($existingSuccessor->id)) {
             if ((int)$existingSuccessor->id === (int)$target->id) {
                 return;
@@ -252,11 +277,11 @@ class AgentMemoryCurationService extends Service
             $applied->add($existingSuccessor);
             return;
         }
-        $successor = $this->buildMemory($agentMemoryOperation, $accountId, $agentSpaceId, $sourceMessageId, $sourceInstant, $sourceTimezone);
+        $successor = $this->buildMemory($agentMemoryOperation, $accountId, $agentSpaceId, $sourceMessageId, $sourceInstant, $sourceTimezone, $isContentPrivate);
         if ($agentMemoryOperation->operation === AgentMemoryOperation::OPERATION_UPDATE && isset($target->validFrom)) {
             $successor->validFrom = $target->validFrom;
         }
-        $successor = $agentMemoryStoreService->persistMemory($successor);
+        $successor = $this->persistMemoryOfOperation($successor, $sourceConversation);
         $agentMemoryStoreService->closeValidityWindow((int)$target->id, (int)$successor->id, $successor->validFrom ?? new DateTime('now'));
         $applied->add($successor);
     }
@@ -313,14 +338,19 @@ class AgentMemoryCurationService extends Service
 
     /**
      * The space a memory of this operation belongs to: the conversation's space for a memory about the business, none
-     * for a memory about the owner as a person (account level).
+     * for a memory about the owner as a person (account level). A memory of a private conversation always stays in the
+     * conversation's space, whatever its subject.
      *
      * @param AgentMemoryOperation $agentMemoryOperation
      * @param int|null $agentSpaceId
+     * @param bool $isContentPrivate
      * @return int|null
      */
-    public function resolveScopeAgentSpaceId(AgentMemoryOperation $agentMemoryOperation, ?int $agentSpaceId): ?int
+    public function resolveScopeAgentSpaceId(AgentMemoryOperation $agentMemoryOperation, ?int $agentSpaceId, bool $isContentPrivate = false): ?int
     {
+        if ($isContentPrivate) {
+            return $agentSpaceId;
+        }
         if ($agentSpaceId === null || $agentMemoryOperation->subject === AgentMemory::SUBJECT_USER) {
             return null;
         }
@@ -334,9 +364,10 @@ class AgentMemoryCurationService extends Service
      * @param AgentMemoryOperation $agentMemoryOperation
      * @param AgentMemories $orderedNeighbours
      * @param int|null $agentSpaceId
+     * @param bool $isContentPrivate
      * @return AgentMemory|null
      */
-    public function resolveTarget(AgentMemoryOperation $agentMemoryOperation, AgentMemories $orderedNeighbours, ?int $agentSpaceId): ?AgentMemory
+    public function resolveTarget(AgentMemoryOperation $agentMemoryOperation, AgentMemories $orderedNeighbours, ?int $agentSpaceId, bool $isContentPrivate = false): ?AgentMemory
     {
         if ($agentMemoryOperation->targetMemoryRef === null) {
             return null;
@@ -345,7 +376,7 @@ class AgentMemoryCurationService extends Service
         if (!$target instanceof AgentMemory) {
             return null;
         }
-        $operationBindsToAgentSpace = $this->resolveScopeAgentSpaceId($agentMemoryOperation, $agentSpaceId) !== null;
+        $operationBindsToAgentSpace = $this->resolveScopeAgentSpaceId($agentMemoryOperation, $agentSpaceId, $isContentPrivate) !== null;
         return $target->isAgentSpaceBound() === $operationBindsToAgentSpace ? $target : null;
     }
 
@@ -359,6 +390,7 @@ class AgentMemoryCurationService extends Service
      * @param AgentMemories $applied
      * @param DateTime|null $sourceInstant
      * @param string|null $sourceTimezone
+     * @param AIConversation|null $sourceConversation
      * @return void
      */
     protected function addMemoryFromOperation(
@@ -368,17 +400,37 @@ class AgentMemoryCurationService extends Service
         ?int $sourceMessageId,
         AgentMemories $applied,
         ?DateTime $sourceInstant = null,
-        ?string $sourceTimezone = null
+        ?string $sourceTimezone = null,
+        ?AIConversation $sourceConversation = null
     ): void {
-        $agentMemoryStoreService = $this->getAgentMemoryStoreService();
-        $scopeAgentSpaceId = $this->resolveScopeAgentSpaceId($agentMemoryOperation, $agentSpaceId);
-        if ($agentMemoryStoreService->findCurrentDuplicateOfContent($accountId, $scopeAgentSpaceId, (string)$agentMemoryOperation->content)) {
+        $isContentPrivate = $sourceConversation !== null && $this->isConversationContentPrivate($sourceConversation);
+        $scopeAgentSpaceId = $this->resolveScopeAgentSpaceId($agentMemoryOperation, $agentSpaceId, $isContentPrivate);
+        if ($this->findCurrentDuplicateOfOperationContent($accountId, $scopeAgentSpaceId, (string)$agentMemoryOperation->content, $sourceConversation)) {
             return;
         }
-        $addedMemory = $agentMemoryStoreService->persistMemory(
-            $this->buildMemory($agentMemoryOperation, $accountId, $agentSpaceId, $sourceMessageId, $sourceInstant, $sourceTimezone)
+        $addedMemory = $this->persistMemoryOfOperation(
+            $this->buildMemory($agentMemoryOperation, $accountId, $agentSpaceId, $sourceMessageId, $sourceInstant, $sourceTimezone, $isContentPrivate),
+            $sourceConversation
         );
         $applied->add($addedMemory);
+    }
+
+    /** The current duplicate of an operation's content in its scope (for a private conversation by the keyed hash of the space) */
+    protected function findCurrentDuplicateOfOperationContent(int $accountId, ?int $scopeAgentSpaceId, string $content, ?AIConversation $sourceConversation): ?AgentMemory
+    {
+        $agentMemoryStoreService = $this->getAgentMemoryStoreService();
+        return $sourceConversation !== null
+            ? $agentMemoryStoreService->findCurrentDuplicateOfContentFromConversation($sourceConversation, $accountId, $scopeAgentSpaceId, $content)
+            : $agentMemoryStoreService->findCurrentDuplicateOfContent($accountId, $scopeAgentSpaceId, $content);
+    }
+
+    /** Stores the memory of an operation (for its source conversation: encoded and never embedded when it is private) */
+    protected function persistMemoryOfOperation(AgentMemory $agentMemory, ?AIConversation $sourceConversation): AgentMemory
+    {
+        $agentMemoryStoreService = $this->getAgentMemoryStoreService();
+        return $sourceConversation !== null
+            ? $agentMemoryStoreService->persistMemoryFromConversation($agentMemory, $sourceConversation)
+            : $agentMemoryStoreService->persistMemory($agentMemory);
     }
 
     /**
@@ -390,6 +442,7 @@ class AgentMemoryCurationService extends Service
      * @param int|null $sourceMessageId
      * @param DateTime|null $sourceInstant
      * @param string|null $sourceTimezone
+     * @param bool $isContentPrivate
      * @return AgentMemory
      */
     protected function buildMemory(
@@ -398,7 +451,8 @@ class AgentMemoryCurationService extends Service
         ?int $agentSpaceId,
         ?int $sourceMessageId,
         ?DateTime $sourceInstant = null,
-        ?string $sourceTimezone = null
+        ?string $sourceTimezone = null,
+        bool $isContentPrivate = false
     ): AgentMemory {
         $agentMemory = AgentMemory::newInstance();
         $agentMemory->memoryType = in_array($agentMemoryOperation->memoryType, AgentMemory::MEMORY_TYPES, true)
@@ -411,7 +465,7 @@ class AgentMemoryCurationService extends Service
         $agentMemory->sourceMessageId = $sourceMessageId;
         $agentMemory->sourceInstant = $sourceInstant;
         $agentMemory->sourceTimezone = $sourceTimezone;
-        $agentMemory->anchorToScope($accountId, $this->resolveScopeAgentSpaceId($agentMemoryOperation, $agentSpaceId));
+        $agentMemory->anchorToScope($accountId, $this->resolveScopeAgentSpaceId($agentMemoryOperation, $agentSpaceId, $isContentPrivate));
         return $agentMemory;
     }
 
@@ -420,15 +474,37 @@ class AgentMemoryCurationService extends Service
      * of the scope when a candidate is a directive (a new directive may replace an old one of the same attribute that is
      * not among the nearest). Each memory once, in the order found.
      *
+     * For a private `$sourceConversation` the neighbours are only the memories of the private conversations of its
+     * space, found without an embedding; for an open one never a memory of a private conversation.
+     *
      * @param AgentMemoryOperations $candidates
      * @param int $accountId
      * @param int|null $agentSpaceId
+     * @param AIConversation|null $sourceConversation
      * @return AgentMemories
      */
-    protected function retrieveNeighbours(AgentMemoryOperations $candidates, int $accountId, ?int $agentSpaceId): AgentMemories
+    protected function retrieveNeighbours(AgentMemoryOperations $candidates, int $accountId, ?int $agentSpaceId, ?AIConversation $sourceConversation = null): AgentMemories
     {
         $agentMemoryStoreService = $this->getAgentMemoryStoreService();
         $orderedNeighbours = AgentMemories::newInstance();
+        $isContentPrivate = $sourceConversation !== null && $this->isConversationContentPrivate($sourceConversation);
+        if ($isContentPrivate) {
+            if ($agentSpaceId === null) {
+                return $orderedNeighbours;
+            }
+            foreach ($candidates->getElements() as $candidate) {
+                $similarMemories = $agentMemoryStoreService->findSimilarMemoriesOfPrivateConversationsOfAgentSpace((string)$candidate->content, $agentSpaceId, static::NEIGHBOUR_TOP_K);
+                foreach ($similarMemories->getElements() as $neighbour) {
+                    $orderedNeighbours->add($neighbour);
+                }
+            }
+            if ($candidates->containsMemoryType(AgentMemory::MEMORY_TYPE_DIRECTIVE)) {
+                foreach ($agentMemoryStoreService->findCurrentMemoriesOfPrivateConversationsOfAgentSpace($agentSpaceId, AgentMemory::MEMORY_TYPE_DIRECTIVE)->getElements() as $directive) {
+                    $orderedNeighbours->add($directive);
+                }
+            }
+            return $orderedNeighbours;
+        }
         foreach ($candidates->getElements() as $candidate) {
             $similarMemories = $agentMemoryStoreService->findSimilarMemories((string)$candidate->content, $accountId, $agentSpaceId, static::NEIGHBOUR_TOP_K);
             foreach ($similarMemories->getElements() as $neighbour) {
@@ -436,7 +512,9 @@ class AgentMemoryCurationService extends Service
             }
         }
         if ($candidates->containsMemoryType(AgentMemory::MEMORY_TYPE_DIRECTIVE)) {
-            $currentDirectives = $agentMemoryStoreService->findCurrentMemoriesForScope($accountId, $agentSpaceId, AgentMemory::MEMORY_TYPE_DIRECTIVE);
+            $currentDirectives = $sourceConversation !== null
+                ? $agentMemoryStoreService->findCurrentMemoriesReadByConversation($sourceConversation, $accountId, $agentSpaceId, AgentMemory::MEMORY_TYPE_DIRECTIVE)
+                : $agentMemoryStoreService->findCurrentMemoriesForScope($accountId, $agentSpaceId, AgentMemory::MEMORY_TYPE_DIRECTIVE);
             foreach ($currentDirectives->getElements() as $directive) {
                 $orderedNeighbours->add($directive);
             }
@@ -702,6 +780,34 @@ class AgentMemoryCurationService extends Service
                 . $agentMemoryOperation->subject . ' →ref' . ($agentMemoryOperation->targetMemoryRef ?? '–') . ': ' . $agentMemoryOperation->content;
         }
         return $operationLines;
+    }
+
+    /**
+     * The operations for a trace line: one line each ({@see describeOperations()}), for a private conversation only
+     * their count (no text of it reaches a log).
+     *
+     * @return string[]|int
+     */
+    protected function describeOperationsForTrace(AgentMemoryOperations $agentMemoryOperations, bool $isContentPrivate): array|int
+    {
+        return $isContentPrivate ? $agentMemoryOperations->count() : $this->describeOperations($agentMemoryOperations);
+    }
+
+    /** Whether the conversation's content is private; a failed read of the mark counts as private (fail closed) */
+    protected function isConversationContentPrivate(AIConversation $conversation): bool
+    {
+        try {
+            return $this->getAIConversationContentCodecService()->isConversationContentPrivate($conversation);
+        } catch (Throwable) {
+            return true;
+        }
+    }
+
+    protected function getAIConversationContentCodecService(): AIConversationContentCodecService
+    {
+        /** @var AIConversationContentCodecService $aiConversationContentCodecService */
+        $aiConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        return $aiConversationContentCodecService;
     }
 
     protected function getAgentMemoryStoreService(): AgentMemoryStoreService

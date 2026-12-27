@@ -1,5 +1,46 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Memories of private conversations.** The curation after a turn and the memory tools work for a private conversation,
+  and nothing of it leaves its space: every memory of a private conversation belongs to the conversation's space (a
+  memory about the owner too; a private conversation without a space keeps none), its `content` and `subject` are
+  stored encoded, its `contentHash` is the codec's keyed hash of the space
+  (`AIConversationContentCodecService::calculateMemoryContentKeyHash()`, hook
+  `calculateKeyedHashOfAgentSpaceMemoryContent()`; two private conversations of one space find the same fact as one
+  memory) and it is never embedded (zero vector). Its neighbours in the curation, and the `searchMemory` query of a
+  private conversation, are found without an embedding: a word-overlap ranking over the newest 500 rows
+  (`AgentMemoryStoreService::rankMemoriesBySharedWords()`, `DBAgentMemories::findCurrentMemoriesOfPrivateConversationsOfAgentSpace()`).
+  The curation traces counts only; a locked conversation is skipped by `AgentMemoryCurateHandler` without an attempt
+  or an error, its messages stay for a later harvest; the handler works inside the issues log's private content
+  scope. A later private conversation of the space reads these memories (decoded), an open conversation never does.
+  New reads by a conversation, beside the unchanged port methods (a host store or memories service that overrides
+  those keeps answering while no application codec is in use): `AgentMemoryStoreService::findCurrentMemoriesReadByConversation()`,
+  `findCurrentDirectivesReadByConversation()`, `findSimilarMemoriesReadByConversation()`,
+  `findCurrentDuplicateOfContentFromConversation()`, `persistMemoryFromConversation()`, `isMemoryReadableByConversation()`;
+  `AgentMemoriesService::findStandingDirectivesReadByConversation()`, `findSimilarMemoriesReadByConversation()`. The
+  model input, the reply-language decision, a voice call's briefing and the memory tools use them. The embedding
+  repair skips an encoded text (`rowsOfPrivateConversationsSkipped`, figure `…PrivateSkipped`). Changed signatures (an
+  optional trailing parameter; a subclass that overrides one adds it): `AgentMemoryCurationService::curateAndApply()`,
+  `applyOperation()`, `resolveScopeAgentSpaceId()`, `resolveTarget()`. Skill `ddd-module-agents-context-specialist` ›
+  private-conversations, section "Memories".
+
+### Schema (DDL, apply with the schema diff)
+
+- `AgentMemories.subject` becomes `TEXT` (was VARCHAR(20); default `BUSINESS` kept) and loses its index `idx_subject`: it is stored encoded for a memory of a
+  private conversation. Open conversations work without it; memories of private conversations need it.
+
+### Fixed
+
+- **`remember` and `searchMemory` sent text of a private conversation to the embedding provider** (the memory and the
+  query were embedded). They no longer do.
+- **The standing directives of an open conversation read memories stated in private conversations**
+  (`findCurrentMemoriesForScope()` was not filtered); the open conversation's reads now leave them out, as its memory
+  search already did.
+- `updateMemory` and `forget` of an open conversation no longer reach a memory of a private conversation.
+
 ## 3.33.1 (2026-12-27)
 
 ### Fixed

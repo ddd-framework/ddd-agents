@@ -63,6 +63,7 @@ class AIConversationContentFields
     public const string COMPACTION_NODE_SUMMARY_TEXT = 'AIConversationCompactionNode.summaryText';
     public const string COMPACTION_NODE_PRESERVED_FACTS = 'AIConversationCompactionNode.preservedFacts';
     public const string MEMORY_CONTENT = 'AgentMemory.content';
+    public const string MEMORY_SUBJECT = 'AgentMemory.subject';
     public const string WRITE_TOOL_CALL_ARGUMENTS_SUMMARY = 'AgentWriteToolCall.argumentsSummary';
     public const string WRITE_TOOL_CALL_REASON = 'AgentWriteToolCall.reason';
     public const string CONNECTION_THREAD_MESSAGE_TEXT = 'AgentConnectionThreadMessage.text';
@@ -209,6 +210,7 @@ class AIConversationContentFields
             AIConversationContentField::create(self::COMPACTION_NODE_PRESERVED_FACTS, DBAIConversationCompactionNodeModel::class, 'preservedFacts', 'aiConversationId', true),
             // memories name their source message, not the conversation
             AIConversationContentField::create(self::MEMORY_CONTENT, static::getMemoryModelClassName(), 'content', null),
+            AIConversationContentField::create(self::MEMORY_SUBJECT, static::getMemoryModelClassName(), 'subject', null),
             AIConversationContentField::create(self::WRITE_TOOL_CALL_ARGUMENTS_SUMMARY, DBAgentWriteToolCallModel::class, 'argumentsSummary', 'conversationId'),
             AIConversationContentField::create(self::WRITE_TOOL_CALL_REASON, DBAgentWriteToolCallModel::class, 'reason', 'conversationId'),
             AIConversationContentField::create(self::CONNECTION_THREAD_MESSAGE_TEXT, DBAgentConnectionThreadMessageModel::class, 'text', 'aiConversationId'),

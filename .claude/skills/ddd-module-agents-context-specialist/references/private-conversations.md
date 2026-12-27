@@ -3,7 +3,7 @@
 **Reader:** host developer
 
 Contents: 1. The switch · 2. The codec · 3. Stored form · 4. Which columns · 5. What a private conversation does not get ·
-6. Locked · 7. Errors
+6. Memories · 7. Locked · 8. Errors
 
 A conversation can keep its content private: its texts are stored only through the application's codec (encrypted
 with keys the application holds), nothing is recorded beside the messages, searches and text reports leave it out,
@@ -41,7 +41,11 @@ protected function isContentOfConversationUnlocked(int $conversationId): bool;
 bind it into the ciphertext as additional data. Without an application subclass a private conversation is locked
 (the defaults encrypt nothing and refuse every read and write) — never written in plain text.
 `calculateKeyedHashOfConversationContent()` (protected) is the keyed hash of `calculateContentKeyHash()` for keys built
-from text; `AgentMemoriesService::calculateMemoryContentHash()` is the hook of the memories' duplicate hash.
+from text; `calculateKeyedHashOfAgentSpaceMemoryContent()` (protected) is the keyed hash of
+`AIConversationContentCodecService::calculateMemoryContentKeyHash()`, the duplicate hash of a memory of a private conversation (keyed per space, not per
+conversation, cut to `AIConversationContentCodecService::MEMORY_CONTENT_KEY_HASH_LENGTH` = 32 characters; default
+`Encrypt::calculateKeyedFingerprint('ddd-agents.private-memory-key', <space id>|<normalized text>)`);
+`AgentMemoriesService::calculateMemoryContentHash()` stays the hook of the duplicate hash of every other memory.
 
 Public API the package (and the application's own repositories) use: `isConversationContentPrivate()`,
 `isConversationContentUnlocked()`, `assertConversationContentUnlocked()`, `encodeText()` / `decodeText()`,
@@ -57,11 +61,11 @@ A writer that holds only a message row's id encodes for the row's conversation:
 **What the application does** to use private conversations: (1) the codec subclass above, with the keys in its own
 store; (2) nothing for the package's own tables: their DB repositories pass the codec on every write and read
 through the entity mapping as well (`PrivateConversationContentMappingTrait`, `PrivateConversationContentMappingOverridesTrait`);
-an own repository of another table of conversation text calls the same codec; (3) when memories hold private
-content, a keyed hash in a same-name subclass of `AgentMemoriesService::calculateMemoryContentHash()` (the default is
-the md5 of `AgentMemory::normalizeContentForHash()`; a changed hash makes existing rows no duplicates of new ones until
-they are rewritten); (4) a client that starts private chats sends `isContentPrivate`; (5) the schema diff of 3.33.0
-(nine columns become `TEXT`, below). No setting. Open conversations need none of it.
+an own repository of another table of conversation text calls the same codec; (3) memories of private conversations
+need nothing more: they carry the codec's keyed hash of their space (override `calculateKeyedHashOfAgentSpaceMemoryContent()`
+for a key of the application's own); (4) a client that starts private chats sends `isContentPrivate`; (5) the schema
+diffs of 3.33.0 (nine columns become `TEXT`, below) and of the memories of private conversations
+(`AgentMemories.subject` becomes `TEXT` without an index). No setting. Open conversations need none of it.
 
 In use when the application replaced the codec (`AIConversationContentCodecService::isPrivateContentInUse()`): without
 an application codec the package reads no privacy setting from the database (open conversations pay nothing).
@@ -70,6 +74,7 @@ an application codec the package reads no privacy setting from the database (ope
 `AgentWriteToolCalls.reason`, `AgentConnectionApprovalRequests.summary`, `AgentConnectionActions.outcomeText`,
 `AgentConnectionPermissionChanges.note`, `AIConversationTurnEvents.subject` and `AIConversationFileChanges.mountName`
 are `TEXT` from 3.33.0 (apply the schema diff): an encoded value is longer than the plain text its length rule allows.
+`AgentMemories.subject` is `TEXT` (its index dropped) since memories of private conversations are stored encoded.
 
 ## 3. Stored form
 
@@ -98,7 +103,7 @@ text, tool call, delegation results, request snapshot, task-plan snapshot, clien
 episodic history, working state; turn-event payload; trace summary and payload; background job label, live note and
 outcome; background tool call outcome; step confirmation arguments, lines, texts and result excerpt; file change path,
 previous path, mount name, source address and diff preview; compaction node summary and facts; memory content;
-write-call arguments summary and reason; connection thread message text and files; the gate pass of a background tool
+memory subject (`AIConversationContentFields::MEMORY_SUBJECT`); write-call arguments summary and reason; connection thread message text and files; the gate pass of a background tool
 call (`AgentBackgroundToolCall.gatePass`: the package, the mandate class and binding key stay plain, the gated
 arguments are encoded; a locked conversation still releases the pass from the stored document, without its text);
 the turn-event subject; the task of a voice call; a connection action's outcome text; an approval request's summary,
@@ -118,13 +123,12 @@ plain key.
 
 **Every text, JSON and hash column has a declared role.** The package test `EveryTextColumnHasADeclaredPrivacyRoleTest`
 reads every generated model of the package: a column is a content column above, or it carries a role — control
-(states, kinds, names, ids, tokens, settings), keyed hash, the hash of a file's bytes (`sha256Before`, `sha256After`:
+(states, kinds, names, ids, tokens, settings), keyed hash (also a memory's `contentHash` and the generated `virtualCurrentDedupKey`), the hash of a file's bytes (`sha256Before`, `sha256After`:
 the drive and the sandbox keep it themselves), outside any conversation (connection and space settings, the host's
 chronicle areas), not written for a private conversation, connection activity (the addresses a connection acted on:
 `AgentConnectionActions.target`, `AgentConnectionActionTargets.target`, read by the activity and limit checks), what
 the external channel shows its members (author name, link of a thread message), an owner record that outlives the
-conversation (schedule title, task and done criteria, mandates, goals), the memory store (subject and dedupe key; the
-content is encoded, the hash is the application's, see above), evaluation runs. A column added without a role fails
+conversation (schedule title, task and done criteria, mandates, goals), evaluation runs. A column added without a role fails
 that test: add it to `AIConversationContentFields` (encoded) or give it a role in the test's
 the role list of that test; a role for a column that no longer exists fails too.
 
@@ -133,8 +137,7 @@ the role list of that test; a role for a column that no longer exists fails too.
 No trace events (a voice call's unlinked events are deleted instead of linked; turn events stay, their payload
 encoded), no full request snapshot or retries record (`AIConversation::storesFullRequestSnapshots()` is false whatever
 the retention or run settings say; the slim snapshot of a row is stored encoded), no Argus request journal, no record-change capture, no
-embeddings (messages, compaction nodes), no memory curation (the memory service API for the application keeps
-working), no activity lines, no scorecard, no diff text of a file change, no write-call texts, no prompt cache (base
+embeddings (messages, compaction nodes, memories, the memory search query: section 6), no activity lines, no scorecard, no diff text of a file change, no write-call texts, no prompt cache (base
 prompt, template and space context are built per turn). The client-tool request cache stores encoded values, and the realtime message of a client-tool request carries no
 arguments (`AgentClientToolRequestsService::PRIVATE_CONTENT_REQUEST_PAYLOAD_JSON`): the client reads the request
 from its run-state read, which decodes it. The conversation's summary never reaches another conversation's episodic
@@ -143,12 +146,56 @@ history. The reads a host's day context uses (`AIConversationsService::findConve
 puts their titles into another conversation's prompt leaves them out with `AIConversation::isContentPrivate()`. The conversation list keeps the owner's private conversations; a search by text in it
 never answers from one. The space move preview reads a private conversation's file widgets decoded, page by page
 (`AgentSpaceMovePreviewsService::PRIVATE_CONVERSATION_MAX_MESSAGE_PAGES_READ`).
-Searches leave it out (recall, keyword and vector searches, the package's memory search, inspect); text reports leave
+Searches leave it out (recall, keyword and vector searches, the memory search of every other conversation, inspect); text reports leave
 it out (quality findings: `AgentConversationPopulationScope::buildMembershipConditionSql()` with
 `$excludesPrivateConversations`); counts, costs and usage keep it. `DBAIConversations::buildIsContentPrivatePredicate()`
 is the SQL mark of a private conversation.
 
-## 6. Locked
+## 6. Memories
+
+A private conversation keeps memories (the curation after a turn and the memory tools), and nothing of them leaves
+its space:
+
+- **Scope.** Every memory of a private conversation belongs to the conversation's space, a memory about the owner as a
+  person too (`AgentMemoryCurationService::resolveScopeAgentSpaceId()` with `$isContentPrivate`). A private conversation
+  without a space keeps none: it is not curated, `remember` answers `AgentMemoryMCPPackage::PRIVATE_CONVERSATION_WITHOUT_SPACE_MESSAGE`.
+- **Curation.** `AgentMemoryStoreService::isConversationCuratable()` takes a private conversation while an application
+  codec is in use, it has a space and its content is unlocked. `AgentMemoryCurateHandler` skips a locked one without an
+  attempt counted or an error (the messages stay not ingested; the next harvest takes them) and works inside the
+  issues log's private content scope (errors with class and place only). The neighbours are only the memories of the
+  private conversations of the same space (`AgentMemoryStoreService::findSimilarMemoriesOfPrivateConversationsOfAgentSpace()`,
+  `AgentMemoryStoreService::findCurrentMemoriesOfPrivateConversationsOfAgentSpace()`), found without an embedding. The trace lines carry counts
+  only (`memory.curate.extracted` `{"candidates":n}`, `memory.curate.reconciled` `{"operations":n}`, no content).
+- **Stored form.** `content` and `subject` are encoded for the conversation of the source message (the repository's
+  mapping); `contentHash` is `AgentMemoryStoreService::calculatePrivateMemoryContentHash()` (the codec's keyed hash of the
+  space), so two private conversations of one space find the same fact as one memory
+  (`AgentMemoryStoreService::findCurrentDuplicateOfContentFromConversation()`); the embedding is the zero vector (no text reaches an embedding
+  provider; the embedding repair skips an encoded text and counts it,
+  `AIConversationEmbeddingsRepairTableReport::$rowsOfPrivateConversationsSkipped`).
+  `AgentMemoryStoreService::persistMemoryFromConversation()` refuses a memory whose source message is no stored message
+  of the conversation (it could not be encoded), one without a space, and writes nothing while the conversation is
+  locked (`AIConversationContentLockedException`). An edit of such a memory (`persistMemory()` of a row whose source
+  message is private) stays private.
+- **Who reads them.** The reads by a conversation (`AgentMemoryStoreService::findCurrentMemoriesReadByConversation()`,
+  `AgentMemoryStoreService::findCurrentDirectivesReadByConversation()`,
+  `AgentMemoryStoreService::findSimilarMemoriesReadByConversation()`;
+  `AgentMemoriesService::findStandingDirectivesReadByConversation()` and `findSimilarMemoriesReadByConversation()`): an
+  open conversation never reads a memory of a private one, its standing directives included; a private conversation
+  reads the open memories of its scope and, decoded, those of the private conversations of its own space (the newest
+  `AgentMemoryStoreService::PRIVATE_SEARCH_CANDIDATE_ROWS`; a row read empty while its conversation is locked is left
+  out; none while the reader is locked). The model input, the reply-language decision, a voice call's briefing and the
+  memory tools pass the reading conversation. `updateMemory` and `forget` of an open conversation do not reach a memory
+  of a private one (`AgentMemoryStoreService::isMemoryReadableByConversation()`).
+- **The search of a private conversation** (`searchMemory`) never embeds the query: the memories it reads are ranked by
+  their shared words (`AgentMemoryStoreService::rankMemoriesBySharedWords()`, words of at least
+  `AgentMemoryStoreService::MIN_SEARCH_WORD_CHARS` characters).
+- **Without a reading conversation** (the application's own reads, `findCurrentMemoriesForScope()`, a tool call over
+  HTTP) every memory of the scope is read as before, decoded under the rights. Without an application codec and for an
+  open conversation the reads by a conversation are the old reads (a host store that overrides them keeps answering).
+  `SemanticSearchService::searchMemory()` takes no conversation: a host that calls it for a private conversation calls
+  `AgentMemoriesService::findSimilarMemoriesReadByConversation()` instead.
+
+## 7. Locked
 
 `AIConversationContentLockedException` (no 5xx, never shown in the chat; `AIConversationContentLockedException::forConversation()`,
 `AIConversationContentLockedException::$conversationId`). A locked conversation is not claimed; a run that meets the
@@ -162,7 +209,7 @@ outcome of a locked conversation (null). The symptom: `IDLE`, an owner message u
 `resumeAttempts` unchanged, no `turnEnd` and no error row; the owed-turn pass drives it once the application reports
 the content unlocked. A write that cannot be encoded is not made in plain text.
 
-## 7. Errors
+## 8. Errors
 
 Work on a private conversation runs inside the issues log's private content scope (mgamadeus/ddd 4.15:
 `IssuesLogService::runInPrivateContentScope()`, `markPrivateContentThrowable()`): an error is logged with its class

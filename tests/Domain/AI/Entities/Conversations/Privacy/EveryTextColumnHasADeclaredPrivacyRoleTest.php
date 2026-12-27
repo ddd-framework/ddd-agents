@@ -38,9 +38,6 @@ class EveryTextColumnHasADeclaredPrivacyRoleTest extends TestCase
     /** A record of the owner that outlives the conversation (schedule, mandate, goal): it is run and checked later */
     public const string ROLE_OWNER_RECORD = 'owner record';
 
-    /** The memory store: protected memories of private conversations follow in their own release */
-    public const string ROLE_MEMORY_STORE = 'memory store';
-
     /** Evaluation runs (fixture conversations, no owner's content) */
     public const string ROLE_EVALUATION = 'evaluation';
 
@@ -152,7 +149,7 @@ class EveryTextColumnHasADeclaredPrivacyRoleTest extends TestCase
             ], self::ROLE_OWNER_RECORD),
             'AgentMemories' => [
                 'memoryType' => $control, 'source' => $control, 'scopeKey' => $control, 'sourceTimezone' => $control,
-                'subject' => self::ROLE_MEMORY_STORE, 'contentHash' => self::ROLE_MEMORY_STORE, 'virtualCurrentDedupKey' => self::ROLE_MEMORY_STORE,
+                'contentHash' => self::ROLE_KEYED_HASH, 'virtualCurrentDedupKey' => self::ROLE_KEYED_HASH,
             ],
             'AgentRuntimeSettingChanges' => array_fill_keys(['environment', 'settingName', 'oldValue', 'newValue'], $outside),
             'AgentRuntimeSettings' => array_fill_keys(['environment', 'defaultModelName', 'defaultReasoningEffort', 'reasoningEffortCeiling'], $outside),

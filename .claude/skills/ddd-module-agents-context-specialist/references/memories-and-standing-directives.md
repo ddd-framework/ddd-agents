@@ -40,6 +40,12 @@ searched on demand.
 
 `$agentSpace` null means the account-wide entries only, never those of the account's spaces.
 
+The core itself calls the conversation-aware variants, `AgentMemoriesService::findStandingDirectivesReadByConversation()`
+(the model input, the reply-language decision, a voice call's briefing) and
+`AgentMemoriesService::findSimilarMemoriesReadByConversation()` (the memory tools): for an open conversation and
+without an application codec they answer what the methods above answer (a host override of those keeps working);
+an open conversation never reads a memory of a private one (private-conversations.md, section "Memories").
+
 ## 3. Standing directives in the model input
 
 - `AgentStandingDirectives::$directivesBlock` is appended as the MEMORY_DIRECTIVES segment exactly as returned, after
@@ -117,11 +123,11 @@ search falls back to a text match, and the embedding repair re-embeds the rows o
 | `accountId` | account level: the owning account and its read-rights anchor; a memory of a space: who stated it (provenance only, never a filter; may be empty = author unknown) |
 | `agentSpaceId` | the space of a memory about the business; empty = account level (a memory about the owner as a person, or one said without a space) |
 | `memoryType` | `DIRECTIVE` (injected into every conversation of its scope), `FACT`, `SOLUTION` (searched on demand) |
-| `subject` | `USER` (about the owner as a person → account level) or `BUSINESS` (→ the conversation's space) |
+| `subject` | `USER` (about the owner as a person → account level) or `BUSINESS` (→ the conversation's space); `TEXT`, stored encoded for a memory of a private conversation |
 | `content`, `embedding` | the text (at most 1000 characters) and its vector (1536 dimensions; the zero vector when none was generated) |
 | `source` | `USER_STATED`, `AGENT_INFERRED`, `ADMIN_CONFIG`, `USER_MANUAL` |
 | `validFrom`, `validTo`, `invalidatedAt`, `supersededByMemoryId` | bitemporal: a newer value closes the old row, nothing is deleted |
-| `contentHash`, `scopeKey`, generated `virtualCurrentDedupKey` (unique) | at most one current row per scope (`s:<space>` / `a:<account>`) and content; the hash is `AgentMemoriesService::calculateMemoryContentHash()` (default the md5 of `AgentMemory::normalizeContentForHash()`; a host with private content overrides it with a keyed hash, private-conversations.md) |
+| `contentHash`, `scopeKey`, generated `virtualCurrentDedupKey` (unique) | at most one current row per scope (`s:<space>` / `a:<account>`) and content; the hash is `AgentMemoriesService::calculateMemoryContentHash()` (default the md5 of `AgentMemory::normalizeContentForHash()`); a memory of a private conversation carries the keyed hash of its space (`AgentMemoryStoreService::calculatePrivateMemoryContentHash()`, private-conversations.md) |
 | `sourceMessageId`, `sourceInstant`, `sourceTimezone` | where and when the memory was said |
 
 Memories outlive the conversation they came from: the owner's delete is soft (`AIConversation::$deletedAt`), so
@@ -175,8 +181,8 @@ rule of `keepOnlyMemoriesFitForConversationSpaceId()`).
 
 **Curation** (`AgentMemoryCurationService`, model calls in `AgentMemoryCurationModelCallsService`): after an owner turn
 of a conversation where the owner was present (never a scheduled, background, delegated, supervisor or evaluation run,
-never a private conversation: `AgentMemoryStoreService::isConversationCuratable()` is false and a queued harvest
-message is dropped),
+a private conversation only into its own space, encoded and without an embedding: private-conversations.md, section
+"Memories"),
 `AgentMemoryCurateMessage` (compaction transport) harvests the new owner messages since the last harvest:
 
 1. **Extraction** (`ArgusAgentMemoryExtraction`, prompt `AI.Memory.Extract`): candidate memories of the new messages,
@@ -226,7 +232,9 @@ pass that throws `AgentMemoryCurationUnavailableException` (no answer after the 
 
 **Tools** (`AgentMemoryMCPPackage`, id `agent.memory`, skill `Agent.Memory`, bound in the package's default
 `skillPackages.php`): `listMemories`, `searchMemory`, `remember`, `updateMemory`, `forget`. The account is the one the
-call acts for; the space defaults to the conversation's. The three writes declare `MCPToolWritesAgentMemoryOnly`, so a
+call acts for; the space defaults to the conversation's. In a private conversation the tools keep everything in its
+space and never embed (`remember` stores encoded, `searchMemory` ranks by shared words; private-conversations.md,
+section "Memories"). The three writes declare `MCPToolWritesAgentMemoryOnly`, so a
 new directive reaches the running conversation. The package class carries `MCPToolAlwaysLoad`: the five tools load
 with the skill `Agent.Memory` also when a conversation loads tools lazily (`loadToolsOnSkillLoad: false`), and stay
 evictable. The skill's `decisionCriteria` keeps it out of a decision another skill records with its own tool (a
@@ -274,8 +282,10 @@ account-level rows of the account plus every row of that space (whoever stated i
 |---|---|
 | `findCurrentMemoriesForScope()`, `findCurrentDirectivesForScope()` | the current memories / directives of a scope, newest first |
 | `findSimilarMemories()` | the nearest (or text-matching) current memories of a scope |
+| `findCurrentMemoriesReadByConversation()`, `findCurrentDirectivesReadByConversation()`, `findSimilarMemoriesReadByConversation()` | the same reads for a reading conversation: an open one leaves out the memories of private conversations, a private one adds those of its space (decoded, ranked by shared words); for an open conversation without a codec the reads above |
 | `findCurrentDuplicateOfContent()` | the current memory of exactly this scope with the same content, or null |
 | `persistMemory()`, `embedMemory()` | the write of a memory (the curation and the `remember` / `updateMemory` tools) |
+| `findCurrentDuplicateOfContentFromConversation()`, `persistMemoryFromConversation()`, `isMemoryReadableByConversation()` | the duplicate lookup, the write and the read check for a memory stated in a conversation (a private one: its space, encoded, keyed hash, no embedding) |
 | `closeValidityWindow()`, `invalidateMemory()` | close a row for its successor; forget a memory (`forget`) |
 | `find()` | one memory by the host row's id, under the caller's rights |
 | `getEmbeddingRepairTargets()` | the tables the embedding repair covers; [] for none |

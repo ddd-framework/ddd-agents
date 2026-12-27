@@ -128,7 +128,13 @@ class AgentMemory extends Entity implements LlmMarkdownRenderable
     #[Choice(choices: self::MEMORY_TYPES)]
     public string $memoryType = self::MEMORY_TYPE_FACT;
 
-    /** @var string Whether the memory is about the owner as a person (USER) or about the business (BUSINESS) */
+    /**
+     * @var string Whether the memory is about the owner as a person (USER) or about the business (BUSINESS). A content
+     * column: stored encoded for a memory of a private conversation (hence TEXT; the choice applies to the plain value),
+     * never filtered on, so without an index
+     */
+    #[DatabaseColumn(sqlType: DatabaseColumn::SQL_TYPE_TEXT)]
+    #[DatabaseIndex(indexType: DatabaseIndex::TYPE_NONE)]
     #[Length(max: 20)]
     #[Choice(choices: [self::SUBJECT_USER, self::SUBJECT_BUSINESS])]
     public string $subject = self::SUBJECT_BUSINESS;
@@ -148,7 +154,11 @@ class AgentMemory extends Entity implements LlmMarkdownRenderable
     #[Choice(choices: [self::SOURCE_USER_STATED, self::SOURCE_AGENT_INFERRED, self::SOURCE_ADMIN_CONFIG, self::SOURCE_USER_MANUAL])]
     public string $source = self::SOURCE_USER_STATED;
 
-    /** @var string|null md5 of the normalized content ({@see hashForContent()}): the exact-duplicate check before any model call */
+    /**
+     * @var string|null md5 of the normalized content ({@see hashForContent()}): the exact-duplicate check before any
+     * model call. For a memory of a private conversation the keyed hash of its space
+     * ({@see \DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService::calculateMemoryContentKeyHash()})
+     */
     #[Length(max: 32)]
     public ?string $contentHash = null;
 

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace DDD\Presentation\Mcp\Client\Agents;
 
 use DDD\Domain\AI\Entities\AgentSpaces\AgentSpace;
+use DDD\Domain\AI\Entities\Conversations\AIConversation;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Entities\Conversations\Agent\AgentToolCallProvenance;
 use DDD\Domain\AI\Entities\Conversations\Memories\AgentMemory;
 use DDD\Domain\AI\Entities\Conversations\Entitlements\AgentAccountRights;
@@ -34,6 +36,7 @@ use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentMemoryRememberRequestDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentMemorySearchRequestDto;
 use DDD\Presentation\Mcp\Client\Agents\Dtos\AgentMemoryUpdateRequestDto;
 use DDD\Domain\AI\Entities\MCPPackages\MCPToolReturnsTrustedContent;
+use Throwable;
 
 /**
  * The tools of the package's memory store: recall (list everything, or search a topic), store, correct and forget a
@@ -65,6 +68,9 @@ class AgentMemoryMCPPackage extends MCPPackage
     /** @var string The refusal of a direct call while the memory store is switched off */
     public const string MEMORY_STORE_OFF_MESSAGE = 'The memory store is not switched on in this installation: nothing can be remembered or recalled.';
 
+    /** @var string The refusal of `remember` in a private conversation without a space */
+    public const string PRIVATE_CONVERSATION_WITHOUT_SPACE_MESSAGE = 'This private conversation belongs to no space: its memories stay in the conversation, nothing is stored.';
+
     public static function isAvailable(): bool
     {
         return AgentMemoriesService::isMemoryStoreEnabled();
@@ -92,13 +98,15 @@ class AgentMemoryMCPPackage extends MCPPackage
         if (trim($requestDto->query) === '') {
             throw new BadRequestException('searchMemory needs a query — for everything that is stored call listMemories.');
         }
-        return AgentMemoriesMcpResponseDto::forMemories($this->keepOnlyMemoriesFitForCallingConversation($agentMemoryStoreService->findSimilarMemories(
-            $requestDto->query,
-            (int)$actingAccount->id,
-            $this->findAgentSpaceIdOfCall($requestDto->agentSpaceId, $callProvenance),
-            $this->clampLimit($requestDto->limit, static::DEFAULT_SEARCH_LIMIT, static::MAX_SEARCH_LIMIT),
-            $this->normalizeMemoryType($requestDto->memoryType)
-        ), $callProvenance));
+        $searchedAgentSpaceId = $this->findAgentSpaceIdOfCall($requestDto->agentSpaceId, $callProvenance);
+        $searchLimit = $this->clampLimit($requestDto->limit, static::DEFAULT_SEARCH_LIMIT, static::MAX_SEARCH_LIMIT);
+        $searchedMemoryType = $this->normalizeMemoryType($requestDto->memoryType);
+        $callingConversation = $callProvenance->conversation;
+        // in a conversation: what it may read (a private one is searched without an embedding of the query)
+        $similarMemories = $callingConversation !== null
+            ? $agentMemoryStoreService->findSimilarMemoriesReadByConversation($callingConversation, $requestDto->query, (int)$actingAccount->id, $searchedAgentSpaceId, $searchLimit, $searchedMemoryType)
+            : $agentMemoryStoreService->findSimilarMemories($requestDto->query, (int)$actingAccount->id, $searchedAgentSpaceId, $searchLimit, $searchedMemoryType);
+        return AgentMemoriesMcpResponseDto::forMemories($this->keepOnlyMemoriesFitForCallingConversation($similarMemories, $callProvenance));
     }
 
     /**
@@ -120,12 +128,14 @@ class AgentMemoryMCPPackage extends MCPPackage
     ): AgentMemoriesMcpResponseDto {
         $this->requireMemoryStoreEnabled();
         $actingAccount = $this->requireActingAccount($callProvenance);
-        return AgentMemoriesMcpResponseDto::forMemories($this->keepOnlyMemoriesFitForCallingConversation($agentMemoryStoreService->findCurrentMemoriesForScope(
-            (int)$actingAccount->id,
-            $this->findAgentSpaceIdOfCall($requestDto->agentSpaceId, $callProvenance),
-            $this->normalizeMemoryType($requestDto->memoryType),
-            $this->clampLimit($requestDto->limit, static::DEFAULT_LIST_LIMIT, static::MAX_LIST_LIMIT)
-        ), $callProvenance));
+        $listedAgentSpaceId = $this->findAgentSpaceIdOfCall($requestDto->agentSpaceId, $callProvenance);
+        $listedMemoryType = $this->normalizeMemoryType($requestDto->memoryType);
+        $listLimit = $this->clampLimit($requestDto->limit, static::DEFAULT_LIST_LIMIT, static::MAX_LIST_LIMIT);
+        $callingConversation = $callProvenance->conversation;
+        $currentMemories = $callingConversation !== null
+            ? $agentMemoryStoreService->findCurrentMemoriesReadByConversation($callingConversation, (int)$actingAccount->id, $listedAgentSpaceId, $listedMemoryType, $listLimit)
+            : $agentMemoryStoreService->findCurrentMemoriesForScope((int)$actingAccount->id, $listedAgentSpaceId, $listedMemoryType, $listLimit);
+        return AgentMemoriesMcpResponseDto::forMemories($this->keepOnlyMemoriesFitForCallingConversation($currentMemories, $callProvenance));
     }
 
     /**
@@ -162,6 +172,20 @@ class AgentMemoryMCPPackage extends MCPPackage
             ? AgentMemory::SUBJECT_USER
             : AgentMemory::SUBJECT_BUSINESS;
         $agentMemory->stampSourceFrom($callProvenance);
+        $callingConversation = $callProvenance->conversation;
+        if ($callingConversation !== null && $this->isConversationContentPrivate($callingConversation)) {
+            // a private conversation keeps every memory in its own space (encoded, never embedded)
+            $conversationAgentSpaceId = isset($callingConversation->agentSpaceId) && $callingConversation->agentSpaceId ? (int)$callingConversation->agentSpaceId : null;
+            if ($conversationAgentSpaceId === null) {
+                throw new BadRequestException(static::PRIVATE_CONVERSATION_WITHOUT_SPACE_MESSAGE);
+            }
+            $agentMemory->anchorToScope((int)$actingAccount->id, $conversationAgentSpaceId);
+            $existingDuplicate = $agentMemoryStoreService->findCurrentDuplicateOfContentFromConversation($callingConversation, $agentMemory->accountId, $agentMemory->agentSpaceId, $agentMemory->content);
+            if ($existingDuplicate instanceof AgentMemory) {
+                return AgentMemoriesMcpResponseDto::forOneMemory($existingDuplicate, 'Already remembered.');
+            }
+            return AgentMemoriesMcpResponseDto::forOneMemory($agentMemoryStoreService->persistMemoryFromConversation($agentMemory, $callingConversation), 'Remembered.');
+        }
         $agentMemory->anchorToScope(
             (int)$actingAccount->id,
             $agentMemory->subject === AgentMemory::SUBJECT_USER ? null : $this->findAgentSpaceIdOfCall($requestDto->agentSpaceId, $callProvenance)
@@ -191,7 +215,9 @@ class AgentMemoryMCPPackage extends MCPPackage
         $this->requireMemoryStoreEnabled();
         $this->requireActingAccount($callProvenance);
         $agentMemory = $agentMemoryStoreService->find((int)$requestDto->memoryId);
-        if (!$agentMemory instanceof AgentMemory || !$agentMemory->isCurrentlyValid()) {
+        if (!$agentMemory instanceof AgentMemory || !$agentMemory->isCurrentlyValid()
+            || !$agentMemoryStoreService->isMemoryReadableByConversation($agentMemory, $callProvenance->conversation)
+        ) {
             throw new NotFoundException('No such memory — take the `#<id>` from searchMemory or listMemories.');
         }
         $agentMemory->applyEdit(
@@ -218,11 +244,28 @@ class AgentMemoryMCPPackage extends MCPPackage
     ): AgentMemoriesMcpResponseDto {
         $this->requireMemoryStoreEnabled();
         $this->requireActingAccount($callProvenance);
+        $memoryToForget = $agentMemoryStoreService->find((int)$requestDto->memoryId);
+        if ($memoryToForget instanceof AgentMemory && !$agentMemoryStoreService->isMemoryReadableByConversation($memoryToForget, $callProvenance->conversation)) {
+            // a memory of a private conversation is not this conversation's to forget
+            return AgentMemoriesMcpResponseDto::forNothingToForget();
+        }
         $invalidatedMemory = $agentMemoryStoreService->invalidateMemory((int)$requestDto->memoryId);
         if (!$invalidatedMemory instanceof AgentMemory) {
             return AgentMemoriesMcpResponseDto::forNothingToForget();
         }
         return AgentMemoriesMcpResponseDto::forOneMemory($invalidatedMemory, 'Forgotten (kept as history, no longer recalled).');
+    }
+
+    /** Whether the calling conversation's content is private; a failed read of the mark counts as private (fail closed) */
+    protected function isConversationContentPrivate(AIConversation $conversation): bool
+    {
+        /** @var AIConversationContentCodecService $aiConversationContentCodecService */
+        $aiConversationContentCodecService = DDDService::instance()->getService(AIConversationContentCodecService::class);
+        try {
+            return $aiConversationContentCodecService->isConversationContentPrivate($conversation);
+        } catch (Throwable) {
+            return true;
+        }
     }
 
     /**

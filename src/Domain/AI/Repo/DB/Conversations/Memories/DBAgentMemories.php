@@ -42,6 +42,8 @@ class DBAgentMemories extends DBEntitySet
      * @param string|null $memoryType
      * @param int|null $limit
      * @param bool $useEntityRegistryCache
+     * @param bool|null $fromPrivateConversation true: only memories stated in a private conversation, false: none of
+     *        them, null: every memory of the scope (the application's read, as before)
      * @return AgentMemories|null
      * @throws BadRequestException
      * @throws InternalErrorException
@@ -53,12 +55,16 @@ class DBAgentMemories extends DBEntitySet
         ?int $agentSpaceId = null,
         ?string $memoryType = null,
         ?int $limit = null,
-        bool $useEntityRegistryCache = true
+        bool $useEntityRegistryCache = true,
+        ?bool $fromPrivateConversation = null
     ): ?AgentMemories {
         $alias = static::getBaseModelAlias();
         $queryBuilder = static::createQueryBuilder();
         $this->applyScope($queryBuilder, $alias, $accountId, $agentSpaceId);
         $this->applyCurrentValidity($queryBuilder, $alias);
+        if ($fromPrivateConversation !== null) {
+            $this->applyFromPrivateConversation($queryBuilder, $alias, $fromPrivateConversation);
+        }
         $queryBuilder->orderBy("$alias.id", 'DESC');
         if ($memoryType !== null) {
             $queryBuilder->andWhere("$alias.memoryType = :memoryType")->setParameter('memoryType', $memoryType);
@@ -186,18 +192,59 @@ class DBAgentMemories extends DBEntitySet
     }
 
     /**
-     * The package's own memory search leaves out a memory stated in a PRIVATE conversation (its `sourceMessageId` is a
-     * message of a conversation with {@see \DDD\Domain\AI\Entities\Conversations\AIConversation::isContentPrivate()}):
-     * it never answers a search of another conversation. The reads of the current memories of a scope keep them.
+     * The current memories stated in a PRIVATE conversation (their `sourceMessageId` is a message of a conversation
+     * with {@see \DDD\Domain\AI\Entities\Conversations\AIConversation::isContentPrivate()}) of one space, newest first,
+     * at most `$limit`: what a private conversation of that space reads and searches beside the open memories
+     * (searched in PHP, never by an embedding). The inverse of the filter every other read of the package applies.
+     *
+     * @param int $agentSpaceId
+     * @param string|null $memoryType
+     * @param int $limit
+     * @return AgentMemories|null
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function findCurrentMemoriesOfPrivateConversationsOfAgentSpace(int $agentSpaceId, ?string $memoryType = null, int $limit = 500): ?AgentMemories
+    {
+        $alias = static::getBaseModelAlias();
+        $queryBuilder = static::createQueryBuilder();
+        $queryBuilder->andWhere("$alias.agentSpaceId = :privateAgentSpaceId")->setParameter('privateAgentSpaceId', $agentSpaceId);
+        $this->applyCurrentValidity($queryBuilder, $alias);
+        $this->applyFromPrivateConversation($queryBuilder, $alias, true);
+        $queryBuilder->orderBy("$alias.id", 'DESC')->setMaxResults($limit);
+        if ($memoryType !== null) {
+            $queryBuilder->andWhere("$alias.memoryType = :memoryType")->setParameter('memoryType', $memoryType);
+        }
+        return $this->find($queryBuilder, false);
+    }
+
+    /**
+     * The package's own memory search leaves out a memory stated in a PRIVATE conversation: it never answers a search
+     * of another conversation ({@see applyFromPrivateConversation()} with false).
      */
     protected function applyNotFromPrivateConversation(DoctrineQueryBuilder $queryBuilder, string $alias): void
     {
+        $this->applyFromPrivateConversation($queryBuilder, $alias, false);
+    }
+
+    /**
+     * Whether a memory was stated in a PRIVATE conversation (its `sourceMessageId` is a message of a conversation with
+     * {@see \DDD\Domain\AI\Entities\Conversations\AIConversation::isContentPrivate()}): `$fromPrivateConversation`
+     * true keeps only those, false leaves them out (a memory without a source message counts as open).
+     */
+    protected function applyFromPrivateConversation(DoctrineQueryBuilder $queryBuilder, string $alias, bool $fromPrivateConversation): void
+    {
         $messageModelClass = DBAIConversationMessage::BASE_ORM_MODEL;
         $conversationModelClass = DBAIConversation::BASE_ORM_MODEL;
-        $queryBuilder->andWhere(
-            "($alias.sourceMessageId IS NULL OR $alias.sourceMessageId NOT IN (SELECT privateSourceMessage.id FROM {$messageModelClass} privateSourceMessage"
+        $privateSourceMessagesDql = "(SELECT privateSourceMessage.id FROM {$messageModelClass} privateSourceMessage"
             . " WHERE privateSourceMessage.aiConversationId IN (SELECT privateSourceConversation.id FROM {$conversationModelClass} privateSourceConversation WHERE "
-            . DBAIConversations::buildIsContentPrivateDqlCondition('privateSourceConversation') . ')))'
+            . DBAIConversations::buildIsContentPrivateDqlCondition('privateSourceConversation') . '))';
+        $queryBuilder->andWhere(
+            $fromPrivateConversation
+                ? "($alias.sourceMessageId IS NOT NULL AND $alias.sourceMessageId IN {$privateSourceMessagesDql})"
+                : "($alias.sourceMessageId IS NULL OR $alias.sourceMessageId NOT IN {$privateSourceMessagesDql})"
         );
     }
 

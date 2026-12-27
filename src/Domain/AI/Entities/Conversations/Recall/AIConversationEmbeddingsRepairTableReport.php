@@ -9,7 +9,7 @@ use DDD\Domain\Base\Entities\ValueObject;
 /**
  * What one repair run found and did on a table whose rows carry their own text and vector column — the compaction
  * nodes (`summaryText` → `summaryEmbedding`) and the account memories (`content` → `embedding`): the zero-vector rows
- * found, how many were re-embedded, had no text or failed, and the last id scanned (where a resumed run starts).
+ * found, how many were re-embedded, had no text, were skipped as texts of a private conversation or failed, and the last id scanned (where a resumed run starts).
  *
  * @phpstan-consistent-constructor
  */
@@ -31,6 +31,9 @@ class AIConversationEmbeddingsRepairTableReport extends ValueObject
 
     public int $rowsFailed = 0;
 
+    /** @var int Rows whose text is stored encoded (a private conversation): never embedded, left as they are. */
+    public int $rowsOfPrivateConversationsSkipped = 0;
+
     /** @var int The highest id scanned — the `after…Id` option of a resumed run. */
     public int $lastId = 0;
 
@@ -51,6 +54,7 @@ class AIConversationEmbeddingsRepairTableReport extends ValueObject
             $this->figurePrefix . 'Reembedded' => $this->rowsReembedded,
             $this->figurePrefix . 'WithoutText' => $this->rowsWithoutText,
             $this->figurePrefix . 'Failed' => $this->rowsFailed,
+            $this->figurePrefix . 'PrivateSkipped' => $this->rowsOfPrivateConversationsSkipped,
             $this->figurePrefix . 'LastId' => $this->lastId,
         ];
     }

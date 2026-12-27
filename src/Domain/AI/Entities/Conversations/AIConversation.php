@@ -3801,8 +3801,12 @@ class AIConversation extends Entity
             . $this->messages->buildToolCallHistory()->countCompletedToolCallsNamed(
                 MCPToolAttributeCatalog::getToolNamesDeclaringAttribute(MCPToolWritesAgentMemoryOnly::class)
             );
+        if ($this->isContentPrivate()) {
+            // a private conversation reads other memories than an open one: a switch moves the key
+            $memoryDirectivesMemoKey .= '|private';
+        }
         if ($this->memoryDirectivesMemoKey !== $memoryDirectivesMemoKey) {
-            $agentStandingDirectives = $agentMemoriesService->findStandingDirectivesForAgentSpace((int)$this->accountId, $this->agentSpace ?? null);
+            $agentStandingDirectives = $agentMemoriesService->findStandingDirectivesReadByConversation((int)$this->accountId, $this->agentSpace ?? null, $this);
             $this->memoryDirectivesMemoKey = $memoryDirectivesMemoKey;
             $this->memoryDirectivesMemoBlock = $agentStandingDirectives?->directivesBlock;
         }

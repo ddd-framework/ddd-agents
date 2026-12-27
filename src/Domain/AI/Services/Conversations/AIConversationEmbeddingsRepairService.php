@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\AI\Services\Conversations;
 
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\AI\Entities\Conversations\Memories\AgentEmbeddingRepairTarget;
 use DDD\Domain\AI\Entities\Conversations\Memories\AgentEmbeddingZeroVectorRow;
 use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
@@ -279,6 +280,11 @@ class AIConversationEmbeddingsRepairService extends Service
             $text = trim($this->findRowText($agentEmbeddingRepairTarget, $rowId));
             if ($text === '') {
                 $tableReport->rowsWithoutText++;
+                return;
+            }
+            if (AIConversationContentCodecService::isEncodedText($text)) {
+                // a text of a private conversation: never embedded, so it keeps its zero vector
+                $tableReport->rowsOfPrivateConversationsSkipped++;
                 return;
             }
             $this->writeVectorIfStillZero($agentEmbeddingRepairTarget, $rowId, $this->generateEmbeddingForText($text));

@@ -42,6 +42,9 @@ class AIConversationContentCodecService extends Service
     /** @var string The prefix of an encoded text (a version for a later format) */
     public const string STORED_FORM_PREFIX = 'ddd-private:v1:';
 
+    /** @var int The length of the keyed hash of a memory ({@see calculateMemoryContentKeyHash()}): the column holds 32 */
+    public const int MEMORY_CONTENT_KEY_HASH_LENGTH = 32;
+
     /**
      * Whether the conversation's content is private: the setting of a loaded conversation, else one read of its row.
      */
@@ -379,6 +382,26 @@ class AIConversationContentCodecService extends Service
     protected function calculateKeyedHashOfConversationContent(int $conversationId, string $text): string
     {
         return \DDD\Infrastructure\Libs\Encrypt::calculateKeyedFingerprint('ddd-agents.private-content-key', $text);
+    }
+
+    /**
+     * The keyed hash of a memory of a private conversation (its `contentHash`, the dedupe key): keyed per agent space,
+     * not per conversation, so two private conversations of one space find the same fact as one memory. 32 characters
+     * (the column). `$normalizedContent` is {@see \DDD\Domain\AI\Entities\Conversations\Memories\AgentMemory::normalizeContentForHash()}.
+     */
+    public function calculateMemoryContentKeyHash(int $agentSpaceId, string $normalizedContent): string
+    {
+        return substr($this->calculateKeyedHashOfAgentSpaceMemoryContent($agentSpaceId, $normalizedContent), 0, self::MEMORY_CONTENT_KEY_HASH_LENGTH);
+    }
+
+    /**
+     * The application's keyed hash of a memory text of a private conversation of a space (an HMAC with a key of its
+     * own; equal for equal text in one space). Default: the package's fingerprint of the space and the text
+     * ({@see \DDD\Infrastructure\Libs\Encrypt::calculateKeyedFingerprint()}).
+     */
+    protected function calculateKeyedHashOfAgentSpaceMemoryContent(int $agentSpaceId, string $normalizedContent): string
+    {
+        return \DDD\Infrastructure\Libs\Encrypt::calculateKeyedFingerprint('ddd-agents.private-memory-key', $agentSpaceId . '|' . $normalizedContent);
     }
 
     /** Whether a stored text is encoded ({@see STORED_FORM_PREFIX}) */

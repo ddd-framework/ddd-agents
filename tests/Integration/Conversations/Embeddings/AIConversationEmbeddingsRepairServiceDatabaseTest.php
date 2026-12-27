@@ -14,6 +14,7 @@ use DDD\Domain\AI\Repo\DB\Conversations\DBAIConversationModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\DBAIConversationMessageModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Messages\Embeddings\DBAIConversationMessageEmbeddingModel;
 use DDD\Domain\AI\Services\Conversations\AIConversationEmbeddingsRepairService;
+use DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentCodecService;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Domain\Common\Repo\DB\Accounts\DBAccountModel;
 use DDD\Infrastructure\Services\DDDService;
@@ -121,6 +122,23 @@ class AIConversationEmbeddingsRepairServiceDatabaseTest extends DatabaseTestCase
             $secondReport->compactionNodes->rowsReembedded,
             $secondReport->compactionNodes->rowsWithoutText,
         ]);
+    }
+
+    public function testAWritingRunNeverEmbedsAnEncodedTextOfAPrivateConversation(): void
+    {
+        $this->insertCompactionNode(self::NODE_WITH_TEXT_ID, 0, AIConversationContentCodecService::STORED_FORM_PREFIX . 'Y2lwaGVydGV4dA==');
+
+        $report = $this->repairService->repairZeroEmbeddings($this->buildSettings(AIConversationEmbeddingsRepairSettings::TARGET_NODES, dryRun: false));
+
+        self::assertNull($report->runError);
+        self::assertSame([1, 0, 1, 0], [
+            $report->compactionNodes->zeroRowsFound,
+            $report->compactionNodes->rowsReembedded,
+            $report->compactionNodes->rowsOfPrivateConversationsSkipped,
+            $report->compactionNodes->rowsFailed,
+        ]);
+        self::assertSame([], $this->repairService->embeddedTexts, 'no encoded text reaches an embedding provider');
+        self::assertSame(1, $this->countCompactionNodesWithVectorOfOneValue(0.0), 'the node keeps its zero vector');
     }
 
     public function testTheScanStartsAfterTheGivenIdAndReadsOneIdWindowPerQuery(): void
