@@ -60,7 +60,8 @@ trait PrivateConversationContentMappingTrait
             return;
         }
         try {
-            $isContentPrivate = $aiConversationContentCodecService->isConversationContentPrivate($conversation);
+            // a content privacy change that runs for the conversation decides, not the application's answer
+            $isContentPrivate = $aiConversationContentCodecService->resolveContentPrivacyOfConversation($conversation);
         } catch (Throwable $throwable) {
             // fail closed: a text whose conversation's setting cannot be read is not written
             throw new InternalErrorException('The privacy setting of the conversation of a ' . static::class . ' row could not be read; the content is not written: ' . $throwable::class);

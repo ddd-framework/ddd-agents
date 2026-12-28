@@ -100,6 +100,7 @@ src/Symfony/Commands/Agents/**	observability
 src/Testing/Agents/Installation/**	entry
 src/Testing/Agents/Surface/**	observability
 src/Testing/Agents/ComposedView/**	widgets
+src/Testing/Agents/Privacy/**	context
 src/Presentation/Api/Agents/Conversations/Dtos/AIConversationMessageSentPayload*	observability
 config/app/AI/evalOutboundRecipients.php	observability
 config/app/AI/evalSuite.php	observability

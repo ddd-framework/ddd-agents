@@ -357,6 +357,19 @@ class AIConversation extends Entity
         return $this;
     }
 
+    /**
+     * Converts this conversation (a root) and its delegated children to private content or back, inside the caller's
+     * open transaction ({@see \DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentPrivacyChangeService::changeContentPrivacyOfConversation()}).
+     *
+     * @throws \Throwable
+     */
+    public function changeContentPrivacy(bool $makeContentPrivate, bool $areMemoriesConverted = true): \DDD\Domain\AI\Entities\Conversations\Privacy\AIConversationContentPrivacyChangeResult
+    {
+        /** @var \DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentPrivacyChangeService $aiConversationContentPrivacyChangeService */
+        $aiConversationContentPrivacyChangeService = DDDService::instance()->getService(\DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentPrivacyChangeService::class);
+        return $aiConversationContentPrivacyChangeService->changeContentPrivacyOfConversation($this, $makeContentPrivate, $areMemoriesConverted);
+    }
+
     public function getAgentWorkingState(): ?AgentWorkingState
     {
         return isset($this->agentWorkingState) ? $this->agentWorkingState : null;

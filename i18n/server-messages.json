@@ -6,7 +6,8 @@
         "src/Domain/AI/Entities/Conversations/Agent/Decisions/OwnerConsent/StepTexts",
         "src/Domain/AI/Entities/Conversations/Agent/RunReportTexts",
         "src/Presentation/Api/Admin/Quality",
-        "src/Domain/AI/Exceptions/Evals"
+        "src/Domain/AI/Exceptions/Evals",
+        "src/Domain/AI/Exceptions/Conversations/Privacy"
     ],
     "excludedFiles": [],
     "keys": [
@@ -328,6 +329,30 @@
             "hint": "Admin, eval runs screen: a follow-up run of an earlier run was asked with a kind other than the rest (REST) or a repeat (REPEAT); keep the two words.",
             "origins": [
                 "AgentEvalRunRefusalTexts"
+            ]
+        },
+        {
+            "key": "The privacy of a conversation changes only inside an open database transaction of the caller.",
+            "text": "The privacy of a conversation changes only inside an open database transaction of the caller.",
+            "hint": "AI agent chat, error after switching a chat between private and open failed: a programming error of the application, the switch must run inside a database transaction.",
+            "origins": [
+                "AIConversationContentPrivacyChangeRefusedException"
+            ]
+        },
+        {
+            "key": "The privacy of a delegated conversation changes only together with the conversation that delegated it.",
+            "text": "The privacy of a delegated conversation changes only together with the conversation that delegated it.",
+            "hint": "AI agent chat, error after trying to switch a sub-agent's chat between private and open: only the main chat it belongs to can be switched, together with all its sub-agent chats.",
+            "origins": [
+                "AIConversationContentPrivacyChangeRefusedException"
+            ]
+        },
+        {
+            "key": "The privacy of this conversation cannot change while the agent works on it: wait until its turn has ended.",
+            "text": "The privacy of this conversation cannot change while the agent works on it: wait until its turn has ended.",
+            "hint": "AI agent chat, error when the owner switches a chat between private and open while the agent is still working on an answer: the owner should wait until the agent has finished and try again.",
+            "origins": [
+                "AIConversationContentPrivacyChangeRefusedException"
             ]
         },
         {

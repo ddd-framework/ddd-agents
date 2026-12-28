@@ -613,9 +613,63 @@ class AgentActivityLinesService extends Service
     {
         if ($element->kind === AgentActivityLine::KIND_TURN_START) {
             // one sentence for the owner message, whatever the state: the line stays when the turn's first step supersedes it
-            return AgentDatabaseScopeCacheKeys::buildScopedKey('agentActivity:line:' . self::LINE_CACHE_VERSION . ":turnStart:{$element->toolCallMessageId}:{$languageCode}");
+            return static::buildLineCacheKeyOfMessage((int)$element->toolCallMessageId, null, $languageCode);
         }
-        return AgentDatabaseScopeCacheKeys::buildScopedKey('agentActivity:line:' . self::LINE_CACHE_VERSION . ":{$element->toolCallMessageId}:{$element->state}:{$languageCode}");
+        return static::buildLineCacheKeyOfMessage((int)$element->toolCallMessageId, (string)$element->state, $languageCode);
+    }
+
+    /** The cache key of the line of a message row: of a tool step in `$state`, or the turn-start line (`$state` null) */
+    protected static function buildLineCacheKeyOfMessage(int $messageId, ?string $state, string $languageCode): string
+    {
+        if ($state === null) {
+            return AgentDatabaseScopeCacheKeys::buildScopedKey('agentActivity:line:' . self::LINE_CACHE_VERSION . ":turnStart:{$messageId}:{$languageCode}");
+        }
+        return AgentDatabaseScopeCacheKeys::buildScopedKey('agentActivity:line:' . self::LINE_CACHE_VERSION . ":{$messageId}:{$state}:{$languageCode}");
+    }
+
+    /**
+     * Forgets what the shared cache holds of the activity of a root conversation (a conversation made private keeps
+     * none): the narrated line of every message row in every state, the turn feeds of the given turn indexes, the
+     * current-turn pointer, the step generation and the narration marks. Never throws; returns the keys deleted.
+     *
+     * @param int[] $messageIds the message rows of the root and its delegated children
+     * @param int[] $turnInitiatorIndexes the message indexes a turn feed may be keyed by
+     */
+    public function forgetCachedActivityLinesOfRootConversation(int $rootConversationId, array $messageIds, array $turnInitiatorIndexes, string $languageCode): int
+    {
+        $cache = $this->cache();
+        if ($cache === null) {
+            return 0;
+        }
+        $cacheKeys = [
+            AgentActivityTurnFeed::buildCurrentTurnPointerKey($rootConversationId),
+            self::buildNarrationScheduledKey($rootConversationId),
+            self::buildReaderStampKey($rootConversationId),
+        ];
+        foreach ($turnInitiatorIndexes as $turnInitiatorIndex) {
+            $cacheKeys[] = AgentActivityTurnFeed::buildCacheKey($rootConversationId, (int)$turnInitiatorIndex);
+        }
+        $lineStates = [null, AgentActivityLine::STATE_QUEUED, AgentActivityLine::STATE_RUNNING, AgentActivityLine::STATE_FINISHED, AgentActivityLine::STATE_FAILED, AgentActivityLine::STATE_SKIPPED];
+        foreach ($messageIds as $messageId) {
+            foreach ($lineStates as $lineState) {
+                $cacheKeys[] = static::buildLineCacheKeyOfMessage((int)$messageId, $lineState, $languageCode);
+            }
+        }
+        $deletedKeyCount = 0;
+        foreach ($cacheKeys as $cacheKey) {
+            try {
+                $cache->delete($cacheKey);
+                $deletedKeyCount++;
+            } catch (Throwable) {
+                // the entry expires with its lifetime
+            }
+        }
+        try {
+            $cache->deleteCounter(self::buildStepGenerationKey($rootConversationId));
+        } catch (Throwable) {
+            // a cache without counters holds none
+        }
+        return $deletedKeyCount;
     }
 
     /**

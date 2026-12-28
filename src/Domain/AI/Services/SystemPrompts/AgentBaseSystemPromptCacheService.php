@@ -425,6 +425,24 @@ class AgentBaseSystemPromptCacheService extends Service
     }
 
     /**
+     * Forgets the cached base prompt, its template and the space context text of the conversation (a conversation
+     * made private builds them per turn): the entries are shared with the conversations of the same account and space,
+     * which build them again on their next turn. Never throws.
+     */
+    public function forgetCachedPromptsOfConversation(AIConversation $conversation): void
+    {
+        try {
+            $this->deleteCacheValue($this->buildCacheKey($conversation));
+            $this->deleteCacheValue($this->buildTemplateCacheKey($conversation));
+            if ((int)($conversation->agentSpaceId ?? 0) > 0) {
+                $this->deleteCacheValue($this->buildAgentSpaceContextCacheKey($conversation));
+            }
+        } catch (Throwable) {
+            // an entry that cannot be reached expires with its lifetime
+        }
+    }
+
+    /**
      * The cache key of this conversation's base prompt: account, space, plan-dynamics mode, both inputs versions,
      * the prompt files' fingerprint and the build format. A conversation without a space (account level) has 0 in
      * the place of the space id and no inputs version of a space: its prompt is keyed by its account.

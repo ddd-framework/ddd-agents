@@ -266,6 +266,36 @@ class AgentClientToolRequestsService extends Service
     }
 
     /**
+     * Forgets the client-tool requests of a conversation that are still open in its mailbox: the request entries,
+     * their answers and the mailbox messages (a conversation made private keeps no request of an earlier state).
+     * Returns the requests forgotten.
+     *
+     * @param int $accountId the conversation's account (its mailbox)
+     */
+    public function forgetRequestsOfConversation(int $conversationId, int $accountId): int
+    {
+        $sharedCache = $this->getSharedCache();
+        $agentRealtimeAudience = AgentRealtimeAudience::forConversation($accountId, $conversationId);
+        $openMessages = $this->getAgentRealtimeChannelService()->findOpenMessages(
+            $agentRealtimeAudience,
+            AgentUIRealtimeMessageTypeProviderService::MESSAGE_TYPE_CLIENT_TOOL_REQUEST
+        );
+        $forgottenRequestCount = 0;
+        foreach ($openMessages->getElements() as $agentRealtimeMessage) {
+            $requestId = (int)$agentRealtimeMessage->messageKey;
+            $sharedCache?->delete($this->buildRequestKey($requestId));
+            $sharedCache?->delete($this->buildAnswerKey($requestId));
+            $this->getAgentRealtimeChannelService()->clearMessage(
+                $agentRealtimeAudience,
+                AgentUIRealtimeMessageTypeProviderService::MESSAGE_TYPE_CLIENT_TOOL_REQUEST,
+                (string)$requestId
+            );
+            $forgottenRequestCount++;
+        }
+        return $forgottenRequestCount;
+    }
+
+    /**
      * Stores the answer of the client a request was addressed to: set if absent (the first answer wins), until the
      * wait window plus a margin ends. A picture is checked as untrusted client bytes ({@see checkScreenPicture()}).
      *

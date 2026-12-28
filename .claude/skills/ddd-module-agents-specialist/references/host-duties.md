@@ -424,6 +424,16 @@ The package ships no React component for the two widgets (the npm package render
   `APP_SECURITY_ENCRYPTION_SCOPE_HASH_SALT`; without either, storing a private memory throws. No
   setting, no cron line; a locked conversation waits in the owed
   passes until the codec reports it unlocked. Rules: `ddd-module-agents-context-specialist` › private-conversations.
+- **Converting an existing conversation (Unreleased).** Only for a host that lets the owner switch an existing chat:
+  call `AIConversationContentPrivacyChangeService::changeContentPrivacyOfConversation()` once per root, inside the
+  host's own open transaction (refused outside one, while a turn runs, is owed or queued, and for a delegated child).
+  Open → private: bind the conversation as private in the host's store first, then call; private → open: call first
+  (the old key decodes), then remove the binding. After the commit: `eraseStoredDiffsAfterCommit()` with the result,
+  then `VACUUM FULL` (PostgreSQL) / `OPTIMIZE TABLE` (MariaDB) on `getTableNamesToCompact()` of the result. A host that
+  keeps memories of private conversations in its own store passes `$areMemoriesConverted` false; a host with own
+  tables of conversation content converts them in `convertApplicationRecordsOfConversations()` (same-path subclass)
+  and extends the shipped marker test `PrivateConversationConversionMarkerTestCase` with those tables. Rules:
+  `ddd-module-agents-context-specialist` › private-conversations, section 9.
 - **A settled-turn listener's own recovery.** `DDD\Domain\AI\Listeners\Conversations\AIConversationSettledOwnerTurnListener` swallows a throw; a listener
   whose work must not be lost needs a pass of its own (for example in the owed-work command).
 

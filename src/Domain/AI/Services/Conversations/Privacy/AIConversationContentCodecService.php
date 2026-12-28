@@ -39,6 +39,13 @@ class AIConversationContentCodecService extends Service
      */
     protected static array $conversationIdsMadePrivateInThisProcess = [];
 
+    /**
+     * @var array<int, bool> The target state of the conversations whose content privacy is being changed right now
+     *      ({@see enterContentPrivacyChangeOfConversation()}): it wins over {@see isConversationContentPrivate()} for
+     *      every write path of the codec while the change runs. Never serialised, never returned.
+     */
+    protected static array $contentPrivacyTargetsOfChangesInProgress = [];
+
     /** @var string The prefix of an encoded text (a version for a later format) */
     public const string STORED_FORM_PREFIX = 'ddd-private:v1:';
 
@@ -61,6 +68,10 @@ class AIConversationContentCodecService extends Service
 
     public function isConversationContentPrivate(AIConversation|int $conversation): bool
     {
+        $contentPrivacyTarget = static::findContentPrivacyTargetOfChangeInProgress(static::getConversationId($conversation));
+        if ($contentPrivacyTarget !== null) {
+            return $contentPrivacyTarget;
+        }
         // a conversation made private in this process (e.g. by a tool in the middle of a turn) is private for every
         // object of it, also one loaded before the switch
         if (isset(static::$conversationIdsMadePrivateInThisProcess[static::getConversationId($conversation)])) {
@@ -108,12 +119,109 @@ class AIConversationContentCodecService extends Service
     }
 
     /**
+     * Tells the codec the target state of a conversation whose content privacy is being changed
+     * ({@see \DDD\Domain\AI\Services\Conversations\Privacy\AIConversationContentPrivacyChangeService}): until
+     * {@see restoreContentPrivacyChangeOfConversation()} every write path of the codec ({@see resolveContentPrivacyOfConversation()},
+     * the entity mapping of the package's repositories included) follows `$makeContentPrivate`, whatever an
+     * application's {@see isConversationContentPrivate()} answers meanwhile. Returns the target noted before (null =
+     * none), to pass to the restore in `finally`.
+     */
+    public static function enterContentPrivacyChangeOfConversation(int $conversationId, bool $makeContentPrivate): ?bool
+    {
+        $contentPrivacyTargetBefore = static::$contentPrivacyTargetsOfChangesInProgress[$conversationId] ?? null;
+        static::$contentPrivacyTargetsOfChangesInProgress[$conversationId] = $makeContentPrivate;
+        return $contentPrivacyTargetBefore;
+    }
+
+    /** Puts back the target noted before {@see enterContentPrivacyChangeOfConversation()} (null = none) */
+    public static function restoreContentPrivacyChangeOfConversation(int $conversationId, ?bool $contentPrivacyTargetBefore): void
+    {
+        if ($contentPrivacyTargetBefore === null) {
+            unset(static::$contentPrivacyTargetsOfChangesInProgress[$conversationId]);
+            return;
+        }
+        static::$contentPrivacyTargetsOfChangesInProgress[$conversationId] = $contentPrivacyTargetBefore;
+    }
+
+    /** The target state of a content privacy change running now for the conversation; null = no change runs */
+    public static function findContentPrivacyTargetOfChangeInProgress(int $conversationId): ?bool
+    {
+        return static::$contentPrivacyTargetsOfChangesInProgress[$conversationId] ?? null;
+    }
+
+    /**
+     * Whether the content of the conversation is written private now: the target of a content privacy change that
+     * runs for it ({@see enterContentPrivacyChangeOfConversation()}), else {@see isConversationContentPrivate()}. Every
+     * write path of the codec and of the package's entity mapping asks this, so an application that overrides
+     * {@see isConversationContentPrivate()} (and switched its own binding before or after the change) never makes the
+     * change write the wrong form.
+     */
+    public function resolveContentPrivacyOfConversation(AIConversation|int $conversation): bool
+    {
+        return static::findContentPrivacyTargetOfChangeInProgress(static::getConversationId($conversation))
+            ?? $this->isConversationContentPrivate($conversation);
+    }
+
+    /**
+     * Throws {@see AIConversationContentLockedException} unless the application holds the key of the conversation
+     * now, whatever its privacy says: a content privacy change needs the key in both directions (to encode, to
+     * decode).
+     *
+     * @throws AIConversationContentLockedException
+     */
+    public function assertContentKeyOfConversationAvailable(int $conversationId): void
+    {
+        if (!$this->isContentOfConversationUnlocked($conversationId)) {
+            throw AIConversationContentLockedException::forConversation($conversationId);
+        }
+    }
+
+    /**
+     * The stored form of a text of a conversation being made private: encoded, whatever the conversation's privacy
+     * answers now. '' and a stored form of this conversation stay as they are (never encoded twice).
+     *
+     * @throws AIConversationContentLockedException
+     */
+    public function encodeTextForContentPrivacyChange(int $conversationId, string $text, string $contentField): string
+    {
+        if ($text === '' || $this->isStoredFormOfConversation($conversationId, $text, $contentField)) {
+            return $text;
+        }
+        $this->assertContentKeyOfConversationAvailable($conversationId);
+        return self::STORED_FORM_PREFIX . $this->encryptContentOfConversation($conversationId, $text, $contentField);
+    }
+
+    /**
+     * A JSON document (decoded) of a conversation being made private, encoded by the rule of
+     * {@see encodeJsonContent()}, whatever the conversation's privacy answers now; values encoded already stay.
+     *
+     * @throws AIConversationContentLockedException
+     */
+    public function encodeJsonContentForContentPrivacyChange(int $conversationId, mixed $document, string $contentField): mixed
+    {
+        if ($document === null) {
+            return null;
+        }
+        $this->assertContentKeyOfConversationAvailable($conversationId);
+        return $this->encodeJsonContentValue($conversationId, $document, $contentField, AIConversationContentFields::KEY_ROLE_STRUCTURAL, '');
+    }
+
+    /**
+     * The keyed hash a private conversation stores for a key built from text ({@see calculateContentKeyHash()} of a
+     * private conversation), whatever the conversation's privacy answers now.
+     */
+    public function calculateKeyedContentHashForContentPrivacyChange(int $conversationId, string $text): string
+    {
+        return $this->calculateKeyedHashOfConversationContent($conversationId, $text);
+    }
+
+    /**
      * Whether the application can read and write the content of a private conversation now (it holds the key). An
      * open conversation is always unlocked.
      */
     public function isConversationContentUnlocked(AIConversation|int $conversation): bool
     {
-        if (!$this->isConversationContentPrivate($conversation)) {
+        if (!$this->resolveContentPrivacyOfConversation($conversation)) {
             return true;
         }
         return $this->isContentOfConversationUnlocked(static::getConversationId($conversation));
@@ -141,7 +249,7 @@ class AIConversationContentCodecService extends Service
      */
     public function encodeText(AIConversation|int $conversation, ?string $plainText, string $contentField): ?string
     {
-        if ($plainText === null || $plainText === '' || !$this->isConversationContentPrivate($conversation)) {
+        if ($plainText === null || $plainText === '' || !$this->resolveContentPrivacyOfConversation($conversation)) {
             return $plainText;
         }
         $conversationId = static::getConversationId($conversation);
@@ -181,7 +289,7 @@ class AIConversationContentCodecService extends Service
      */
     public function encodeJson(AIConversation|int $conversation, ?string $plainJson, string $contentField): ?string
     {
-        if ($plainJson === null || !$this->isConversationContentPrivate($conversation)) {
+        if ($plainJson === null || !$this->resolveContentPrivacyOfConversation($conversation)) {
             return $plainJson;
         }
         if (static::isEncodedJson($plainJson)) {
@@ -214,7 +322,7 @@ class AIConversationContentCodecService extends Service
      */
     public function encodeJsonContent(AIConversation|int $conversation, mixed $document, string $contentField): mixed
     {
-        if ($document === null || !$this->isConversationContentPrivate($conversation)) {
+        if ($document === null || !$this->resolveContentPrivacyOfConversation($conversation)) {
             return $document;
         }
         $conversationId = static::getConversationId($conversation);
@@ -256,7 +364,7 @@ class AIConversationContentCodecService extends Service
      */
     public function encodeJsonDocument(AIConversation|int $conversation, ?string $plainJson, string $contentField): ?string
     {
-        if ($plainJson === null || !$this->isConversationContentPrivate($conversation)) {
+        if ($plainJson === null || !$this->resolveContentPrivacyOfConversation($conversation)) {
             return $plainJson;
         }
         $document = json_decode($plainJson, false);
@@ -292,7 +400,7 @@ class AIConversationContentCodecService extends Service
      */
     public function encodeJsonPathValue(AIConversation|int $conversation, mixed $value, string $contentField, string $pathKey): mixed
     {
-        if ($value === null || !$this->isConversationContentPrivate($conversation)) {
+        if ($value === null || !$this->resolveContentPrivacyOfConversation($conversation)) {
             return $value;
         }
         return $this->encodeJsonContent($conversation, [$pathKey => $value], $contentField)[$pathKey];
@@ -369,7 +477,7 @@ class AIConversationContentCodecService extends Service
      */
     public function calculateContentKeyHash(AIConversation|int $conversation, string $text, string $fallbackHash): string
     {
-        if (!$this->isConversationContentPrivate($conversation)) {
+        if (!$this->resolveContentPrivacyOfConversation($conversation)) {
             return $fallbackHash;
         }
         return $this->calculateKeyedHashOfConversationContent(static::getConversationId($conversation), $text);

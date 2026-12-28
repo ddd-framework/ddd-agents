@@ -182,6 +182,13 @@ rule of `keepOnlyMemoriesFitForConversationSpaceId()`).
   so a surrounding transaction stays usable. Only two writes at the same moment still meet the violation; the insert
   catches it and answers with the same row. A new memory is written with a strict insert, an edit with an update (an
   edit to content another current memory of the scope holds still throws).
+- **A conversation converted open ↔ private** (`AIConversationContentPrivacyChangeService`): its memories follow by
+  default — content and subject re-encoded or decoded, `contentHash` recalculated (keyed hash of the space private,
+  `AgentMemoriesService::calculateMemoryContentHash()` open), an account-wide memory moved into the conversation's space
+  when it goes private (deleted when the conversation has no space). A current memory whose new key a current memory
+  of its scope holds already is retired, superseded by the holder (the older one stays). A host whose memories of
+  private conversations live in its own store passes `$areMemoriesConverted` false or overrides
+  `convertMemoriesOfConversations()`; private-conversations.md, section 9.
 
 **Curation** (`AgentMemoryCurationService`, model calls in `AgentMemoryCurationModelCallsService`): after an owner turn
 of a conversation where the owner was present (never a scheduled, background, delegated, supervisor or evaluation run,

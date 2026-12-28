@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Converting an existing conversation open ↔ private.**
+  `AIConversationContentPrivacyChangeService::changeContentPrivacyOfConversation(AIConversation $conversation, bool
+  $makeContentPrivate, bool $areMemoriesConverted = true)` (shorthand `AIConversation::changeContentPrivacy()`) brings
+  every content column of `AIConversationContentFields` of a root conversation and of its delegated children
+  (recursively) into the stored form of the new state, value by value, idempotent, in batches. It runs only inside
+  the caller's open transaction and never commits; it locks the conversation rows `FOR UPDATE` and refuses
+  (`AIConversationContentPrivacyChangeRefusedException`, 409, `refusalCode`) outside a transaction, for a delegated
+  child, and while a turn runs, waits for its sub-agents, is queued or owed (an ended run never refuses); without the
+  key it throws `AIConversationContentLockedException`. The keys built from text follow the state (step confirmations'
+  `contentHash` — also in the step's widget —, `targetKey`, `linesHash`; background tool calls' `argumentsHash`; turn
+  events' `eventKey`; connection approval requests' and actions' `contentHash`), and so do the memories of the
+  conversations (content, subject, `contentHash`, dedup collision: the memory that held the key stays, the converted
+  one is retired) unless `$areMemoriesConverted` is false. Going private deletes the trace events, the message
+  embeddings, the compaction-node and memory embeddings (zero vector), write-call texts, diff texts (stored diffs:
+  `eraseStoredDiffsAfterCommit()`), the full request snapshots, raw responses, retry records and record-change
+  captures, and forgets the cached activity lines, prompts and client-tool requests. The result
+  (`AIConversationContentPrivacyChangeResult`) names the tables to compact after the commit (`VACUUM FULL` /
+  `OPTIMIZE TABLE`). Every step is a protected method (host extension points). While the change runs the codec follows
+  the target (`AIConversationContentCodecService::enterContentPrivacyChangeOfConversation()`,
+  `resolveContentPrivacyOfConversation()`), so an application may switch its own binding before (to private) or after
+  (to open) the call. New helpers: `AgentActivityLinesService::forgetCachedActivityLinesOfRootConversation()`,
+  `AgentBaseSystemPromptCacheService::forgetCachedPromptsOfConversation()`,
+  `AgentClientToolRequestsService::forgetRequestsOfConversation()`. Shipped test case for an application's suite:
+  `DDD\Testing\Agents\Privacy\PrivateConversationConversionMarkerTestCase` (a marker in every content column, none
+  left after the conversion).
+
 ## 3.34.1 (2026-12-27)
 
 ### Fixed
