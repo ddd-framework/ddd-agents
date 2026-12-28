@@ -293,7 +293,9 @@ the entity mapping, through the codec's explicit methods
    hash, going open leaves it).
 5. Memories (`convertMemoriesOfConversations()`, below), unless `$areMemoriesConverted` is false.
 6. `convertApplicationRecordsOfConversations()`: the hook for an application's own tables of conversation content
-   (default nothing), then `storeContentPrivacyOfConversations()` writes `contextRetentionSettings.isContentPrivate`
+   (default nothing; a repository replaced at the same path that keeps private content in an own encrypted column
+   is converted here or by the host itself — the package writes its own encoded form into the package columns),
+   then `storeContentPrivacyOfConversations()` writes `contextRetentionSettings.isContentPrivate`
    (true, or removed for open) on every converted conversation.
 
 **Memories ownership.** By default the package converts the memories whose source message belongs to a converted
