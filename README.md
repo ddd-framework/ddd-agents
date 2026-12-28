@@ -90,10 +90,12 @@ section 5.
 **Private conversations.** A conversation started with `isContentPrivate` (or switched with
 `AIConversation::setContentPrivate()`) stores its texts only through the application's codec: a same-name subclass of
 `AIConversationContentCodecService` that encrypts, decrypts and says whether the key is available. Nothing is recorded
-beside its messages (no traces, embeddings, memory curation, activity lines, scorecard, request snapshots, prompt
-cache), searches and text reports leave it out, counts and costs keep it; without a key it is locked and skipped,
-never written in plain text. Open conversations are unchanged. Details: the context skill, reference "Private
-conversations".
+beside its messages (no traces, embeddings, activity lines, scorecard, request snapshots, prompt cache; its memories
+stay in its space, encoded), searches and text reports leave it out, counts and costs keep it; without a key it is
+locked and skipped, never written in plain text. Open conversations are unchanged. The switch changes what is written
+from then on; an existing conversation's stored rows are converted open ↔ private, inside the caller's transaction, by
+`AIConversationContentPrivacyChangeService::changeContentPrivacyOfConversation()` (since 3.35.0). Details: the context
+skill, reference "Private conversations".
 
 ## Rights, tool texts and names a host sets by config
 

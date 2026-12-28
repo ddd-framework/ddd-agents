@@ -224,7 +224,7 @@ and place only, also when it is logged later.
 
 ## 9. Converting an existing conversation
 
-`AIConversationContentPrivacyChangeService::changeContentPrivacyOfConversation(AIConversation $conversation, bool
+Since 3.35.0. `AIConversationContentPrivacyChangeService::changeContentPrivacyOfConversation(AIConversation $conversation, bool
 $makeContentPrivate, bool $areMemoriesConverted = true)` (shorthand `AIConversation::changeContentPrivacy()`) brings
 every stored text of a root conversation and of its delegated children (found recursively through
 `delegatedFromMessageId`) into the form of the new state, and returns an `AIConversationContentPrivacyChangeResult`.
