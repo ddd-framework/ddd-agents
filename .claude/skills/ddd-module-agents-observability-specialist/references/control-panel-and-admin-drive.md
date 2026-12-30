@@ -97,7 +97,8 @@ from the pruned rows: the compaction nodes that reach into them, the display sum
 of the pruned turns (`ddd-module-agents-context-specialist` › context-reduction.md, section 7b). Memories stay; a host
 undoes them with `AgentMemoryStoreService::undoMemoriesOfTruncatedMessages()` after the truncate
 (memories-and-standing-directives.md, "Undo after a truncation"). The admin drive with `$truncateFromIndex`
-truncates, reloads the compaction cover and the tail without the registry cache, then appends the new owner message and drives — "edit this message" is a truncate from its index plus a new message;
+truncates, reloads the compaction cover and the tail without the registry cache, then appends the new owner message and
+drives — "edit this message" is a truncate from its index plus a new message;
 "delete from here" is the truncate alone. The truncate is one set-based `UPDATE` per conversation, not an entity
 update, so it needs no switch. Every entity read of the message repository filters `truncatedAt IS NULL` (also with
 the rights off); a host's inspector that must show truncated rows sets `DBAIConversationMessage::$includeTruncated`

@@ -20,9 +20,11 @@
   under such a node stayed hidden behind it. Now, in one transaction and for the cascaded sub-agents too, every node that
   reaches into the pruned messages is deleted (the kept messages are model-facing again, raw or through the lower nodes) and
   the display summary that covers them is dropped (a title edited by hand stays; otherwise a title from the kept opening
-  words follows). Truncating again from the same index repairs a conversation truncated before.
+  words follows). Truncating again from the same index repairs a conversation truncated before (messages written since are
+  pruned too).
 - **The truncate endpoint clears the task plan too.** Only the drive with a truncate index did; now every
-  `truncateFrom()` clears the plan of a pruned turn with its owed turn, and the finished plans that ended in one.
+  `truncateFrom()` clears the plan of a pruned turn with its owed turn, and the finished plans that ended in one (not the plans of
+  sub-agents, nor of a private conversation while it is locked).
 - **A compaction or a summary refresh that runs during a truncation writes nothing about pruned messages.** The pass ends
   (trace `compaction.endedByTruncation`); a finalize stays unstamped and is run again by the sweep. A caller of
   `AIConversationCompactionService::compactConversationToCompletion()` may now get

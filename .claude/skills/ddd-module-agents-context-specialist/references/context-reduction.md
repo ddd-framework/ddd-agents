@@ -224,8 +224,8 @@ never shortens what the model reads while the conversation would not have been c
 
 ## 7b. After a truncation
 
-`AIConversationMessagesService::truncateFrom()` prunes the messages from an index on and, in the same transaction and
-for the sub-agents the pruned messages started, what was built from them:
+Since 3.36.0 `AIConversationMessagesService::truncateFrom()` prunes the messages from an index on and, in the same
+transaction, what was built from them (nodes and display summary also for the sub-agents the pruned messages started):
 
 - **Compaction nodes** with `coveredToMessageIndex >= fromIndex` are deleted
   (`ConversationCompactionNodesService::deleteNodesReachingMessageIndex()`), also a node over kept and pruned messages:
@@ -236,22 +236,27 @@ for the sub-agents the pruned messages started, what was built from them:
 - **The display summary** goes when its `coveredUpToMessageIndex` reaches the index, or it has no marker and messages
   were pruned (`AIConversationsService::dropSummaryOfTruncatedMessages()`). A title edited by hand stays, without
   the generated text, outcome and importance. The conversation itself then gets a title from its kept opening words
-  (`reloadSummaryAfterTruncation()`, `AIConversationMessagesService::findOpeningTextMessages()`); a locked private
+  (`AIConversationsService::reloadSummaryAfterTruncation()`, `AIConversationMessagesService::findOpeningTextMessages()`); a locked private
   conversation and a sub-agent have none until the next refresh.
-- **Task plans** of the pruned turns: `ddd-module-agents-loop-specialist` › task-plan-and-long-tasks.md, section 12.
+- **Task plans** of the pruned turns, for the truncated conversation itself: `ddd-module-agents-loop-specialist` › task-plan-and-long-tasks.md, section 12.
 
-A truncation from an index without a message left drops these too: call it again to repair a conversation that was
-truncated by an earlier release. The completion-only marker needs no change: a new message never takes the index of a pruned one
+**Repairing a conversation truncated before 3.36.0.** A truncation from an index without a message left drops these too:
+call `truncateFrom()` again with the same index. Two limits: messages written since that truncation have higher indices
+and are pruned with it, so for a conversation that went on delete only the nodes
+(`ConversationCompactionNodesService::deleteNodesReachingMessageIndex()` with the old index; a later pass builds them
+again); and the sub-agents of the messages pruned back then are not visited again.
+
+The completion-only marker needs no change: a new message never takes the index of a pruned one
 (`findNewestMessageIndex()` counts the pruned rows), so no old edge or node can claim a new message.
 
 **A pass that runs meanwhile writes nothing over pruned messages.** A round or a finalize reads the number of truncated
 messages (`AIConversationMessagesService::countTruncatedMessages()`) before the nodes and the messages and keeps it on
-the loaded set (`AIConversationCompactionNodes::setTruncatedMessageCountAtLoad()` / `getTruncatedMessageCountAtLoad()`).
+the loaded set (`AIConversationCompactionNodes::setTruncatedMessageCountAtLoad()`, `AIConversationCompactionNodes::getTruncatedMessageCountAtLoad()`).
 Each node is inserted in a transaction that locks the conversation's row — the truncation locks it too — and compares
-the number (`countTruncatedMessagesUnderConversationLock()`). A difference throws
+the number (`AIConversationMessagesService::countTruncatedMessagesUnderConversationLock()`). A difference throws
 `ConversationTruncatedDuringCompactionException`; the service ends the pass (trace `compaction.endedByTruncation`)
 without a summary refresh, and a finalize stays unstamped, so the sweep runs it again. A display summary is stored
-only while the newest message it was built from is not truncated (`isMessageTruncatedUnderConversationLock()`, trace
+only while the newest message it was built from is not truncated (`AIConversationMessagesService::isMessageTruncatedUnderConversationLock()`, trace
 `summary.skipped` with reason `truncated`).
 
 Not changed by a truncation: the episodic history other conversations already stored, chronicle entries, scorecards

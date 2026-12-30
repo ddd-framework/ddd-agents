@@ -276,7 +276,7 @@ says nothing about it, while the framework's schema diff (MariaDB) reports it as
 the unique index on the column with it, and the next diff adds it back (`uniq_virtualCurrentDedupKey`) — apply that one
 too, or keep the host's expression.
 
-**Undo after a truncation.** A truncation (`AIConversationMessagesService::truncateFrom()`) never touches memories: they
+**Undo after a truncation (since 3.36.0).** A truncation (`AIConversationMessagesService::truncateFrom()`) never touches memories: they
 may belong to a whole space. A host that wants them undone checks the rights of the acting account and calls, after the
 truncation:
 
@@ -287,7 +287,7 @@ $truncationUndoResult = $agentMemoryStoreService->undoMemoriesOfTruncatedMessage
 ```
 
 It closes the current memories whose `sourceMessageId` is a truncated message of the conversation or of a sub-agent below it
-(`AIConversationMessagesService::findTruncatedMessageIdsOfDelegationTree()`, `filterTruncatedMessageIds()`) and opens the
+(`AIConversationMessagesService::findTruncatedMessageIdsOfDelegationTree()`, `AIConversationMessagesService::filterTruncatedMessageIds()`) and opens the
 ones they had superseded. The result (`AgentMemoriesTruncationUndoResult`: `retiredMemoryIds`, `reopenedMemoryIds`,
 `duplicateMemoryIds`, `hasChanges()`) holds ids only.
 
@@ -297,6 +297,7 @@ ones they had superseded. The result (`AgentMemoriesTruncationUndoResult`: `reti
 | the same, B from a kept message | B is current, A stays closed |
 | B truncated, but superseded by C from a kept message | C stays current, A and B stay closed |
 | forgotten, or superseded by a memory that still counts | stays closed |
+| A superseded by B from a truncated message, and B forgotten since | A is current, B stays closed |
 | edited by hand (`SOURCE_USER_MANUAL`) | counts as kept |
 | a current memory of the scope has the content of the one to open | the current one stays; the closed one points at it (`duplicateMemoryIds`) |
 

@@ -59,8 +59,8 @@ released with `AgentRunRelease::afterContentLocked()` (IDLE, a fresh `agentTurnO
 `ddd-module-agents-context-specialist` › private-conversations.
 
 `agentTurnOwedAt` (the handover marker) is cleared by every won claim. Besides the claim, only the owed-turn pass
-(`clearAgentTurnOwed()`), a cancel (`cancelLiveRun()`), a child re-arm (`rearmTerminalDelegationChild()`) and an admin
-truncate clear it. It is stamped by a chunk yield, by the failure releases under the cap, by `rearmRunForRetry()`, and
+(`clearAgentTurnOwed()`), a cancel (`cancelLiveRun()`), a child re-arm (`rearmTerminalDelegationChild()`) and a
+truncation that clears the active task plan (`truncateFrom()`) clear it. It is stamped by a chunk yield, by the failure releases under the cap, by `rearmRunForRetry()`, and
 as the slot reservation of an admitted delegation child. A marker that survives therefore means "owed, not yet
 claimed" — a lost hand-over when it outlives the quiet window.
 

@@ -185,8 +185,10 @@ memories-and-standing-directives.md, "Dedup per space"). An edit of such a memor
   message is private) stays private.
 - **After a truncation.** `AgentMemoryStoreService::undoMemoriesOfTruncatedMessages()` works on ids and the stored
   `contentHash`, never on a text: it also runs while the conversation is locked (memories-and-standing-directives.md,
-  "Undo after a truncation"). The truncation itself needs no key either; while locked, a dropped display summary is not
-  replaced by a title from the opening words (context-reduction.md, section 7b).
+  "Undo after a truncation"). The truncation itself needs no key either, with two differences while
+  locked: a dropped display summary is not replaced by a title from the opening words (context-reduction.md, section 7b),
+  and the task plan of a pruned turn stays stored (the working state reads as empty): truncate from the same index again
+  once the conversation is unlocked, before new messages follow.
 - **Who reads them.** The reads by a conversation (`AgentMemoryStoreService::findCurrentMemoriesReadByConversation()`,
   `AgentMemoryStoreService::findCurrentDirectivesReadByConversation()`,
   `AgentMemoryStoreService::findSimilarMemoriesReadByConversation()`;

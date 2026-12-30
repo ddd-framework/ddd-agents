@@ -340,4 +340,5 @@ column write first, the snapshot on the message's own insert, identical repeats 
 so snapshots of an abandoned branch survive. A truncation at or below the plan's initiating turn clears the plan and the
 handover marker, and every finished plan that ended in a pruned turn (`TaskPlans::removePlansFinishedFrom()`): every
 `truncateFrom()` does it for the working state loaded on the passed conversation
-(`AIConversationsService::clearTaskPlansOfTruncatedTurns()`). The generic trace events: `ddd-module-agents-observability-specialist`.
+(`AIConversationsService::clearTaskPlansOfTruncatedTurns()`), not for the cascaded sub-agents and not for a locked
+private conversation, whose working state reads as empty. The generic trace events: `ddd-module-agents-observability-specialist`.
