@@ -34,6 +34,12 @@ class AIConversationsServiceDisplaySummaryDouble extends AIConversationsService
         return $this->scriptedModelSummary ?? new AIConversationSummary();
     }
 
+    protected function persistSummaryUnlessTruncated(AIConversation $conversation, int $newestMessageIndex): bool
+    {
+        $this->persistSummary($conversation);
+        return true;
+    }
+
     protected function persistSummary(AIConversation $conversation): void
     {
         $this->persistedSummaries[] = clone $conversation->summary;

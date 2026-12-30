@@ -38,6 +38,19 @@ class TaskPlans extends ObjectSet
         }
     }
 
+    /** Removes the plans that ended at or after the message `$fromIndex` (a truncation pruned their turn). True when one was removed. */
+    public function removePlansFinishedFrom(int $fromIndex): bool
+    {
+        $isPlanRemoved = false;
+        foreach (array_values($this->getElements()) as $taskPlan) {
+            if ($taskPlan->completedAtMessageIndex !== null && $taskPlan->completedAtMessageIndex >= $fromIndex) {
+                $this->remove($taskPlan);
+                $isPlanRemoved = true;
+            }
+        }
+        return $isPlanRemoved;
+    }
+
     /**
      * The finished plans NEWEST first with their 1-based display number (`#1` = the newest).
      *

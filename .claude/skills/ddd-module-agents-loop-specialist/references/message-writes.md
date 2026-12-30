@@ -138,7 +138,7 @@ view drops the set it carried (`dropCarriedLoadedCapabilities()`) so it never hi
 | A signal a running turn takes at its next model call | `persistSignalWaitingForRunningTurn()` (through `appendInboundSignal()` for a source that a running turn picks up) | index lock; written WAITING; with a live claim a waiting row of the same source takes the new text (owner-authored: only an identical text) |
 | Only the capability column of an existing row | `persistLoadedCapabilitiesUnderRunClaim()` / `persistCapabilityChangeOfRowUnderRun()` | claim-fenced; never the whole row |
 | The injection-screening verdict on a call row | `persistToolCallVerdictWhileScreeningPending()` | its own transaction, row locked, only while the row says pending |
-| Soft-delete from an index (admin edit and branch) | `truncateFrom()` | index lock; sets `truncatedAt` and cascades to the children the rows spawned |
+| Soft-delete from an index (admin edit and branch) | `truncateFrom()` | index lock and one transaction with the conversation's row locked; sets `truncatedAt`, drops the compaction nodes, the display summary and the task plans of the pruned rows, cascades to the children the rows spawned (context specialist › context-reduction.md, section 7b) |
 | A conversation column | `updatePartialIgnoringRights()` on the named columns, or a JSON slice | never the whole row |
 
 **The end of a background job** (`AgentBackgroundJobNotificationsService::notifyRootOfJobEnd()`) is an inbound writer

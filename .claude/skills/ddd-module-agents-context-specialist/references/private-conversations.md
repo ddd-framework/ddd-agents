@@ -183,6 +183,10 @@ its space:
 holds is answered with that memory before the insert (no key violation inside a surrounding transaction;
 memories-and-standing-directives.md, "Dedup per space"). An edit of such a memory (`persistMemory()` of a row whose source
   message is private) stays private.
+- **After a truncation.** `AgentMemoryStoreService::undoMemoriesOfTruncatedMessages()` works on ids and the stored
+  `contentHash`, never on a text: it also runs while the conversation is locked (memories-and-standing-directives.md,
+  "Undo after a truncation"). The truncation itself needs no key either; while locked, a dropped display summary is not
+  replaced by a title from the opening words (context-reduction.md, section 7b).
 - **Who reads them.** The reads by a conversation (`AgentMemoryStoreService::findCurrentMemoriesReadByConversation()`,
   `AgentMemoryStoreService::findCurrentDirectivesReadByConversation()`,
   `AgentMemoryStoreService::findSimilarMemoriesReadByConversation()`;

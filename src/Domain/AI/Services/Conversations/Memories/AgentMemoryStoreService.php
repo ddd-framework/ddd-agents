@@ -9,6 +9,7 @@ use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Memories\AgentEmbeddingRepairTarget;
 use DDD\Domain\AI\Entities\Conversations\Memories\AgentEmbeddingRepairTargets;
 use DDD\Domain\AI\Entities\Conversations\Memories\AgentMemories;
+use DDD\Domain\AI\Entities\Conversations\Memories\AgentMemoriesTruncationUndoResult;
 use DDD\Domain\AI\Entities\Conversations\Memories\AgentMemory;
 use DDD\Domain\AI\Entities\Texts\Embeddings\TextEmbedding;
 use DDD\Domain\AI\Exceptions\Texts\Embeddings\TextEmbeddingNotGeneratedException;
@@ -17,6 +18,7 @@ use DDD\Domain\AI\Repo\DB\Conversations\Memories\DBAgentMemories;
 use DDD\Domain\AI\Repo\DB\Conversations\Memories\DBAgentMemory;
 use DDD\Domain\AI\Repo\DB\Conversations\Memories\DBAgentMemoryModel;
 use DDD\Domain\AI\Services\Texts\Embeddings\AITextEmbeddingsService;
+use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineEntityRegistry;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Domain\Base\Services\EntitiesService;
 use DDD\Domain\Common\Entities\MathEntities\Vector;
@@ -26,6 +28,9 @@ use DDD\Infrastructure\Exceptions\InternalErrorException;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\AI\Exceptions\Conversations\AIConversationContentLockedException;
 use DDD\Domain\AI\Services\Conversations\AIConversationMessagesService;
+use DDD\Domain\AI\Services\Conversations\AIConversationTransactionsService;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Psr\Cache\InvalidArgumentException;
 use ReflectionException;
@@ -50,7 +55,7 @@ use Throwable;
  * scope arguments stay `(int $accountId, ?int $agentSpaceId)`, an empty space meaning account level. The port:
  * {@see findCurrentMemoriesForScope()}, {@see findCurrentDirectivesForScope()}, {@see findSimilarMemories()},
  * {@see findCurrentDuplicateOfContent()}, {@see persistMemory()}, {@see embedMemory()}, {@see closeValidityWindow()},
- * {@see invalidateMemory()}, `find()`, {@see getEmbeddingRepairTargets()} and {@see getColumnsNotPurgedByEvalPurge()};
+ * {@see invalidateMemory()}, {@see undoMemoriesOfTruncatedMessages()}, `find()`, {@see getEmbeddingRepairTargets()} and {@see getColumnsNotPurgedByEvalPurge()};
  * {@see curateConversationAfterTurn()} and {@see isConversationCuratable()} decide the curation and stay as they are
  * unless the host curates differently. The host switches memory on (`AI.agentMemory.enabled`) without creating the
  * package's table.
@@ -66,6 +71,12 @@ class AgentMemoryStoreService extends EntitiesService
 
     /** @var int The newest current rows a search without an embedding reads (per kind: open, of private conversations) */
     public const int PRIVATE_SEARCH_CANDIDATE_ROWS = 500;
+
+    /** @var int How many ids one statement of {@see undoMemoriesOfTruncatedMessages()} names at most */
+    protected const int TRUNCATION_UNDO_IDS_PER_STATEMENT = 1000;
+
+    /** @var string The savepoint a reopened memory is written under */
+    protected const string TRUNCATION_UNDO_SAVEPOINT = 'ddd_agents_memory_reopen';
 
     /** @var int The shortest word the search without an embedding compares */
     public const int MIN_SEARCH_WORD_CHARS = 3;
@@ -674,6 +685,275 @@ class AgentMemoryStoreService extends EntitiesService
             ['closedAt' => $now, 'id' => (int)$agentMemory->id]
         );
         return $this->find($memoryId, useEntityRegistrCache: false);
+    }
+
+    /**
+     * Undoes what the memory learned from messages that are truncated now: every current memory whose source message
+     * is a truncated message of `$conversation` or of a sub-agent below it is closed (no successor), and the memories
+     * it had superseded are current again. NOT part of the truncation
+     * ({@see AIConversationMessagesService::truncateFrom()}): a memory of a space is shared by everyone who may use the
+     * space, so the host decides, checks the rights of the acting account itself and calls this after the truncation.
+     *
+     * Along a chain (A superseded by B, B by C) the end decides: B and C from truncated messages → A is current again;
+     * only C → B is current again, A stays closed; only B → C is still true, A and B stay closed. A memory closed for
+     * another reason stays closed: forgotten, or superseded by a memory that is still current. A memory edited by hand
+     * ({@see AgentMemory::SOURCE_USER_MANUAL}) counts as kept, whatever message it was first said in.
+     *
+     * One current memory per scope and content: when a current one holds the key of a memory to reopen, that one stays
+     * and the closed one points at it ({@see AgentMemoriesTruncationUndoResult::$duplicateMemoryIds}). No key violation
+     * reaches the caller, whose own transaction (when one is open) stays usable; without one this method runs its own.
+     *
+     * A second call changes nothing. Works on ids and hashes, never on a text: the memories of a private conversation
+     * are undone while it is locked too. Memory switched off, or the package's table absent (a host with a store of
+     * its own overrides this method): an empty result.
+     *
+     * Not undone, because the store does not record it: a memory a truncated message made the agent forget
+     * ({@see invalidateMemory()} stores no message), the text before an edit in place, and a memory superseded by one
+     * that existed already and was said in a kept message.
+     *
+     * @param AIConversation $conversation the truncated conversation
+     * @return AgentMemoriesTruncationUndoResult
+     * @throws \Doctrine\DBAL\Exception
+     * @throws Throwable
+     */
+    public function undoMemoriesOfTruncatedMessages(AIConversation $conversation): AgentMemoriesTruncationUndoResult
+    {
+        $truncationUndoResult = new AgentMemoriesTruncationUndoResult();
+        if (!isset($conversation->id) || !AgentMemoriesService::isMemoryStoreEnabled() || !$this->doesMemoryTableExist()) {
+            return $truncationUndoResult;
+        }
+        /** @var AIConversationMessagesService $aIConversationMessagesService */
+        $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+        $truncatedMessageIds = $aIConversationMessagesService->findTruncatedMessageIdsOfDelegationTree($conversation);
+        if ($truncatedMessageIds === []) {
+            return $truncationUndoResult;
+        }
+        /** @var AIConversationTransactionsService $aIConversationTransactionsService */
+        $aIConversationTransactionsService = DDDService::instance()->getService(AIConversationTransactionsService::class);
+        $connection = EntityManagerFactory::getInstance()->getConnection();
+        $aIConversationTransactionsService->beginReadCommittedTransactionOrNestInOpenTransaction($connection);
+        try {
+            $this->retireMemoriesAndReopenSuperseded($connection, $truncatedMessageIds, $truncationUndoResult);
+            $connection->commit();
+        } catch (Throwable $undoError) {
+            if ($connection->isTransactionActive()) {
+                $connection->rollBack();
+            } else {
+                $connection->close();
+            }
+            throw $undoError;
+        }
+        foreach ([...$truncationUndoResult->retiredMemoryIds, ...$truncationUndoResult->reopenedMemoryIds, ...$truncationUndoResult->duplicateMemoryIds] as $changedMemoryId) {
+            DoctrineEntityRegistry::getInstance()->forgetEntity(DBAgentMemory::class, $changedMemoryId);
+        }
+        return $truncationUndoResult;
+    }
+
+    /**
+     * The body of {@see undoMemoriesOfTruncatedMessages()} in its transaction. The memories of the truncated messages
+     * are locked first and read again, so a curation that supersedes one meanwhile is seen or waits.
+     *
+     * @param int[] $truncatedMessageIds
+     * @throws \Doctrine\DBAL\Exception
+     */
+    protected function retireMemoriesAndReopenSuperseded(Connection $connection, array $truncatedMessageIds, AgentMemoriesTruncationUndoResult $truncationUndoResult): void
+    {
+        $memoryRowsOfTruncatedMessages = $this->findMemoryRowsForUpdate($connection, 'sourceMessageId', $truncatedMessageIds, false);
+        $now = (new DateTime('now'))->format('Y-m-d H:i:s');
+        foreach ($memoryRowsOfTruncatedMessages as $memoryId => $memoryRow) {
+            if ($memoryRow['validTo'] !== null || $memoryRow['invalidatedAt'] !== null) {
+                continue;
+            }
+            $connection->executeStatement(
+                'UPDATE `' . DBAgentMemoryModel::getTableName() . '` SET `validTo` = :closedAt, `invalidatedAt` = :closedAt, `updated` = '
+                . EntityManagerFactory::getDialect()->now() . ' WHERE `id` = :id AND `validTo` IS NULL AND `invalidatedAt` IS NULL',
+                ['closedAt' => $now, 'id' => $memoryId]
+            );
+            $truncationUndoResult->retiredMemoryIds[] = $memoryId;
+        }
+        // the memories whose replacement chain ends without a memory that still holds
+        $undoneMemoryIds = [];
+        foreach (array_keys($memoryRowsOfTruncatedMessages) as $memoryId) {
+            if (!$this->isSupersededByKeptMemory($connection, $memoryId, $memoryRowsOfTruncatedMessages)) {
+                $undoneMemoryIds[] = $memoryId;
+            }
+        }
+        $supersededMemoryRows = [];
+        $visitedMemoryIds = array_fill_keys($undoneMemoryIds, true);
+        while ($undoneMemoryIds !== []) {
+            $memoryRowsOfLevel = $this->findMemoryRowsForUpdate($connection, 'supersededByMemoryId', $undoneMemoryIds);
+            $undoneMemoryIds = [];
+            foreach ($memoryRowsOfLevel as $memoryId => $memoryRow) {
+                if (isset($visitedMemoryIds[$memoryId])) {
+                    continue;
+                }
+                $visitedMemoryIds[$memoryId] = true;
+                if ($memoryRow['isSourceTruncated']) {
+                    // said in a truncated message itself (of another conversation): not opened, what it replaced is
+                    $undoneMemoryIds[] = $memoryId;
+                } else {
+                    $supersededMemoryRows[$memoryId] = $memoryRow;
+                }
+            }
+        }
+        // newest first: of two memories with the same content the later one is current again
+        krsort($supersededMemoryRows);
+        foreach ($supersededMemoryRows as $memoryRow) {
+            $this->reopenMemoryUnlessDuplicate($connection, $memoryRow, $truncationUndoResult);
+        }
+    }
+
+    /**
+     * Whether the memories that replaced `$memoryId`, followed to the end, reach one that still counts: a current one,
+     * or one from a kept message that was forgotten since. A chain that ends in a closed memory of a truncated message
+     * does not.
+     *
+     * @param int $memoryId
+     * @param array $memoryRowsOfTruncatedMessages memory id => row, read before the current ones were closed
+     * @throws \Doctrine\DBAL\Exception
+     */
+    protected function isSupersededByKeptMemory(Connection $connection, int $memoryId, array $memoryRowsOfTruncatedMessages): bool
+    {
+        $visitedMemoryIds = [];
+        while (!isset($visitedMemoryIds[$memoryId])) {
+            $visitedMemoryIds[$memoryId] = true;
+            $isOfThisTruncation = isset($memoryRowsOfTruncatedMessages[$memoryId]);
+            $memoryRow = $memoryRowsOfTruncatedMessages[$memoryId]
+                ?? $this->findMemoryRowsForUpdate($connection, 'id', [$memoryId])[$memoryId]
+                ?? null;
+            if ($memoryRow === null) {
+                return false; // the successor was deleted
+            }
+            if (!$isOfThisTruncation && $memoryRow['validTo'] === null && $memoryRow['invalidatedAt'] === null) {
+                return true;
+            }
+            if ($memoryRow['supersededByMemoryId'] === null) {
+                return !$memoryRow['isSourceTruncated'];
+            }
+            $memoryId = (int)$memoryRow['supersededByMemoryId'];
+        }
+        return false;
+    }
+
+    /**
+     * Opens a superseded memory again, or points it at the current memory that holds its scope and content. The update
+     * runs under a savepoint: a writer that stores the same content in between ends in a duplicate here, never in a
+     * failed transaction.
+     *
+     * @param array $memoryRow one row of {@see findMemoryRowsForUpdate()}
+     * @throws \Doctrine\DBAL\Exception
+     */
+    protected function reopenMemoryUnlessDuplicate(Connection $connection, array $memoryRow, AgentMemoriesTruncationUndoResult $truncationUndoResult): void
+    {
+        $memoryId = (int)$memoryRow['id'];
+        $holderMemoryId = $this->findCurrentHolderOfDedupKey($connection, $memoryRow);
+        if ($holderMemoryId === null) {
+            $connection->createSavepoint(static::TRUNCATION_UNDO_SAVEPOINT);
+            try {
+                $connection->executeStatement(
+                    'UPDATE `' . DBAgentMemoryModel::getTableName() . '` SET `validTo` = NULL, `invalidatedAt` = NULL, `supersededByMemoryId` = NULL, `updated` = '
+                    . EntityManagerFactory::getDialect()->now() . ' WHERE `id` = :id',
+                    ['id' => $memoryId]
+                );
+                $connection->releaseSavepoint(static::TRUNCATION_UNDO_SAVEPOINT);
+                $truncationUndoResult->reopenedMemoryIds[] = $memoryId;
+                return;
+            } catch (UniqueConstraintViolationException) {
+                $connection->rollbackSavepoint(static::TRUNCATION_UNDO_SAVEPOINT);
+                $holderMemoryId = $this->findCurrentHolderOfDedupKey($connection, $memoryRow);
+            }
+        }
+        $truncationUndoResult->duplicateMemoryIds[] = $memoryId;
+        if ($holderMemoryId !== null) {
+            $connection->executeStatement(
+                'UPDATE `' . DBAgentMemoryModel::getTableName() . '` SET `supersededByMemoryId` = :holderId, `updated` = '
+                . EntityManagerFactory::getDialect()->now() . ' WHERE `id` = :id',
+                ['holderId' => $holderMemoryId, 'id' => $memoryId]
+            );
+        }
+    }
+
+    /**
+     * The id of the current memory with the scope key and the content hash of `$memoryRow` (what the unique index
+     * `virtualCurrentDedupKey` is built from), or null.
+     *
+     * @param array $memoryRow one row of {@see findMemoryRowsForUpdate()}
+     * @throws \Doctrine\DBAL\Exception
+     */
+    protected function findCurrentHolderOfDedupKey(Connection $connection, array $memoryRow): ?int
+    {
+        $conditions = ['`validTo` IS NULL', '`invalidatedAt` IS NULL', '`id` <> :id'];
+        $parameters = ['id' => (int)$memoryRow['id']];
+        foreach (['scopeKey', 'contentHash'] as $columnName) {
+            if ($memoryRow[$columnName] === null) {
+                $conditions[] = "`{$columnName}` IS NULL";
+                continue;
+            }
+            $conditions[] = "`{$columnName}` = :{$columnName}";
+            $parameters[$columnName] = $memoryRow[$columnName];
+        }
+        $holderMemoryId = $connection->fetchOne(
+            'SELECT `id` FROM `' . DBAgentMemoryModel::getTableName() . '` WHERE ' . implode(' AND ', $conditions) . ' ORDER BY `id` LIMIT 1',
+            $parameters
+        );
+        return $holderMemoryId === false ? null : (int)$holderMemoryId;
+    }
+
+    /**
+     * The memories whose column `$columnName` holds one of `$ids`, locked until the transaction ends, by id: the
+     * columns the undo needs, never a text. `isSourceTruncated` says whether the source message is truncated now; a
+     * memory edited by hand never counts as said in a truncated message.
+     *
+     * @param string $columnName `id`, `sourceMessageId` or `supersededByMemoryId`
+     * @param int[] $ids
+     * @param bool $areManualMemoriesIncluded false = without the memories edited by hand
+     * @return array memory id => row (`id`, `source`, `sourceMessageId`, `scopeKey`, `contentHash`, `validTo`, `invalidatedAt`, `supersededByMemoryId`, `isSourceTruncated`)
+     * @throws \Doctrine\DBAL\Exception
+     */
+    protected function findMemoryRowsForUpdate(Connection $connection, string $columnName, array $ids, bool $areManualMemoriesIncluded = true): array
+    {
+        /** @var AIConversationMessagesService $aIConversationMessagesService */
+        $aIConversationMessagesService = DDDService::instance()->getService(AIConversationMessagesService::class);
+        $memoryRows = [];
+        foreach (array_chunk($ids, static::TRUNCATION_UNDO_IDS_PER_STATEMENT) as $idsOfStatement) {
+            $rowsOfStatement = $connection->fetchAllAssociative(
+                'SELECT `id`, `source`, `sourceMessageId`, `scopeKey`, `contentHash`, `validTo`, `invalidatedAt`, `supersededByMemoryId` FROM `'
+                . DBAgentMemoryModel::getTableName() . "` WHERE `{$columnName}` IN (:ids) ORDER BY `id` FOR UPDATE",
+                ['ids' => $idsOfStatement],
+                ['ids' => ArrayParameterType::INTEGER]
+            );
+            $truncatedSourceMessageIds = array_flip($aIConversationMessagesService->filterTruncatedMessageIds(
+                array_map('intval', array_filter(array_column($rowsOfStatement, 'sourceMessageId')))
+            ));
+            foreach ($rowsOfStatement as $memoryRow) {
+                $isEditedByHand = $memoryRow['source'] === AgentMemory::SOURCE_USER_MANUAL;
+                if ($isEditedByHand && !$areManualMemoriesIncluded) {
+                    continue;
+                }
+                $memoryRow['isSourceTruncated'] = !$isEditedByHand && isset($truncatedSourceMessageIds[(int)$memoryRow['sourceMessageId']]);
+                $memoryRows[(int)$memoryRow['id']] = $memoryRow;
+            }
+        }
+        ksort($memoryRows);
+        return $memoryRows;
+    }
+
+    /**
+     * Whether the package's memory table exists here. Asked of the catalog: a statement on a missing table would fail
+     * the caller's transaction on PostgreSQL.
+     *
+     * @throws \Doctrine\DBAL\Exception
+     */
+    protected function doesMemoryTableExist(): bool
+    {
+        $memoryTableName = strtolower(DBAgentMemoryModel::getTableName());
+        foreach (EntityManagerFactory::getInstance()->getConnection()->createSchemaManager()->listTableNames() as $existingTableName) {
+            // PostgreSQL returns a mixed-case name quoted
+            if (strtolower(trim((string)$existingTableName, '"`')) === $memoryTableName) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

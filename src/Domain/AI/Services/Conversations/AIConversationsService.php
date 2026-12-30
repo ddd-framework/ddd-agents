@@ -83,6 +83,7 @@ use DDD\Infrastructure\Services\AuthService;
 use DDD\Domain\Base\Repo\DB\Dialect\Json\JsonPath;
 use DDD\Domain\Base\Repo\DB\Dialect\Json\JsonValueKind;
 use DDD\Domain\Base\Repo\DB\Dialect\Locks\LockService;
+use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineEntityRegistry;
 use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineQueryBuilder;
 use DDD\Domain\AI\Entities\Conversations\Messages\RunSettings;
@@ -2710,6 +2711,7 @@ class AIConversationsService extends EntitiesService
             return;
         }
         $generatedSummary->coveredUpToMessageIndex = $highestCoveredMessageIndex;
+        $previousSummary = isset($conversation->summary) ? $conversation->summary : null;
         $conversation->summary = $generatedSummary;
         $this->aiTrace('summary.generated', [
             'conversationId' => $conversation->id,
@@ -2719,7 +2721,16 @@ class AIConversationsService extends EntitiesService
         // targeted single-column persist of `summary` — NEVER a full-row update (which would clobber a
         // concurrent run-claim's runState/runToken; e.g. this async summary worker loaded IDLE, spent seconds in the
         // LLM, and a turn claimed RUNNING in between → a full-row write-back stole the claim).
-        $this->persistSummary($conversation);
+        if (!$this->persistSummaryUnlessTruncated($conversation, $highestCoveredMessageIndex)) {
+            // the messages it tells about were pruned during the model call; the truncation has settled the stored one
+            if ($previousSummary !== null) {
+                $conversation->summary = $previousSummary;
+            } else {
+                unset($conversation->summary);
+            }
+            $this->aiTrace('summary.skipped', ['conversationId' => $conversation->id, 'reason' => 'truncated']);
+            return;
+        }
         $this->aiTrace('summary.persisted', ['conversationId' => $conversation->id]);
         // Ping the frontend over Firebase so the new title/summary shows without polling (best-effort — swallows on a
         // Firebase outage). Fires on both the async first-message path and the compaction refresh, since both land here.
@@ -2790,13 +2801,153 @@ class AIConversationsService extends EntitiesService
                 return false;
             }
             $conversation->summary = $fallbackSummary;
-            $this->persistSummary($conversation);
+            if (!$this->persistSummaryUnlessTruncated($conversation, $conversation->getDisplaySummaryCoverageIndex())) {
+                unset($conversation->summary);
+                return false;
+            }
             $this->aiTrace('summary.fallbackPersisted', ['conversationId' => $conversation->id, 'reason' => $reason]);
             $this->publishSummaryUpdatedSignalBestEffort($conversation);
             return true;
         } catch (Throwable $fallbackError) {
             $this->aiTrace('summary.fallbackFailed', ['conversationId' => $conversation->id, 'error' => $fallbackError->getMessage()]);
             return false;
+        }
+    }
+
+    /**
+     * {@see persistSummary()} unless the message at `$newestMessageIndex`, the newest one the summary was built from,
+     * was truncated meanwhile: then nothing is written. The check locks the conversation's row, which a truncation
+     * locks as well, so none runs between the check and the write. True when the summary was written.
+     *
+     * @throws Throwable
+     */
+    protected function persistSummaryUnlessTruncated(AIConversation $conversation, int $newestMessageIndex): bool
+    {
+        if ($newestMessageIndex < 0 || !isset($conversation->id)) {
+            $this->persistSummary($conversation);
+            return true;
+        }
+        /** @var AIConversationMessagesService $aIConversationMessagesService */
+        $aIConversationMessagesService = AIConversationMessage::getService();
+        /** @var AIConversationTransactionsService $aIConversationTransactionsService */
+        $aIConversationTransactionsService = DDDService::instance()->getService(AIConversationTransactionsService::class);
+        $connection = EntityManagerFactory::getInstance()->getConnection();
+        $aIConversationTransactionsService->beginReadCommittedTransactionOrNestInOpenTransaction($connection);
+        try {
+            $isTruncated = $aIConversationMessagesService->isMessageTruncatedUnderConversationLock($conversation, $newestMessageIndex);
+            if (!$isTruncated) {
+                $this->persistSummary($conversation);
+            }
+            $connection->commit();
+            return !$isTruncated;
+        } catch (Throwable $persistError) {
+            if ($connection->isTransactionActive()) {
+                $connection->rollBack();
+            } else {
+                $connection->close();
+            }
+            throw $persistError;
+        }
+    }
+
+    /**
+     * Drops the stored display summary of a conversation truncated from `$fromIndex` on when it covers a pruned
+     * message: its {@see AIConversationSummary::$coveredUpToMessageIndex} reaches the index, or it has no marker and
+     * messages were truncated. It would otherwise be shown, be handed to the next refresh as the text to carry forward
+     * and reach other conversations with the episodic history. A title edited by hand stays, without the generated text
+     * beside it. Works on the stored JSON and reads no text (a locked private conversation too). Runs in the
+     * truncation's transaction.
+     *
+     * @return bool true when the stored summary was changed
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function dropSummaryOfTruncatedMessages(int $aiConversationId, int $fromIndex, bool $areMessagesTruncated): bool
+    {
+        $connection = EntityManagerFactory::getInstance()->getConnection();
+        $conversationTableName = DBAIConversationModel::getTableName();
+        $storedSummaryJson = $connection->fetchOne(
+            "SELECT `summary` FROM `{$conversationTableName}` WHERE `id` = :id",
+            ['id' => $aiConversationId]
+        );
+        $storedSummary = is_string($storedSummaryJson) ? json_decode($storedSummaryJson, true) : null;
+        if (!is_array($storedSummary)) {
+            return false;
+        }
+        $coveredUpToMessageIndex = $storedSummary['coveredUpToMessageIndex'] ?? null;
+        $coversPrunedMessage = is_int($coveredUpToMessageIndex) ? $coveredUpToMessageIndex >= $fromIndex : $areMessagesTruncated;
+        if (!$coversPrunedMessage) {
+            return false;
+        }
+        $keptSummaryJson = null;
+        if (($storedSummary['manuallyEdited'] ?? false) === true) {
+            unset($storedSummary['text'], $storedSummary['outcome'], $storedSummary['importance'], $storedSummary['coveredUpToMessageIndex']);
+            $keptSummaryJson = json_encode($storedSummary, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        }
+        $connection->executeStatement(
+            "UPDATE `{$conversationTableName}` SET `summary` = :summary, `updated` = " . EntityManagerFactory::getDialect()->now() . ' WHERE `id` = :id',
+            ['summary' => $keptSummaryJson, 'id' => $aiConversationId]
+        );
+        DoctrineEntityRegistry::getInstance()->forgetEntity(DBAIConversation::class, $aiConversationId);
+        return true;
+    }
+
+    /**
+     * After a truncation dropped the summary of `$conversation` ({@see dropSummaryOfTruncatedMessages()}): the object
+     * holds what is stored now — a title edited by hand, else a title from the opening words of the kept messages
+     * ({@see persistFallbackSummaryWhenNoneIsStored()}, the next settle asks the model again), else none. Best-effort:
+     * a locked private conversation, or one without a kept text, has no summary until the next refresh.
+     */
+    public function reloadSummaryAfterTruncation(AIConversation $conversation): void
+    {
+        unset($conversation->summary);
+        if (!isset($conversation->id)) {
+            return;
+        }
+        try {
+            // a copy of its own: the opening messages must not replace the messages the caller has loaded
+            $storedConversation = $this->find((int)$conversation->id, false);
+            if ($storedConversation === null || $storedConversation === $conversation) {
+                return;
+            }
+            if (!isset($storedConversation->summary)) {
+                /** @var AIConversationMessagesService $aIConversationMessagesService */
+                $aIConversationMessagesService = AIConversationMessage::getService();
+                $storedConversation->compactionNodes = AIConversationCompactionNodes::newInstance();
+                $storedConversation->messages = $aIConversationMessagesService->findOpeningTextMessages($storedConversation) ?? AIConversationMessages::newInstance();
+                $this->persistFallbackSummaryWhenNoneIsStored($storedConversation, 'truncated');
+            }
+            if (isset($storedConversation->summary)) {
+                $conversation->summary = $storedConversation->summary;
+            }
+        } catch (Throwable $reloadError) {
+            // the class only: an error of a private conversation may carry its content
+            $this->aiTrace('summary.reloadFailed', ['conversationId' => $conversation->id, 'error' => $reloadError::class]);
+        }
+    }
+
+    /**
+     * Clears the task plans of the turns a truncation from `$fromIndex` on pruned, for the LOADED working state of
+     * `$conversation` and its stored one: the active plan when the turn that wrote it is pruned (or not known), with
+     * the owed turn ({@see AIConversation::$agentTurnOwedAt}) — its open items would otherwise hold the new branch's
+     * first reply to the pruned request —, and every finished plan that ended in a pruned turn. An older plan stays.
+     */
+    public function clearTaskPlansOfTruncatedTurns(AIConversation $conversation, int $fromIndex): void
+    {
+        $agentWorkingState = $conversation->getAgentWorkingState();
+        if ($agentWorkingState === null || !isset($conversation->id)) {
+            return;
+        }
+        $taskPlan = $agentWorkingState->taskPlan;
+        if ($taskPlan !== null
+            && ($taskPlan->updatedAtTurnInitiatorMessageIndex === null || $fromIndex <= $taskPlan->updatedAtTurnInitiatorMessageIndex)
+        ) {
+            $this->persistTaskPlanSlice($conversation, null, null);
+            $agentWorkingState->taskPlan = null;
+            $conversation->agentTurnOwedAt = null;
+            $conversation->updatePartialIgnoringRights('agentTurnOwedAt');
+        }
+        if ($agentWorkingState->completedTaskPlans?->removePlansFinishedFrom($fromIndex) === true) {
+            $this->persistAgentWorkingStateSlice($conversation, 'completedTaskPlans');
         }
     }
 

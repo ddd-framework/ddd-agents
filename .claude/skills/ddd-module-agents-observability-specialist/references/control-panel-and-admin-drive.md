@@ -92,9 +92,12 @@ call-context-and-agent-space-defaults.md, "Was the call caused by an admin?").
 
 `AIConversationMessagesService::truncateFrom($conversation, $fromIndex)` marks every row from `$fromIndex` on as
 truncated (`truncatedAt`) under the message-index lock, and every sub-agent conversation those rows spawned, through
-every level. Nothing is deleted; every read leaves truncated rows out. The admin drive with `$truncateFromIndex`
-truncates, reloads the compaction cover and the tail without the registry cache, clears a task plan the cut reaches,
-then appends the new owner message and drives — "edit this message" is a truncate from its index plus a new message;
+every level. No message is deleted; every read leaves truncated rows out. In the same transaction it drops what was built
+from the pruned rows: the compaction nodes that reach into them, the display summary that covers them, the task plans
+of the pruned turns (`ddd-module-agents-context-specialist` › context-reduction.md, section 7b). Memories stay; a host
+undoes them with `AgentMemoryStoreService::undoMemoriesOfTruncatedMessages()` after the truncate
+(memories-and-standing-directives.md, "Undo after a truncation"). The admin drive with `$truncateFromIndex`
+truncates, reloads the compaction cover and the tail without the registry cache, then appends the new owner message and drives — "edit this message" is a truncate from its index plus a new message;
 "delete from here" is the truncate alone. The truncate is one set-based `UPDATE` per conversation, not an entity
 update, so it needs no switch. Every entity read of the message repository filters `truncatedAt IS NULL` (also with
 the rights off); a host's inspector that must show truncated rows sets `DBAIConversationMessage::$includeTruncated`

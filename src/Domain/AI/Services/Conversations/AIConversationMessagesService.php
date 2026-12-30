@@ -2484,7 +2484,21 @@ class AIConversationMessagesService extends EntitiesService
      * spawned. NOT a hard delete — the pruned branch is kept; `truncatedAt IS NULL` is filtered in
      * every read (see {@see DBAIConversationMessage::applyReadRightsQuery}) so the agent loop never re-drives the
      * truncated tail. The initial load already excludes truncated rows, so this is naturally idempotent. Loaded copies
-     * of the rows are not updated: the caller reloads its messages afterwards.
+     * of the rows are not updated: the caller reloads its messages afterwards. A new message never gets the index of a
+     * pruned one ({@see findNewestMessageIndex()} counts them).
+     *
+     * What was derived from the pruned messages goes in the same transaction, for the cascaded children too:
+     * - the compaction nodes that reach into them ({@see ConversationCompactionNodesService::deleteNodesReachingMessageIndex()}),
+     *   so the kept messages such a node covered are model-facing again, raw or through the lower nodes that end before
+     *   the index;
+     * - the display summary that covers them ({@see AIConversationsService::dropSummaryOfTruncatedMessages()}).
+     * A truncation from an index that has no message left still drops both: it repairs a conversation truncated before
+     * these were dropped. For $aiConversation itself also the task plans of the pruned turns
+     * ({@see AIConversationsService::clearTaskPlansOfTruncatedTurns()}) and, after the commit, a display title from
+     * the kept opening words. $aiConversation gives up its loaded compaction nodes; the next read loads the stored ones.
+     *
+     * Memories learned from the pruned messages stay: a host that wants them undone calls
+     * {@see \DDD\Domain\AI\Services\Conversations\Memories\AgentMemoryStoreService::undoMemoriesOfTruncatedMessages()} afterwards.
      *
      * @return int number of messages soft-deleted (this conversation + cascaded children)
      * @throws BadRequestException
@@ -2497,21 +2511,47 @@ class AIConversationMessagesService extends EntitiesService
         if (!isset($aiConversation->id)) {
             return 0;
         }
+        /** @var AIConversationsService $aIConversationsService */
+        $aIConversationsService = AIConversation::getService();
+        /** @var AIConversationTransactionsService $aIConversationTransactionsService */
+        $aIConversationTransactionsService = DDDService::instance()->getService(AIConversationTransactionsService::class);
+        $connection = EntityManagerFactory::getInstance()->getConnection();
         // Under the conversation's message-index lock: a running turn cannot append a delegate call into the range
         // between the mark and the cascade (its children would survive the truncation of their call).
         $messageIndexLock = $this->lockMessageIndex($aiConversation);
         try {
-            return $this->truncateFromOfConversationId((int)$aiConversation->id, $fromIndex);
+            $aIConversationTransactionsService->beginReadCommittedTransactionOrNestInOpenTransaction($connection);
+            try {
+                $truncatedCount = $this->truncateFromOfConversationId((int)$aiConversation->id, $fromIndex);
+                $isSummaryDropped = $aIConversationsService->dropSummaryOfTruncatedMessages((int)$aiConversation->id, $fromIndex, $truncatedCount > 0);
+                $aIConversationsService->clearTaskPlansOfTruncatedTurns($aiConversation, $fromIndex);
+                $connection->commit();
+            } catch (\Throwable $truncationError) {
+                if ($connection->isTransactionActive()) {
+                    $connection->rollBack();
+                } else {
+                    $connection->close();
+                }
+                throw $truncationError;
+            }
         } finally {
             $this->unlockMessageIndex($messageIndexLock);
         }
+        unset($aiConversation->compactionNodes);
+        if ($isSummaryDropped) {
+            $aIConversationsService->reloadSummaryAfterTruncation($aiConversation);
+        }
+        return $truncatedCount;
     }
 
     /**
-     * The set-based body of {@see truncateFrom()}: the rows from the index on are marked in one
-     * statement, THEN the children spawned by exactly the rows this statement marked are found by one id query and
-     * truncated whole, recursively through every level of delegation (the graph is a tree, no cycle). The whole history
-     * is never loaded. In-memory and registry copies of the rows keep `truncatedAt` unset — the callers reload.
+     * The set-based body of {@see truncateFrom()}, in its transaction: the conversation's row is locked (a compaction
+     * node or a summary written at the same time waits and then sees the truncation), the rows from the index on are
+     * marked in one statement and the compaction nodes that reach into them are deleted, THEN the children spawned by
+     * exactly the rows this statement marked are found by one id query and
+     * truncated whole, their display summary included, recursively through every level of delegation (the graph is a
+     * tree, no cycle). The whole history is never loaded. In-memory and registry copies of the rows keep `truncatedAt`
+     * unset — the callers reload.
      *
      * @throws \Doctrine\DBAL\Exception
      */
@@ -2520,14 +2560,18 @@ class AIConversationMessagesService extends EntitiesService
         $connection = EntityManagerFactory::getInstance()->getConnection();
         $messageTableName = DBAIConversationMessageModel::getTableName();
         $truncatedAt = (new DateTime())->format('Y-m-d H:i:s');
+        $this->lockConversationRow($aiConversationId);
         $truncatedCount = (int)$connection->executeStatement(
             "UPDATE `{$messageTableName}` SET `truncatedAt` = :truncatedAt"
             . ' WHERE `aiConversationId` = :conversationId AND `indexInConversation` >= :fromIndex AND `truncatedAt` IS NULL',
             ['truncatedAt' => $truncatedAt, 'conversationId' => $aiConversationId, 'fromIndex' => $fromIndex]
         );
+        AIConversationCompactionNodes::getService()->deleteNodesReachingMessageIndex($aiConversationId, $fromIndex);
         if ($truncatedCount === 0) {
             return 0;
         }
+        /** @var AIConversationsService $aIConversationsService */
+        $aIConversationsService = AIConversation::getService();
         $spawnedChildIds = array_map('intval', $connection->fetchFirstColumn(
             'SELECT `child`.`id` FROM `' . DBAIConversationModel::getTableName() . '` `child`'
             . " WHERE `child`.`delegatedFromMessageId` IN (SELECT `message`.`id` FROM `{$messageTableName}` `message`"
@@ -2536,8 +2580,154 @@ class AIConversationMessagesService extends EntitiesService
         ));
         foreach ($spawnedChildIds as $spawnedChildId) {
             $truncatedCount += $this->truncateFromOfConversationId($spawnedChildId, 0);
+            $aIConversationsService->dropSummaryOfTruncatedMessages($spawnedChildId, 0, true);
         }
         return $truncatedCount;
+    }
+
+    /** Locks the row of a conversation until the open transaction ends ({@see truncateFrom()} and what must not write beside it). */
+    protected function lockConversationRow(int $aiConversationId): void
+    {
+        EntityManagerFactory::getInstance()->getConnection()->fetchOne(
+            'SELECT `id` FROM `' . DBAIConversationModel::getTableName() . '` WHERE `id` = :id FOR UPDATE',
+            ['id' => $aiConversationId]
+        );
+    }
+
+    /**
+     * How many messages of the conversation are truncated. The number only grows, so two reads that differ say that a
+     * truncation ran in between. 0 for an unsaved conversation.
+     *
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function countTruncatedMessages(AIConversation $conversation): int
+    {
+        if (!isset($conversation->id)) {
+            return 0;
+        }
+        return (int)EntityManagerFactory::getInstance()->getConnection()->fetchOne(
+            'SELECT COUNT(*) FROM `' . DBAIConversationMessageModel::getTableName() . '` WHERE `aiConversationId` = :conversationId AND `truncatedAt` IS NOT NULL',
+            ['conversationId' => (int)$conversation->id]
+        );
+    }
+
+    /**
+     * {@see countTruncatedMessages()} with the conversation's row locked first: until the caller's transaction ends, no
+     * truncation of this conversation runs beside what the caller writes. Call it inside a transaction whose statements
+     * read the latest commits ({@see AIConversationTransactionsService}).
+     *
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function countTruncatedMessagesUnderConversationLock(AIConversation $conversation): int
+    {
+        if (!isset($conversation->id)) {
+            return 0;
+        }
+        $this->lockConversationRow((int)$conversation->id);
+        return $this->countTruncatedMessages($conversation);
+    }
+
+    /**
+     * Whether the message at `$messageIndex` is truncated now, the conversation's row locked first (see
+     * {@see countTruncatedMessagesUnderConversationLock()}): what was built from loaded messages up to this index tells
+     * about pruned ones when it is — a truncation always takes the newest messages.
+     *
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function isMessageTruncatedUnderConversationLock(AIConversation $conversation, int $messageIndex): bool
+    {
+        if (!isset($conversation->id)) {
+            return false;
+        }
+        $this->lockConversationRow((int)$conversation->id);
+        return EntityManagerFactory::getInstance()->getConnection()->fetchOne(
+            'SELECT 1 FROM `' . DBAIConversationMessageModel::getTableName() . '` WHERE `aiConversationId` = :conversationId'
+            . ' AND `indexInConversation` = :messageIndex AND `truncatedAt` IS NOT NULL',
+            ['conversationId' => (int)$conversation->id, 'messageIndex' => $messageIndex]
+        ) !== false;
+    }
+
+    /**
+     * The ids of the truncated messages of `$conversation` and of every conversation delegated from one of its messages,
+     * through all levels — also from a kept message. Read without rights and without text. Empty for an unsaved
+     * conversation.
+     *
+     * @return int[]
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function findTruncatedMessageIdsOfDelegationTree(AIConversation $conversation): array
+    {
+        if (!isset($conversation->id)) {
+            return [];
+        }
+        $connection = EntityManagerFactory::getInstance()->getConnection();
+        $messageTableName = DBAIConversationMessageModel::getTableName();
+        $parameterTypes = ['conversationIds' => \Doctrine\DBAL\ArrayParameterType::INTEGER];
+        $truncatedMessageIds = [];
+        $conversationIdsOfLevel = [(int)$conversation->id];
+        while ($conversationIdsOfLevel !== []) {
+            array_push($truncatedMessageIds, ...array_map('intval', $connection->fetchFirstColumn(
+                "SELECT `id` FROM `{$messageTableName}` WHERE `aiConversationId` IN (:conversationIds) AND `truncatedAt` IS NOT NULL ORDER BY `id`",
+                ['conversationIds' => $conversationIdsOfLevel],
+                $parameterTypes
+            )));
+            // a child is created after the message that started it: the graph is a tree, the walk ends
+            $conversationIdsOfLevel = array_map('intval', $connection->fetchFirstColumn(
+                'SELECT `child`.`id` FROM `' . DBAIConversationModel::getTableName() . '` `child`'
+                . " INNER JOIN `{$messageTableName}` `message` ON `message`.`id` = `child`.`delegatedFromMessageId`"
+                . ' WHERE `message`.`aiConversationId` IN (:conversationIds)',
+                ['conversationIds' => $conversationIdsOfLevel],
+                $parameterTypes
+            ));
+        }
+        return $truncatedMessageIds;
+    }
+
+    /**
+     * Those of `$messageIds` that are truncated now. Read without rights and without text.
+     *
+     * @param int[] $messageIds
+     * @return int[]
+     * @throws \Doctrine\DBAL\Exception
+     */
+    public function filterTruncatedMessageIds(array $messageIds): array
+    {
+        if ($messageIds === []) {
+            return [];
+        }
+        return array_map('intval', EntityManagerFactory::getInstance()->getConnection()->fetchFirstColumn(
+            'SELECT `id` FROM `' . DBAIConversationMessageModel::getTableName() . '` WHERE `id` IN (:messageIds) AND `truncatedAt` IS NOT NULL ORDER BY `id`',
+            ['messageIds' => array_values($messageIds)],
+            ['messageIds' => \Doctrine\DBAL\ArrayParameterType::INTEGER]
+        ));
+    }
+
+    /**
+     * The first TEXT messages of the conversation, in order, truncated ones left out — what a title from the opening
+     * words needs ({@see AIConversation::buildFallbackDisplaySummary()}). Null for an unsaved conversation.
+     *
+     * @throws BadRequestException
+     * @throws InternalErrorException
+     * @throws InvalidArgumentException
+     * @throws ReflectionException
+     */
+    public function findOpeningTextMessages(AIConversation $aiConversation, int $limit = 20): ?AIConversationMessages
+    {
+        if (!isset($aiConversation->id)) {
+            return null;
+        }
+        $entitySetRepoClassInstance = $this->getEntitySetRepoClassInstance();
+        $baseModelAlias = $entitySetRepoClassInstance::getBaseModelAlias();
+        $queryBuilder = $entitySetRepoClassInstance::createQueryBuilder();
+        $queryBuilder
+            ->andWhere("$baseModelAlias.aiConversationId = :aiConversationId")
+            ->andWhere("$baseModelAlias.messageType = :textType")
+            ->andWhere("$baseModelAlias.truncatedAt IS NULL")
+            ->setParameter('aiConversationId', (int)$aiConversation->id)
+            ->setParameter('textType', AIConversationMessage::MESSAGE_TEXT)
+            ->orderBy("$baseModelAlias.indexInConversation", 'ASC')
+            ->setMaxResults($limit);
+        return $this->findMessagesWithColumnProfile($queryBuilder, AIConversationMessage::OWNER_TEXT_LOAD_COLUMNS);
     }
 
     /**

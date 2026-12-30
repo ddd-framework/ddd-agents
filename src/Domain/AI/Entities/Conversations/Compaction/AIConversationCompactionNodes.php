@@ -29,6 +29,27 @@ class AIConversationCompactionNodes extends EntitySet
     // getService() convention resolves by default — so name it explicitly.
     public const string SERVICE_NAME = ConversationCompactionNodesService::class;
 
+    /** @var int|null How many messages of the conversation were truncated when a compaction pass loaded this set; null = not loaded by a pass */
+    protected ?int $truncatedMessageCountAtLoad = null;
+
+    /**
+     * Records the number of truncated messages the conversation had when a compaction pass loaded this set; read
+     * BEFORE the nodes and the messages, so a truncation between the reads counts as one after them.
+     */
+    public function setTruncatedMessageCountAtLoad(int $truncatedMessageCountAtLoad): void
+    {
+        $this->truncatedMessageCountAtLoad = $truncatedMessageCountAtLoad;
+    }
+
+    /**
+     * The number of truncated messages the pass that loaded this set started from: a higher number when a node is
+     * written means the pass summarized messages that are pruned now. Null for a set no pass loaded.
+     */
+    public function getTruncatedMessageCountAtLoad(): ?int
+    {
+        return $this->truncatedMessageCountAtLoad;
+    }
+
     // ---- Tree-traversal logic — the cover/exposed/roll-up planning, ON the tree it operates over.
     // Relocated from AIConversation (which now keeps thin guarded shims). All pure over the set's OWN nodes. ----
 

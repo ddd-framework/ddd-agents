@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Undo the memories learned from truncated messages.**
+  `AgentMemoryStoreService::undoMemoriesOfTruncatedMessages(AIConversation $conversation)`: closes the current memories
+  whose source message is truncated in the conversation or in a sub-agent below it and opens the ones they had
+  superseded, along chains; a kept replacement, a memory edited by hand and a forgotten one stay as they are. A current
+  memory with the same scope and content stays, without a key violation, also inside the caller's transaction. Ids and
+  hashes only, so it runs for a locked private conversation. NOT called by the truncation: the host calls it after
+  `truncateFrom()`, having checked the rights. A host store over its own rows overrides it. The result is
+  `AgentMemoriesTruncationUndoResult`. No schema change.
+
+### Fixed
+
+- **A truncation drops what was built from the pruned messages.** `AIConversationMessagesService::truncateFrom()` left
+  the compaction nodes and the display summary: the model went on reading summaries of pruned messages, and kept messages
+  under such a node stayed hidden behind it. Now, in one transaction and for the cascaded sub-agents too, every node that
+  reaches into the pruned messages is deleted (the kept messages are model-facing again, raw or through the lower nodes) and
+  the display summary that covers them is dropped (a title edited by hand stays; otherwise a title from the kept opening
+  words follows). Truncating again from the same index repairs a conversation truncated before.
+- **The truncate endpoint clears the task plan too.** Only the drive with a truncate index did; now every
+  `truncateFrom()` clears the plan of a pruned turn with its owed turn, and the finished plans that ended in one.
+- **A compaction or a summary refresh that runs during a truncation writes nothing about pruned messages.** The pass ends
+  (trace `compaction.endedByTruncation`); a finalize stays unstamped and is run again by the sweep. A caller of
+  `AIConversationCompactionService::compactConversationToCompletion()` may now get
+  `ConversationTruncatedDuringCompactionException`.
+
 ## 3.35.0 (2026-12-28)
 
 ### Added

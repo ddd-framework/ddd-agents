@@ -2013,25 +2013,10 @@ class AIConversationAgentService extends Service implements AgentModelCallRunner
                 // (a cached reload returns the stale pre-truncation tail → the agent re-drives the pruned messages, the
                 // failure the truncatedAt filter exists to prevent).
                 if ($truncateFromIndex !== null) {
+                    // also drops the compaction nodes, the summary and the task plan of the pruned turns
                     AIConversationMessage::getService()->truncateFrom($conversation, $truncateFromIndex);
                     $conversation->compactionNodes = $conversation->findModelFacingCompactionCoverNodes() ?? AIConversationCompactionNodes::newInstance();
                     $conversation->messages = $aIConversationMessagesService->findContextTailMessages($conversation);
-                    // The abandoned branch's TASK PLAN must not survive into the new
-                    // branch — after truncation the re-issued message indices can REUSE the pruned initiator's index,
-                    // so the stale plan's staleness stamp would MATCH the new turn and its open items would
-                    // false-arm the checked stop against the new branch's first reply. Clear the plan (explicit-null
-                    // slice → all plan markers NULL in the same statement) + the handover marker whenever the
-                    // truncation cuts at/below the plan's initiating turn.
-                    $truncatedTaskPlan = $conversation->getTaskPlan();
-                    if ($truncatedTaskPlan !== null
-                        && ($truncatedTaskPlan->updatedAtTurnInitiatorMessageIndex === null
-                            || $truncateFromIndex <= $truncatedTaskPlan->updatedAtTurnInitiatorMessageIndex)
-                    ) {
-                        $aIConversationsService->persistTaskPlanSlice($conversation, null, null);
-                        $conversation->agentWorkingState->taskPlan = null;
-                        $conversation->agentTurnOwedAt = null;
-                        $conversation->updatePartialIgnoringRights('agentTurnOwedAt');
-                    }
                 }
             }
 

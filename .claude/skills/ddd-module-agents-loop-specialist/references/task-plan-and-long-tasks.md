@@ -338,4 +338,6 @@ owner reports and their delivery duty: `ddd-module-agents-autonomy-specialist`.
 `AIConversationMessage::$taskPlanSnapshot` holds the plan tree as it stood after the write a message caused — the
 column write first, the snapshot on the message's own insert, identical repeats skipped. A truncate is a soft delete,
 so snapshots of an abandoned branch survive. A truncation at or below the plan's initiating turn clears the plan and the
-handover marker (`driveConversation()` with a truncate index). The generic trace events: `ddd-module-agents-observability-specialist`.
+handover marker, and every finished plan that ended in a pruned turn (`TaskPlans::removePlansFinishedFrom()`): every
+`truncateFrom()` does it for the working state loaded on the passed conversation
+(`AIConversationsService::clearTaskPlansOfTruncatedTurns()`). The generic trace events: `ddd-module-agents-observability-specialist`.

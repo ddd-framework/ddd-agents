@@ -17,14 +17,18 @@ use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNode
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNodes;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionSummary;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionCoverMarker;
+use DDD\Domain\AI\Entities\Conversations\Messages\AIConversationMessage;
+use DDD\Domain\AI\Exceptions\Conversations\ConversationTruncatedDuringCompactionException;
 use DDD\Domain\AI\MessageHandlers\AIConversationCompactionMessage;
 use DDD\Domain\AI\Repo\Argus\Conversations\ArgusAIConversationCompaction;
 use DDD\Domain\AI\Traits\Conversations\AITraceLogTrait;
 use DDD\Domain\AI\Services\Texts\Embeddings\AITextEmbeddingsService;
+use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Infrastructure\Services\DDDService;
 use DDD\Domain\AI\Services\AIModelsService;
 use DDD\Infrastructure\Services\Service;
 use DDD\Infrastructure\Libs\Config;
+use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Throwable;
 
@@ -94,6 +98,7 @@ class AIConversationCompactionService extends Service
      * exposed nodes beyond retention are consolidated into one higher node. Leaves are written BEFORE roll-ups, so a
      * child always has an earlier `created` time than its parent (the bi-temporal invariant the point-in-time read needs).
      * Best-effort: a model that returns nothing simply ends the round (the cover stays as-is); never blocks the turn.
+     * Messages truncated while the round ran end it too ({@see endPassOfTruncatedConversation()}).
      */
     protected function runCompactionTreeRound(AIConversation $conversation): void
     {
@@ -112,11 +117,16 @@ class AIConversationCompactionService extends Service
         // degenerate budget; the leaf ranges planned in one pass, the roll-up width and the per-level retention.
         $compactionRoundSettings = $conversation->buildCompactionRoundSettings($conversation->findCompactionModelLimits()->effectiveContextTokens);
 
-        // (1) close all ready level-0 leaf segments.
-        $nodesLandedThisRound = $this->closeLeafRanges($conversation, $compactionRoundSettings->leafRanges, $compactionRoundSettings->messageFootprints);
+        try {
+            // (1) close all ready level-0 leaf segments.
+            $nodesLandedThisRound = $this->closeLeafRanges($conversation, $compactionRoundSettings->leafRanges, $compactionRoundSettings->messageFootprints);
 
-        // (2) cascade roll-ups bottom-up — shared with the finalize completion pass.
-        $nodesLandedThisRound += $this->cascadeRollUps($conversation, $compactionRoundSettings->childNodesPerRollUp, $compactionRoundSettings->retainedExposedNodesPerLevel);
+            // (2) cascade roll-ups bottom-up — shared with the finalize completion pass.
+            $nodesLandedThisRound += $this->cascadeRollUps($conversation, $compactionRoundSettings->childNodesPerRollUp, $compactionRoundSettings->retainedExposedNodesPerLevel);
+        } catch (ConversationTruncatedDuringCompactionException) {
+            $this->endPassOfTruncatedConversation($conversation);
+            return;
+        }
 
         // After a compaction landing, let the SHARED staleness-gated refresh decide — the settle-path
         // refresh usually already covered the newest index, so generateAndPersistSummary SKIPS here (marker
@@ -351,6 +361,9 @@ class AIConversationCompactionService extends Service
      * (append-only tree, UNIQUE-deduped inserts; a re-run over a fully-covered conversation finds no range and lands
      * nothing). Loads the frontier + the uncovered tail itself; callable standalone (CLI probe) or via
      * {@see finalizeConversationCompaction}.
+     *
+     * @throws ConversationTruncatedDuringCompactionException when messages were truncated while the pass ran; the nodes
+     *         written before stay valid (the truncation deleted those that reach into the pruned messages)
      */
     public function compactConversationToCompletion(AIConversation $conversation): int
     {
@@ -371,7 +384,8 @@ class AIConversationCompactionService extends Service
      * resumed conversation below the threshold reads its raw rows again, {@see findModelFacingCoverNodes()}) → the
      * staleness-gated summary refresh (the FINAL outcome/importance over everything) → stamp `finalizeCompactedAt`.
      * Idempotent per `finalizedAt` generation: the compact-finalized sweep selects only rows whose stamp is older than
-     * their finalizedAt.
+     * their finalizedAt. Messages truncated while the pass ran end it without marker, summary and stamp: the sweep runs
+     * it again over the kept messages.
      */
     public function finalizeConversationCompaction(AIConversation $conversation, int $finalizeMinMessages = self::DEFAULT_FINALIZE_MIN_MESSAGES): void
     {
@@ -385,7 +399,12 @@ class AIConversationCompactionService extends Service
             // resume), an unmarked cover of an earlier finalize counts as completion-only (-1), else the cover so far is
             // the threshold round's.
             $regularEdgeIndex = $conversation->getCompletionOnlyCoverRegularEdgeIndex() ?? ($conversation->getCompactionCoveredUpToIndex() ?? -1);
-            $this->compactConversationToCompletion($conversation);
+            try {
+                $this->compactConversationToCompletion($conversation);
+            } catch (ConversationTruncatedDuringCompactionException) {
+                $this->endPassOfTruncatedConversation($conversation);
+                return;
+            }
             $this->persistCompactionCoverMarker(
                 $conversation,
                 AIConversationCompactionCoverMarker::completionOnly($regularEdgeIndex, $conversation->getCompactionCoveredUpToIndex() ?? -1)
@@ -504,11 +523,17 @@ class AIConversationCompactionService extends Service
     }
 
     /**
-     * Add the node to the in-memory set (so the round's next planning call sees the advanced prefix edge / new exposed
-     * node), and persist it on a persisted conversation. The write-time bi-temporal key is the ChangeHistory `created`
+     * Persist the node of a persisted conversation, then add it to the in-memory set (so the round's next planning call
+     * sees the advanced prefix edge / new exposed node). The write-time bi-temporal key is the ChangeHistory `created`
      * column, auto-stamped by the EM at INSERT (no manual stamp). The INSERT is UNIQUE-deduped: a concurrent /
      * redelivered roll-up that produced the SAME (conversation, level, range) hits the unique index — caught and
      * skipped (the canonical node already exists). Ephemeral (no id) keeps the in-memory node.
+     *
+     * Fenced against a truncation that ran since the pass loaded its nodes and messages (the summarizer call takes
+     * seconds): the INSERT runs in a transaction that locks the conversation's row — the row the truncation locks as
+     * well — and compares the number of truncated messages with the one of the load. A difference writes nothing.
+     *
+     * @throws ConversationTruncatedDuringCompactionException
      */
     protected function persistCompactionNode(AIConversation $conversation, AIConversationCompactionNode $compactionNode): void
     {
@@ -518,22 +543,75 @@ class AIConversationCompactionService extends Service
             'fromIndex' => $compactionNode->coveredFromMessageIndex ?? null,
             'toIndex' => $compactionNode->coveredToMessageIndex ?? null,
         ]);
-        // add() takes `DefaultObject &$element` BY-REF — pass a throwaway local so $compactionNode keeps its
-        // AIConversationCompactionNode type for ->update() below (PHPStan would otherwise widen it to BaseObject).
+        if (isset($conversation->id)) { // ephemeral: in-memory tree only (feeds the next turn within this process)
+            $this->insertCompactionNodeUnlessTruncated($conversation, $compactionNode);
+        }
+        // add() takes `DefaultObject &$element` BY-REF — a throwaway local keeps the type of $compactionNode.
         $nodeToAdd = $compactionNode;
         $conversation->compactionNodes?->add($nodeToAdd);
-        if (!isset($conversation->id)) {
-            return; // ephemeral: in-memory tree only (feeds the next turn within this process)
-        }
+    }
+
+    /**
+     * The fenced INSERT of {@see persistCompactionNode()}. A set without the truncated count of its load
+     * ({@see AIConversationCompactionNodes::getTruncatedMessageCountAtLoad()}) is written without the comparison.
+     *
+     * @throws ConversationTruncatedDuringCompactionException
+     * @throws Throwable
+     */
+    protected function insertCompactionNodeUnlessTruncated(AIConversation $conversation, AIConversationCompactionNode $compactionNode): void
+    {
+        $truncatedMessageCountAtLoad = isset($conversation->compactionNodes) ? $conversation->compactionNodes->getTruncatedMessageCountAtLoad() : null;
+        /** @var AIConversationMessagesService $aIConversationMessagesService */
+        $aIConversationMessagesService = AIConversationMessage::getService();
+        /** @var AIConversationTransactionsService $aIConversationTransactionsService */
+        $aIConversationTransactionsService = DDDService::instance()->getService(AIConversationTransactionsService::class);
+        $connection = EntityManagerFactory::getInstance()->getConnection();
+        $nestsInOpenTransaction = $connection->isTransactionActive();
+        $aIConversationTransactionsService->beginReadCommittedTransactionOrNestInOpenTransaction($connection);
         try {
+            if ($truncatedMessageCountAtLoad !== null
+                && $aIConversationMessagesService->countTruncatedMessagesUnderConversationLock($conversation) !== $truncatedMessageCountAtLoad
+            ) {
+                throw new ConversationTruncatedDuringCompactionException((int)$conversation->id);
+            }
             // update(0) — INSERT-once leaf node; its only relation is addAsParent (the conversation),
             // cascade-skipped. Depth 0 writes all own columns (level, covered index range, summaryText, embedding).
             $compactionNode->update(0);
+            $connection->commit();
             $this->aiTrace('compaction.persisted', ['nodeId' => $compactionNode->id ?? null]);
-        } catch (UniqueConstraintViolationException) {
+        } catch (UniqueConstraintViolationException | ConversationTruncatedDuringCompactionException $nothingWritten) {
+            // Nothing was written: a level inside a caller's transaction is closed without marking it for a rollback. With
+            // savepoints the level is rolled back: PostgreSQL releases none after a failed INSERT.
+            $nestsInOpenTransaction && !$connection->getNestTransactionsWithSavepoints() ? $connection->commit() : $connection->rollBack();
+            if ($nothingWritten instanceof ConversationTruncatedDuringCompactionException) {
+                throw $nothingWritten;
+            }
             // dedup: an at-least-once redelivery / concurrent round already inserted this exact node. Harmless — the
             // in-memory copy is functionally identical (same range/level) and only advances this round's planning.
+        } catch (Throwable $persistError) {
+            $this->rollBackOrDropSession($connection);
+            throw $persistError;
         }
+    }
+
+    /** Rolls back the transaction of a failed node INSERT; a session whose transaction already ended is dropped. */
+    protected function rollBackOrDropSession(Connection $connection): void
+    {
+        try {
+            $connection->isTransactionActive() ? $connection->rollBack() : $connection->close();
+        } catch (Throwable) {
+            // the session is gone; the server ended the transaction. The caller throws the first error.
+        }
+    }
+
+    /**
+     * Ends a compaction pass whose conversation was truncated meanwhile: the loaded tree and messages are given up (the
+     * next read loads what is stored), nothing else is written. The next pass starts from the kept messages.
+     */
+    protected function endPassOfTruncatedConversation(AIConversation $conversation): void
+    {
+        unset($conversation->compactionNodes, $conversation->messages);
+        $this->aiTrace('compaction.endedByTruncation', ['conversationId' => $conversation->id ?? null]);
     }
 
     /**
@@ -550,7 +628,12 @@ class AIConversationCompactionService extends Service
         // and every persisted node is INSERTed before it is added in-memory (persistCompactionNode). (The live turn
         // path may have left $compactionNodes as the cover-only subset; this replaces it with the full frontier.)
         if (isset($conversation->id)) {
+            /** @var AIConversationMessagesService $aIConversationMessagesService */
+            $aIConversationMessagesService = AIConversationMessage::getService();
+            // read before the nodes and the messages: every truncation from here on is seen when a node is written
+            $truncatedMessageCount = $aIConversationMessagesService->countTruncatedMessages($conversation);
             $conversation->compactionNodes = AIConversationCompactionNodes::getService()->findExposedNodesForConversation($conversation);
+            $conversation->compactionNodes->setTruncatedMessageCountAtLoad($truncatedMessageCount);
             return;
         }
         // Ephemeral: the in-memory tree is maintained across the round (no DB rows to load). isset() — NOT !== null — a

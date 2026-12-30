@@ -3,8 +3,8 @@
 **Reader:** host developer and package maintainer
 
 Contents: 1. Three growing parts · 2. Tool-result stubbing · 3. The threshold · 4. The budgets · 5. The compaction
-tree · 6. Preserved facts · 7. When and where it runs · 7a. Completion-only cover vs regular cover · 8. Cost of the
-reads · 9. Settings and symptoms
+tree · 6. Preserved facts · 7. When and where it runs · 7a. Completion-only cover vs regular cover · 7b. After
+a truncation · 8. Cost of the reads · 9. Settings and symptoms
 
 ## 1. Three growing parts
 
@@ -221,6 +221,42 @@ never shortens what the model reads while the conversation would not have been c
   (`AIConversation::narrowCompactionNodesToCoverSeenBy()` over `AIConversationCompactionNodes::buildNodesCoveringUpToIndex()`); a call stored before the field existed is rebuilt on the
   point-in-time cover as before.
 - `app:agent:compact --show-only` names a completion-only cover and its regular edge.
+
+## 7b. After a truncation
+
+`AIConversationMessagesService::truncateFrom()` prunes the messages from an index on and, in the same transaction and
+for the sub-agents the pruned messages started, what was built from them:
+
+- **Compaction nodes** with `coveredToMessageIndex >= fromIndex` are deleted
+  (`ConversationCompactionNodesService::deleteNodesReachingMessageIndex()`), also a node over kept and pruned messages:
+  its text cannot be split. The kept messages it covered are model-facing again, through the lower nodes that end
+  before the index, else raw. No node stores its parent, so a node a deleted roll-up had swallowed is exposed and part
+  of the cover again. A real delete, no marker: a node is derived text and its messages stay stored. Limit: the
+  point-in-time read of a pruned call no longer finds the summaries that call carried.
+- **The display summary** goes when its `coveredUpToMessageIndex` reaches the index, or it has no marker and messages
+  were pruned (`AIConversationsService::dropSummaryOfTruncatedMessages()`). A title edited by hand stays, without
+  the generated text, outcome and importance. The conversation itself then gets a title from its kept opening words
+  (`reloadSummaryAfterTruncation()`, `AIConversationMessagesService::findOpeningTextMessages()`); a locked private
+  conversation and a sub-agent have none until the next refresh.
+- **Task plans** of the pruned turns: `ddd-module-agents-loop-specialist` › task-plan-and-long-tasks.md, section 12.
+
+A truncation from an index without a message left drops these too: call it again to repair a conversation that was
+truncated by an earlier release. The completion-only marker needs no change: a new message never takes the index of a pruned one
+(`findNewestMessageIndex()` counts the pruned rows), so no old edge or node can claim a new message.
+
+**A pass that runs meanwhile writes nothing over pruned messages.** A round or a finalize reads the number of truncated
+messages (`AIConversationMessagesService::countTruncatedMessages()`) before the nodes and the messages and keeps it on
+the loaded set (`AIConversationCompactionNodes::setTruncatedMessageCountAtLoad()` / `getTruncatedMessageCountAtLoad()`).
+Each node is inserted in a transaction that locks the conversation's row — the truncation locks it too — and compares
+the number (`countTruncatedMessagesUnderConversationLock()`). A difference throws
+`ConversationTruncatedDuringCompactionException`; the service ends the pass (trace `compaction.endedByTruncation`)
+without a summary refresh, and a finalize stays unstamped, so the sweep runs it again. A display summary is stored
+only while the newest message it was built from is not truncated (`isMessageTruncatedUnderConversationLock()`, trace
+`summary.skipped` with reason `truncated`).
+
+Not changed by a truncation: the episodic history other conversations already stored, chronicle entries, scorecards
+and turn events, and memories (memories-and-standing-directives.md, "Undo after a truncation"). Message embeddings
+stay with their pruned rows; every search leaves those out.
 
 ## 8. Cost of the reads
 

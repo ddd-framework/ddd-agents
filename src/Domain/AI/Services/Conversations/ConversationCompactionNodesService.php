@@ -8,14 +8,19 @@ use DDD\Domain\AI\Entities\Conversations\Compaction\CompactionBudgets;
 use DDD\Domain\AI\Entities\Conversations\AIConversation;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNode;
 use DDD\Domain\AI\Entities\Conversations\Compaction\AIConversationCompactionNodes;
+use DDD\Domain\AI\Repo\DB\Conversations\Compaction\DBAIConversationCompactionNodeModel;
 use DDD\Domain\AI\Repo\DB\Conversations\Compaction\DBConversationCompactionNode;
 use DDD\Domain\AI\Repo\DB\Conversations\Compaction\DBConversationCompactionNodes;
 use DDD\Domain\AI\Services\Texts\Embeddings\AITextEmbeddingsService;
 use DDD\Infrastructure\Services\DDDService;
+use DDD\Domain\Base\Repo\DB\Doctrine\DoctrineEntityRegistry;
+use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Domain\Base\Services\EntitiesService;
 use DDD\Infrastructure\Base\DateTime\DateTime;
 use DDD\Infrastructure\Exceptions\BadRequestException;
 use DDD\Infrastructure\Exceptions\InternalErrorException;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Exception as DBALException;
 use Psr\Cache\InvalidArgumentException;
 use ReflectionException;
 
@@ -240,5 +245,38 @@ class ConversationCompactionNodesService extends EntitiesService
             }
         }
         return $frontierNodes;
+    }
+
+    /**
+     * Deletes every compaction node of a conversation whose covered range reaches `$fromIndex` or beyond — what a
+     * truncation from that index leaves behind ({@see AIConversationMessagesService::truncateFrom()}). A node over kept
+     * and pruned messages goes as a whole: its text cannot be split. The nodes that end before the index stay and are
+     * the cover and the exposed frontier again, also those a deleted roll-up had swallowed: both walks read the rows,
+     * no node points to its parent. A real delete, no marker: a node is derived text, the messages it was made of are
+     * kept. Reads no text, so it runs for a locked private conversation too. Runs in the caller's transaction.
+     *
+     * @return int number of deleted nodes
+     * @throws DBALException
+     */
+    public function deleteNodesReachingMessageIndex(int $aiConversationId, int $fromIndex): int
+    {
+        $connection = EntityManagerFactory::getInstance()->getConnection();
+        $nodeTableName = DBAIConversationCompactionNodeModel::getTableName();
+        $nodeIds = array_map('intval', $connection->fetchFirstColumn(
+            "SELECT `id` FROM `{$nodeTableName}` WHERE `aiConversationId` = :conversationId AND `coveredToMessageIndex` >= :fromIndex ORDER BY `id`",
+            ['conversationId' => $aiConversationId, 'fromIndex' => $fromIndex]
+        ));
+        if ($nodeIds === []) {
+            return 0;
+        }
+        $deletedCount = (int)$connection->executeStatement(
+            "DELETE FROM `{$nodeTableName}` WHERE `id` IN (:nodeIds)",
+            ['nodeIds' => $nodeIds],
+            ['nodeIds' => ArrayParameterType::INTEGER]
+        );
+        foreach ($nodeIds as $nodeId) {
+            DoctrineEntityRegistry::getInstance()->forgetEntity(DBConversationCompactionNode::class, $nodeId);
+        }
+        return $deletedCount;
     }
 }
