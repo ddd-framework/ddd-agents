@@ -26,7 +26,7 @@ use Symfony\Component\Dotenv\Dotenv;
 class PackageTestEnvironment
 {
     /** The value of every key-shaped variable in the package run: obviously fake, valid nowhere. */
-    public const string NOT_A_SECRET = 'test-not-a-secret';
+    public const string NOT_A_SECRET = 'test-not-a-secret-0123456789abcdef';
 
     /** Process variable that turns the database tests on and selects their engine: `pdo_mysql` or `pdo_pgsql` */
     public const string DATABASE_TEST_DRIVER_VARIABLE = 'DDD_AGENTS_TEST_DRIVER';
